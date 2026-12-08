@@ -28,11 +28,17 @@ export function surface(el: HTMLCanvasElement, onResize?: () => void): Surface {
   return s;
 }
 
+/** 캔버스 글꼴(화면 글꼴과 같게) */
+export const FONT = "'Pretendard Variable', Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+export const MONO = "'JetBrains Mono Variable', ui-monospace, Menlo, 'Pretendard Variable', monospace";
+
 let cache: Record<string, string> = {};
 let cacheKey = "";
+// 운영체제 테마가 바뀌어도 다시 읽는다(직접 고른 테마가 없을 때)
+const darkQuery = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 /** CSS 변수 색(테마가 바뀌면 다시 읽는다) */
 export function color(name: string): string {
-  const key = document.documentElement.dataset.theme ?? "";
+  const key = (document.documentElement.dataset.theme ?? "") + (darkQuery?.matches ? "|d" : "|l");
   if (key !== cacheKey) { cache = {}; cacheKey = key; }
   return (cache[name] ??= getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888");
 }

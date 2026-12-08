@@ -577,7 +577,11 @@ function paintPharynxWall(b: Brush) {
   fibers(b, con, [-0.4, -2.6, 3.6, 12.9], 84, r, { gap: 0.06, alpha: 0.28 });
   // 인두뒤공간의 근막
   stroke(b, poly(offset(wall, 0.33), false), rgba(C.fascia, 0.9), 0.045);
-  // 식도: 뒷벽에 붙어 닫혀 있다. 앞벽은 점막과 근육층
+}
+
+/** 식도: 뒷벽에 붙어 닫혀 있다. 앞벽은 점막과 근육층. 반지연골에 매달려 후두와 함께 오르내린다 */
+function paintGullet(b: Brush) {
+  const { g } = b;
   const gl = spline([[0.15, 9.1], ...GULLET.slice(1)], false, 6);
   const eso = poly([...offset(gl, -0.03), ...offset(gl, (t) => -0.36 + 0.06 * t).reverse()]);
   muscleFill(b, eso, 86, mixHex(C.muscle, C.mucosa, 0.15));
@@ -797,5 +801,13 @@ export function paintStatic(b: Brush, cav: CanvasImageSource) {
   innerShadow(b, nasal, C.cavityDeep, 0.5, 1.5, walls);
   stroke(b, walls, C.mucosa, 0.07);
   stroke(b, walls, rgba(C.line, 0.7), b.px);
+}
+
+/** 후두와 함께 오르내리는 조직(연골·기관·식도·띠근육)은 따로 그려 두고, 그릴 때 후두 높이만큼 옮겨 찍는다 */
+export function paintLarynx(b: Brush) {
+  const { g } = b;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  paintGullet(b);
   paintLarynxFrame(b);
 }

@@ -2,8 +2,8 @@
 // 시간 영역 엔진(core.ts)과 같은 물리를 쓴다: 구간마다의 손실, 말랑한 벽, 코곁굴, 구멍 크기에 따른 방사 부하.
 // 성문은 이상적 체적 속도원(닫힌 성대)으로 둔다. 흐름에 따라 달라지는 분사 손실은 들어가지 않는다.
 import {
-  C_CM, HF_K, NOSE_LOSS, NOSE_X, RAD_R, RAD_TAU, RHO_C, TRACT_LOSS, WALL, WALL_AT,
-  areaOf, noseDiameters, noseSectionsFor, sinusFor, sinusJunction, tractDiameters, wallJunctions, wallSurface,
+  C_CM, EXT_AT, HF_K, NOSE_LOSS, NOSE_X, RAD_R, RAD_TAU, RHO_C, TRACT_LOSS, WALL, WALL_AT,
+  areaOf, extDiameter, extLength, extRest, larynxTarget, noseDiameters, noseSectionsFor, sinusFor, sinusJunction, tractDiameters, wallJunctionsExt, wallSurface,
   type Params,
 } from "./model.ts";
 
@@ -78,11 +78,12 @@ export function makeScratch(): ResponseScratch {
 }
 
 const M1 = new Chain(), M2 = new Chain(), Mn = new Chain();
-const hy = new Float64Array(4), hyN = new Float64Array(4);
+const hy = new Float64Array(4), hyN = new Float64Array(4), hyX = new Float64Array(4);
 
 /**
  * freqs의 각 주파수에서 |입술+콧구멍 체적 속도 / 성문 체적 속도|를 dB로 outDb에 쓴다.
  * 방사(미분) 효과는 넣지 않는다: 순수한 성도 필터 응답.
+ * n은 전체 구간 수(늘었다 줄었다 하는 관을 쉬는 자세로 둔 것). larynx는 후두 높이(cm)로, 주지 않으면 p에서 어림한다.
  */
 export function tractResponse(
   p: Params,
@@ -90,6 +91,7 @@ export function tractResponse(
   freqs: ArrayLike<number>,
   outDb: Float64Array | Float32Array,
   scratch: ResponseScratch = makeScratch(),
+  larynx = larynxTarget(p),
 ): void {
   const d = scratch.d.length >= n ? scratch.d : (scratch.d = new Float64Array(n));
   tractDiameters(p, n, d);
@@ -98,7 +100,10 @@ export function tractResponse(
   noseDiameters(nn, p.velum, nd);
   const T = p.length / n / C_CM; // 구간 하나를 지나는 시간
   const J = Math.round(NOSE_X * n);
-  const walls = wallJunctions(n);
+  const walls = wallJunctionsExt(n);
+  // 엔진과 같게: 아래 인두의 k0 구간 자리에 후두 높이만큼 늘었다 줄었다 하는 고른 관(그 아래 구간과 같은 굵기)을 둔다
+  const k0 = extRest(n), ext = extLength(n, larynx, p.length / n);
+  const zExt = RHO_C / Math.max(areaOf(extDiameter(d, n)), 1e-7);
   const Sb = wallSurface(p.length) / WALL_AT.length;
   const wm = WALL.mass / Sb, wr = WALL.res / Sb, wk = WALL.stiff / Sb;
   const sinus = sinusFor(p.length), sj = sinusJunction(nn);
@@ -110,6 +115,13 @@ export function tractResponse(
     const [yr, yi] = branch(w, wm, wr, wk);
     M1.reset(); M2.reset();
     for (let i = 0; i < n; i++) {
+      if (i >= EXT_AT && i < EXT_AT + k0) {
+        if (i === EXT_AT) {
+          hyper(w * T * ext, Math.pow(TRACT_LOSS, ext), 1, hyX);
+          M1.tube(hyX[0], hyX[1], hyX[2], hyX[3], zExt);
+        }
+        continue;
+      }
       const m = i < J ? M1 : M2;
       if (walls.includes(i)) m.shunt(yr, yi);
       m.tube(hy[0], hy[1], hy[2], hy[3], RHO_C / Math.max(areaOf(d[i]), 1e-7));

@@ -4,7 +4,8 @@ import { planSong, type Note, type Plan } from "../../speech/planner.ts";
 import { lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
 import { PHONES, baseSymbol, type Seg } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
-import { alpha, color, surface, type Surface } from "../views/canvas.ts";
+import { alpha, color, surface, FONT, MONO, type Surface } from "../views/canvas.ts";
+import { fillRange } from "../ui.ts";
 
 /** 가사를 음절(한국어)·단어(그 밖) 단위의 음소 묶음으로 */
 function lyricGroups(lyrics: string): Seg[][] {
@@ -41,38 +42,55 @@ class Roll {
     const { g, w, h } = this.s;
     g.clearRect(0, 0, w, h);
     const ns = this.notes.filter((n) => n.midi !== null);
-    if (!ns.length) return;
+    if (!ns.length) {
+      g.fillStyle = color("--muted");
+      g.font = `500 12.5px ${FONT}`;
+      g.textAlign = "center";
+      g.fillText("음표를 적으면 여기에 그려져요", w / 2, h / 2);
+      return;
+    }
     const end = this.notes[this.notes.length - 1].t + this.notes[this.notes.length - 1].d;
     const lo = Math.min(...ns.map((n) => n.midi!)) - 2, hi = Math.max(...ns.map((n) => n.midi!)) + 2;
     // 재생 위치가 화면 가운데쯤 오도록 넘긴다
     const span = Math.min(end + 0.4, 9);
     const start = now > span * 0.6 ? Math.min(now - span * 0.6, end + 0.4 - span) : 0;
     const X = (t: number) => ((t - start) / span) * w;
-    const Y = (m: number) => 6 + (1 - (m - lo) / (hi - lo)) * (h - 22);
-    const rowH = Math.max(6, (h - 22) / (hi - lo));
-    g.strokeStyle = color("--line");
-    g.lineWidth = 1;
-    for (let m = Math.ceil(lo); m <= hi; m++) if (m % 12 === 0) {
-      g.beginPath(); g.moveTo(0, Y(m)); g.lineTo(w, Y(m)); g.stroke();
-      g.fillStyle = color("--muted"); g.font = "10px 'JetBrains Mono Variable', ui-monospace, Menlo, 'Pretendard Variable', monospace"; g.fillText(noteName(m), 2, Y(m) - 2);
+    const Y = (m: number) => 22 + (1 - (m - lo) / (hi - lo)) * (h - 34);
+    const rowH = Math.max(6, Math.min(14, (h - 34) / (hi - lo)));
+    // 반음 줄(검은 건반 자리는 조금 진하게)과 옥타브 이름
+    for (let m = Math.ceil(lo); m <= hi; m++) {
+      const black = [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
+      if (black) {
+        g.fillStyle = alpha(color("--ink-hex"), 0.035);
+        g.fillRect(0, Y(m) - rowH / 2, w, rowH);
+      }
+      if (m % 12 === 0) {
+        g.strokeStyle = color("--line");
+        g.lineWidth = 1;
+        g.beginPath(); g.moveTo(0, Math.round(Y(m) + rowH / 2) + 0.5); g.lineTo(w, Math.round(Y(m) + rowH / 2) + 0.5); g.stroke();
+        g.fillStyle = color("--faint");
+        g.font = `500 10px ${MONO}`;
+        g.textAlign = "left";
+        g.fillText(noteName(m), 4, Y(m) + rowH / 2 - 3);
+      }
     }
     for (const n of ns) {
       const x = X(n.t), x2 = X(n.t + n.d);
       if (x2 < 0 || x > w) continue;
       const cur = now >= n.t && now < n.t + n.d;
-      g.fillStyle = cur ? color("--accent") : alpha(color("--accent-hex"), n.text === "-" ? 0.25 : 0.45);
+      g.fillStyle = cur ? color("--accent") : alpha(color("--accent-hex"), n.text === "-" ? 0.22 : 0.42);
       g.beginPath();
       g.roundRect(x + 1, Y(n.midi!) - rowH / 2, Math.max(3, x2 - x - 2), rowH, 3);
       g.fill();
       if (n.text && n.text !== "-") {
-        g.fillStyle = color("--ink");
-        g.font = "600 12px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+        g.fillStyle = cur ? color("--accent-text") : color("--ink");
+        g.font = `650 12px ${FONT}`;
         g.textAlign = "left";
-        g.fillText(n.text, x + 3, Y(n.midi!) - rowH / 2 - 3);
+        g.fillText(n.text, x + 3, Y(n.midi!) - rowH / 2 - 4);
       }
     }
     if (now >= 0) {
-      g.strokeStyle = color("--ink");
+      g.strokeStyle = color("--accent");
       g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(X(now), 0); g.lineTo(X(now), h); g.stroke();
     }
@@ -100,6 +118,7 @@ export function initSing() {
     notesTa.value = s.notes;
     lyrTa.value = s.lyrics;
     bpm.value = String(s.bpm);
+    fillRange(bpm);
     credit.textContent = s.credit;
     refresh();
   };

@@ -3,7 +3,8 @@ import { parseText, type InputMode, type Parsed } from "../../speech/text.ts";
 import { planSpeech, type Mark, type Plan } from "../../speech/planner.ts";
 import { PHONES, PLACE_KO } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
-import { color, alpha, surface, type Surface } from "../views/canvas.ts";
+import { color, alpha, surface, FONT, type Surface } from "../views/canvas.ts";
+import { toast } from "../ui.ts";
 
 const EXAMPLES: { text: string; mode?: InputMode; tag: string }[] = [
   { tag: "인사", text: "안녕하세요. 저는 공기로 만든 목소리예요." },
@@ -38,19 +39,33 @@ class Timeline {
     const plan = this.plan;
     if (!plan) {
       g.fillStyle = color("--muted");
-      g.font = "12px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-      g.fillText("말하기를 누르면 음소 시간표와 억양이 여기에 그려져요.", 8, h / 2);
+      g.font = `500 12.5px ${FONT}`;
+      g.textAlign = "center";
+      g.fillText("말하기를 누르면 음소 시간표와 억양이 여기에 그려져요", w / 2, h / 2 + 4);
       return;
     }
     const D = plan.duration;
-    const X = (x: number) => 4 + (x / D) * (w - 8);
-    const rowY = h - 30, rowH = 24;
+    const pad = 10;
+    const X = (x: number) => pad + (x / D) * (w - pad * 2);
+    const rowY = h - 34, rowH = 24;
     // 억양(음높이) 곡선
     const hz = plan.syllables.map((s) => s.hz);
     const lo = Math.min(...hz, ui.voice.pitch) * 0.85, hi = Math.max(...hz, ui.voice.pitch) * 1.15;
-    const Y = (f: number) => 8 + (1 - Math.log(f / lo) / Math.log(hi / lo)) * (rowY - 22);
+    const Y = (f: number) => 26 + (1 - Math.log(f / lo) / Math.log(hi / lo)) * (rowY - 40);
+    // 시간 눈금(0.5초마다)
+    g.strokeStyle = color("--line");
+    g.lineWidth = 1;
+    g.fillStyle = color("--faint");
+    g.font = `500 10px ${FONT}`;
+    g.textAlign = "left";
+    for (let s = 0; s <= D; s += 0.5) {
+      const x = Math.round(X(s)) + 0.5;
+      g.beginPath(); g.moveTo(x, 6); g.lineTo(x, rowY - 4); g.stroke();
+      if (s % 1 === 0) g.fillText(`${s}s`, x + 3, 14);
+    }
     g.strokeStyle = color("--nasal");
     g.lineWidth = 2;
+    g.lineJoin = "round";
     g.beginPath();
     plan.syllables.forEach((s, i) => {
       const y = Y(s.hz);
@@ -59,31 +74,33 @@ class Timeline {
     });
     g.stroke();
     g.fillStyle = color("--ink");
-    g.font = "600 12px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    g.font = `650 12px ${FONT}`;
     g.textAlign = "center";
-    for (const s of plan.syllables) if (s.text) g.fillText(s.text, X((s.t + s.end) / 2), Y(s.hz) - 6);
+    for (const s of plan.syllables) if (s.text) g.fillText(s.text, X((s.t + s.end) / 2), Y(s.hz) - 7);
     // 음소 막대
-    g.font = "11px 'JetBrains Mono Variable', ui-monospace, Menlo, 'Pretendard Variable', monospace";
+    g.font = "500 11px 'JetBrains Mono Variable', ui-monospace, Menlo, monospace";
     for (const m of plan.marks) {
       const x0 = X(m.t), x1 = X(m.t + m.dur);
       const cur = t >= m.t && t < m.t + m.dur;
-      g.fillStyle = cur ? color("--accent") : m.manner === "vowel" ? alpha(color("--ink-hex"), 0.12) : m.manner === "nasal" ? alpha(color("--nasal-hex"), 0.22) : alpha(color("--accent-hex"), 0.16);
-      g.fillRect(x0, rowY, Math.max(1, x1 - x0 - 1), rowH);
+      g.fillStyle = cur ? color("--accent") : m.manner === "vowel" ? alpha(color("--ink-hex"), 0.1) : m.manner === "nasal" ? alpha(color("--nasal-hex"), 0.22) : alpha(color("--accent-hex"), 0.16);
+      g.beginPath();
+      g.roundRect(x0, rowY, Math.max(1, x1 - x0 - 1.5), rowH, 4);
+      g.fill();
       if (x1 - x0 > 12) {
-        g.fillStyle = cur ? color("--surface") : color("--ink");
+        g.fillStyle = cur ? "#fff" : color("--ink");
         g.fillText(m.sym, (x0 + x1) / 2, rowY + 16);
       }
     }
     if (t >= 0) {
-      g.strokeStyle = color("--ink");
+      g.strokeStyle = color("--accent");
       g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(X(t), 4); g.lineTo(X(t), h - 2); g.stroke();
+      g.beginPath(); g.moveTo(X(t), 4); g.lineTo(X(t), h - 4); g.stroke();
     }
   }
   /** x 좌표의 음소 */
   hit(x: number): Mark | null {
     if (!this.plan) return null;
-    const t = ((x - 4) / (this.s.w - 8)) * this.plan.duration;
+    const t = ((x - 10) / (this.s.w - 20)) * this.plan.duration;
     return this.plan.marks.find((m) => t >= m.t && t < m.t + m.dur) ?? null;
   }
 }
@@ -197,11 +214,10 @@ export function initSpeak() {
     if (modeIpa.checked) u.searchParams.set("ipa", "1"); else u.searchParams.delete("ipa");
     try {
       await navigator.clipboard.writeText(u.toString());
-      share.textContent = "링크 복사됨";
+      toast("문장과 목소리를 담은 링크를 복사했어요");
     } catch {
       prompt("이 링크를 복사하세요", u.toString());
     }
-    setTimeout(() => (share.textContent = "링크 공유"), 1800);
   });
   const cv = timeline.s.el;
   cv.addEventListener("pointermove", (e) => {

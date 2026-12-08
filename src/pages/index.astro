@@ -1,233 +1,398 @@
 ---
 import Base from "../layouts/Base.astro";
+import Icon from "../components/Icon.astro";
 const faq = [
   ["AI가 만든 목소리인가요?", "아니요. 녹음한 목소리도, 학습한 신경망도 쓰지 않아요. 폐에서 밀어 낸 공기가 성대 틈을 지나고 목·입·코를 지나며 울리는 과정을 압력과 흐름의 방정식으로 매 순간 계산해요. 파열음의 터짐도, ㅅ의 바람 소리도 따로 넣지 않고 공기에서 나와요. 그래서 혀를 조금만 움직여도 소리가 바로 따라 변해요."],
   ["왜 사람보다 조금 어색하게 들리나요?", "실제 성도는 3차원으로 휘어 있고 벽이 말랑하며, 혀·입술·턱이 서로 얽혀 움직여요. 여기서는 그것을 1차원 관 50여 마디와 몇 개의 조음 변수로 줄였어요. 대신 무엇이 소리를 바꾸는지 한눈에 보이고 직접 만질 수 있어요."],
   ["한국어 발음 규칙은 어디까지 되나요?", "연음, 받침 대표음, ㅎ 탈락·거센소리되기, 된소리되기, 비음화, 유음화, 구개음화, ㅢ·ㅖ 발음, 숫자 읽기를 적용해요. 말하기 탭에서 적힌 글자와 실제 발음([감사함니다] 같은)을 나란히 보여 줘요. 형태소를 따져야 하는 일부 예외(맑게[말께] 같은)는 아직 못 해요."],
-  ["어떤 브라우저에서 되나요?", "AudioWorklet을 지원하는 최신 크롬·엣지·사파리·파이어폭스에서 돌아가요. 처음 한 번은 '소리 켜기'를 눌러야 해요(브라우저가 자동 재생을 막아요). MIDI 건반은 크롬·엣지에서 연결할 수 있어요."],
-  ["만든 소리를 써도 되나요?", "네. 말하기·노래 탭의 'WAV로 저장'을 켜고 재생하면 파일로 받을 수 있어요. 자유롭게 쓰되, 실제 사람인 척하는 데는 쓰지 말아 주세요."],
+  ["어떤 브라우저에서 되나요?", "AudioWorklet을 지원하는 최신 크롬·엣지·사파리·파이어폭스에서 돌아가요. 처음 한 번은 '소리 켜기'를 누르거나 모음 지도·건반을 눌러야 소리가 나요(브라우저가 자동 재생을 막아요). MIDI 건반은 크롬·엣지에서 연결할 수 있어요."],
+  ["만든 소리를 써도 되나요?", "네. 말하기·노래 탭의 'WAV 저장'을 켜고 재생하면 파일로 받을 수 있어요. 자유롭게 쓰되, 실제 사람인 척하는 데는 쓰지 말아 주세요."],
   ["한자나 영어 문장도 읽나요?", "영어는 자주 쓰는 단어 사전과 철자 규칙으로, 일본어는 가나로 읽어요. 한자는 읽지 못하니 한글이나 가나로 적어 주세요. 정확한 발음을 원하면 IPA 입력을 켜고 국제음성기호로 적으면 돼요."],
 ];
 const faqLd = { "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) };
+const features = [
+  { icon: "speech", tone: "", title: "한국어로 말하기", text: "글자를 표준 발음으로 바꾼 뒤(감사합니다 → [감사함니다]) 조음 동작으로 옮겨요. 예사·된·거센소리의 차이, 서울말 억양구 가락까지 흉내 내요.", tab: "speak", link: "말하기 열기" },
+  { icon: "spectrum", tone: "amber", title: "필터가 보이는 스펙트럼", text: "지금 관 모양으로 계산한 성도 필터 곡선을 실제 소리 위에 겹쳐 그리고, 포먼트 F1·F2·F3를 숫자로 보여 줘요.", tab: "play", link: "연주 열기" },
+  { icon: "learn", tone: "teal", title: "9개의 짧은 강의", text: "성대 → 포먼트 → 혀 → 입술 → 코 → 파열음 → 마찰음 → 몸집 → 억양. 버튼을 눌러 직접 들으며 따라가요.", tab: "learn", link: "배우기 열기" },
+  { icon: "music", tone: "", title: "노래와 건반", text: "음표와 가사를 적으면 그대로 불러요. 화면 건반, 컴퓨터 키보드, MIDI 건반으로 모음을 연주할 수도 있어요.", tab: "sing", link: "노래 열기" },
+  { icon: "sizes", tone: "teal", title: "체격 바꾸기", text: "성도 길이를 9–20 cm로 바꿔 어린이부터 거인까지. 음높이만이 아니라 울림(포먼트)이 함께 바뀌는 게 보여요.", tab: "", link: "" },
+  { icon: "download", tone: "amber", title: "저장하고 나누기", text: "만든 말과 노래를 WAV로 저장하고, 문장과 목소리를 담은 링크로 친구에게 보낼 수 있어요.", tab: "", link: "" },
+] as const;
 ---
 <Base title="숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기" description="녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 9개의 인터랙티브 강의." jsonld={faqLd}>
-  <section class="hero wrap">
-    <div class="hero-text">
-      <p class="eyebrow">Physically modelled voice · 브라우저 음성 실험실</p>
-      <h1>숨이 목을 지나<br /><em>말</em>이 되는 순간을<br />눈으로 보고 손으로 빚어요</h1>
+  <section class="hero wrap-wide" aria-labelledby="h-hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>물리 모델 음성 합성기 · Physically modelled voice</p>
+      <h1 id="h-hero">숨이 목을 지나 <em>말</em>이 되는 순간을,<br />눈으로 보고 손으로 빚어요</h1>
       <p class="lede">녹음한 목소리는 한 조각도 없어요. 성대의 떨림과 목·입·코를 지나는 공기를 1초에 9만 6천 번 계산해 소리를 만들어요. 혀를 움직이면 모음이, 입술을 닫았다 열면 자음이 태어나요.</p>
-      <div class="hero-cta">
-        <a class="btn primary big" href="#studio" data-open-tab="play">지금 만져 보기</a>
-        <a class="btn ghost big" href="#learn" data-open-tab="learn">처음이라면: 배우기</a>
-      </div>
-      <ul class="hero-facts">
-        <li><b>0초</b> 녹음한 목소리</li>
-        <li><b>한국어</b> 발음 규칙 8가지</li>
-        <li><b>3개 언어</b> + IPA 입력</li>
+      <ul class="spec">
+        <li><Icon name="wave" size={16} /><span><b>녹음 0초</b> · 전부 물리 계산</span></li>
+        <li><Icon name="speech" size={16} /><span><b>한국어 발음 규칙</b> 8가지</span></li>
+        <li><Icon name="globe" size={16} /><span><b>3개 언어</b> + IPA</span></li>
+        <li><Icon name="learn" size={16} /><span><b>9개 강의</b></span></li>
       </ul>
     </div>
-    <form class="hero-card panel" id="hero-form" aria-label="바로 말해 보기">
-      <canvas id="hero-tract" class="cv-hero" role="img" aria-label="말하는 동안 움직이는 성도"></canvas>
-      <label for="hero-say" class="sub">한 줄 적고 들어 보기</label>
-      <div class="hero-input">
-        <input id="hero-say" type="text" value="안녕하세요. 숨 쉬듯 말해요." maxlength="120" autocomplete="off" />
-        <button class="btn primary" type="submit"><span aria-hidden="true">▶</span> 말하기</button>
+    <form class="quick" id="hero-form" aria-label="바로 말해 보기">
+      <label class="quick-label" for="hero-say"><Icon name="speech" size={17} />한 줄 적고 들어 보기</label>
+      <div class="quick-row">
+        <input id="hero-say" type="text" value="안녕하세요. 숨 쉬듯 말해요." maxlength="120" autocomplete="off" enterkeyhint="go" />
+        <button class="btn primary" type="submit"><Icon name="play" size={15} />말하기</button>
       </div>
-      <div class="chips small" id="hero-voices" role="group" aria-label="목소리"></div>
+      <div class="quick-chips" role="group" aria-label="바로 들어 볼 문장">
+        <button type="button" class="chip" data-say="안녕하세요. 반가워요.">안녕하세요</button>
+        <button type="button" class="chip" data-say="밥 먹었어? 응, 밥 먹었어.">밥 먹었어?</button>
+        <button type="button" class="chip" data-say="감사합니다. 국물이 끓는다.">발음 규칙</button>
+        <button type="button" class="chip" data-say="불, 뿔, 풀. 달, 딸, 탈.">불 · 뿔 · 풀</button>
+        <button type="button" class="chip" data-say="Hello. I am a voice made of air.">English</button>
+      </div>
+      <div class="quick-foot">
+        <span id="quick-voice">목소리 · 어른 남성</span>
+        <a href="#speak" data-open-tab="speak">예문 더 보기<Icon name="arrowRight" size={14} /></a>
+      </div>
     </form>
   </section>
 
   <section id="studio" class="studio wrap-wide" aria-label="목소리 스튜디오">
-    <div class="studio-bar panel">
-      <div class="power-row">
-        <button id="power" class="btn primary" type="button" aria-pressed="false">소리 켜기</button>
-        <label class="vol" title="출력 음량"><span class="sr">음량</span>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4zM16 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9" aria-label="음량" />
-        </label>
-        <span id="engine-status" class="status" role="status" aria-live="polite"></span>
+    <div class="app">
+      <div class="toolbar">
+        <div class="tb-group">
+          <button id="power" class="btn power" type="button" aria-pressed="false" data-tip="오디오 엔진 켜기 · 끄기"><Icon name="power" size={17} /><span class="power-label">소리 켜기</span><i class="led" aria-hidden="true"></i></button>
+          <label class="vol" data-tip="출력 음량"><Icon name="volume" size={18} /><span class="sr">음량</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9" /></label>
+          <span id="engine-status" class="sr" role="status" aria-live="polite"></span>
+        </div>
+        <span class="tb-sep" aria-hidden="true"></span>
+        <div class="tb-group voices-wrap">
+          <span class="tb-label" id="voices-label">목소리</span>
+          <div id="voices" class="voices" role="group" aria-labelledby="voices-label"></div>
+        </div>
+        <dl class="readout" aria-label="지금 소리">
+          <div class="ro pitch"><dt>음높이</dt><dd><b id="ro-pitch">—</b><small>Hz</small><span id="ro-note" class="ro-note"></span></dd></div>
+          <div class="ro f"><dt>F1</dt><dd><b id="ro-f1">—</b><small>Hz</small></dd></div>
+          <div class="ro f"><dt>F2</dt><dd><b id="ro-f2">—</b><small>Hz</small></dd></div>
+          <div class="ro f"><dt>F3</dt><dd><b id="ro-f3">—</b><small>Hz</small></dd></div>
+          <div class="ro"><dt>성도 길이</dt><dd><b id="ro-len">—</b><small>cm</small></dd></div>
+          <div class="ro level"><dt>출력</dt><dd><span class="meter" aria-hidden="true"><i id="ro-level"></i></span></dd></div>
+          <div class="ro load" data-tip="오디오 스레드가 시뮬레이션에 쓰는 시간 비율"><dt>부하</dt><dd><b id="ro-load">—</b></dd></div>
+        </dl>
       </div>
-      <div class="voices-row">
-        <span class="bar-label">목소리</span>
-        <div id="voices" class="chips" role="group" aria-label="목소리 고르기"></div>
-      </div>
-      <dl class="readout" aria-label="지금 소리">
-        <div><dt>음높이</dt><dd id="ro-pitch">—</dd></div>
-        <div><dt>F1</dt><dd id="ro-f1">—</dd></div>
-        <div><dt>F2</dt><dd id="ro-f2">—</dd></div>
-        <div><dt>F3</dt><dd id="ro-f3">—</dd></div>
-        <div><dt>성도</dt><dd id="ro-len">—</dd></div>
-        <div><dt>음량</dt><dd><meter id="ro-level" min="0" max="1" value="0"></meter></dd></div>
-        <div class="ro-load" title="오디오 스레드가 시뮬레이션에 쓰는 시간 비율"><dt>부하</dt><dd id="ro-load">—</dd></div>
-      </dl>
-    </div>
 
-    <div class="stage">
-      <div class="col-view">
-        <figure class="panel tract-panel">
-          <header class="panel-head">
+      <div class="workspace">
+        <figure class="mod m-tract" id="m-tract">
+          <header class="mod-head">
             <h2>성도 단면</h2>
-            <div class="seg" role="group" aria-label="보기 방식">
-              <button type="button" data-view="sagittal" aria-pressed="true">옆에서 본 단면</button>
-              <button type="button" data-view="tube" aria-pressed="false">펼친 관</button>
+            <button class="icon-btn xs tip-btn" type="button" aria-label="성도 단면 설명" data-tip="머리와 목을 한가운데서 자른 단면이에요. 공기는 아래 성대에서 올라와 오른쪽 입술로 나가고, 공기 길이 환하게 빛날수록 소리 압력이 커요. 펼친 관은 같은 성도를 곧게 편 모양이에요."><Icon name="info" size={15} /></button>
+            <div class="mod-actions">
+              <div class="seg" role="group" aria-label="보기 방식">
+                <button type="button" data-view="sagittal" aria-pressed="true">단면</button>
+                <button type="button" data-view="tube" aria-pressed="false">펼친 관</button>
+              </div>
+              <button id="labels" class="icon-btn sm" type="button" aria-pressed="true" aria-label="이름표" data-tip="이름표 켜기 · 끄기"><Icon name="tag" size={17} /></button>
+              <button id="tract-fs" class="icon-btn sm" type="button" aria-label="전체 화면" data-tip="전체 화면"><Icon name="expand" size={17} /></button>
             </div>
-            <label class="check"><input id="labels" type="checkbox" checked /> 이름표</label>
           </header>
-          <canvas id="tract" class="cv-tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력"></canvas>
-          <figcaption>머리와 목을 한가운데서 자른 단면이에요. 공기는 아래 성대에서 올라와 오른쪽 입술로 나가고, 공기 길이 환하게 빛날수록(펼친 관에서는 붉을수록) 소리 압력이 커요.</figcaption>
+          <div class="mod-body"><canvas id="tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력"></canvas></div>
+          <figcaption class="mod-foot">
+            <span class="press-scale"><i aria-hidden="true"></i>소리 압력 낮음 → 높음</span>
+            <span class="foot-note">환하게(펼친 관은 붉게) 빛날수록 압력이 커요</span>
+          </figcaption>
         </figure>
-        <div class="view-row">
-          <figure class="panel">
-            <header class="panel-head">
+
+        <section class="mod m-insp" aria-label="조작판">
+          <div class="tabs" role="tablist" aria-label="모드">
+            <button role="tab" type="button" data-tab="play" id="tab-play" aria-controls="pane-play"><Icon name="piano" size={17} /><span>연주</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="speak" id="tab-speak" aria-controls="pane-speak"><Icon name="speech" size={17} /><span>말하기</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="sing" id="tab-sing" aria-controls="pane-sing"><Icon name="music" size={17} /><span>노래</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="learn" id="tab-learn" aria-controls="pane-learn"><Icon name="learn" size={17} /><span>배우기</span><i class="live" aria-hidden="true"></i></button>
+          </div>
+          <div class="panes">
+            <div class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
+              <div id="vowel-slot"></div>
+              <div class="sec">
+                <div class="row between">
+                  <label class="switch"><input id="sustain" type="checkbox" /><span class="sw" aria-hidden="true"></span>숨 계속 내쉬기</label>
+                  <span class="hint">끄면 누르는 동안만 소리가 나요</span>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head"><h3>자음</h3><span class="hint">누르고 있다가 떼 보세요</span></div>
+                <div id="cons" class="cons-chart" role="group" aria-label="자음 표: 소리 내는 자리와 방법"></div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">
+                  <h3>건반</h3>
+                  <div class="octave push kbd-only" role="group" aria-label="컴퓨터 키보드 옥타브">
+                    <button id="oct-down" class="icon-btn xs" type="button" aria-label="옥타브 내리기" data-tip="옥타브 내리기 (Z)"><Icon name="minus" size={15} /></button>
+                    <output id="octave" aria-live="polite">A = C3</output>
+                    <button id="oct-up" class="icon-btn xs" type="button" aria-label="옥타브 올리기" data-tip="옥타브 올리기 (X)"><Icon name="plus" size={15} /></button>
+                  </div>
+                </div>
+                <div id="piano" class="piano show-keys" aria-label="건반"></div>
+                <div class="sec-foot">
+                  <span class="hint kbd-only"><kbd>A</kbd>–<kbd>'</kbd> 키로 연주 · <kbd>Z</kbd> <kbd>X</kbd> 옥타브</span>
+                  <span class="push"></span>
+                  <span id="midi-status" class="midi-status"></span>
+                  <button id="midi" type="button" class="btn sm quiet"><Icon name="midi" size={16} /><span>MIDI 연결</span></button>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head">
+                  <h3>조음 값</h3>
+                  <button id="reset-all" type="button" class="btn xs ghost push" data-tip="모든 값을 지금 목소리의 기본값으로"><Icon name="reset" size={14} />모두 기본값</button>
+                </div>
+                <div id="sliders"></div>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-speak" role="tabpanel" aria-labelledby="tab-speak" hidden>
+              <div class="sec">
+                <div class="field-label"><label for="say">말할 문장</label><span class="hint">한국어 · English · かな</span></div>
+                <div class="editor">
+                  <textarea id="say" rows="3" spellcheck="false">안녕하세요. 저는 공기로 만든 목소리예요.</textarea>
+                  <div class="editor-foot">
+                    <label class="switch sm" data-tip="국제음성기호로 직접 적어요. 예: ˈhɛloʊ"><input id="say-ipa" type="checkbox" /><span class="sw" aria-hidden="true"></span>IPA로 입력</label>
+                  </div>
+                </div>
+                <div id="say-examples" class="examples" role="group" aria-label="예문"></div>
+                <div class="transport">
+                  <button id="say-go" type="button" class="btn primary"><Icon name="play" size={15} />말하기<span class="kbd-hint kbd-only" data-mod-enter>⌘↵</span></button>
+                  <button id="say-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>
+                  <span class="grow"></span>
+                  <label class="switch sm" data-tip="재생이 끝나면 WAV 파일로 내려받아요"><input id="say-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>WAV 저장</label>
+                  <button id="say-share" type="button" class="icon-btn bordered sm" aria-label="링크 복사" data-tip="문장과 목소리를 담은 링크 복사"><Icon name="link" size={16} /></button>
+                </div>
+                <div class="opts">
+                  <label class="opt">빠르기 <output id="say-rate-out"></output><input id="say-rate" type="range" min="0.5" max="1.8" step="0.05" value="1" /></label>
+                  <label class="opt">억양 폭 <output id="say-expr-out"></output><input id="say-expr" type="range" min="0" max="2" step="0.05" value="1" /></label>
+                </div>
+              </div>
+              <div class="sec">
+                <div class="sec-head"><h3>발음과 시간표</h3></div>
+                <div class="pron-box">
+                  <div class="pron-row"><span class="tag">실제 발음</span><span id="say-pron" class="pron">—</span></div>
+                  <ul id="say-rules" class="rules" aria-label="적용된 발음 규칙"></ul>
+                  <p id="say-info" class="hint" aria-live="polite"></p>
+                </div>
+                <div class="cv-box"><canvas id="timeline" class="cv-timeline" role="img" aria-label="음소 시간표와 억양 곡선"></canvas></div>
+                <p class="cv-cap">막대 하나가 음소 하나예요. 눌러 보면 어디서 어떻게 소리 나는지 알려 줘요. 초록 선은 음높이예요.</p>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-sing" role="tabpanel" aria-labelledby="tab-sing" hidden>
+              <div class="sec">
+                <div class="field-label"><label for="song">노래</label></div>
+                <div class="song-pick"><select id="song"></select><span id="song-credit" class="credit"></span></div>
+                <div class="field" style="margin-top: 14px">
+                  <div class="field-label"><label for="song-lyrics">가사</label><span class="hint">음표 하나에 한 글자 · <code>-</code> 앞 모음 늘이기</span></div>
+                  <textarea id="song-lyrics" rows="2" spellcheck="false"></textarea>
+                </div>
+                <div class="field">
+                  <div class="field-label"><label for="song-notes">음표</label><span class="hint">C4 = 가온 도 · <code>:2</code> 두 박 · <code>R</code> 쉼표</span></div>
+                  <textarea id="song-notes" rows="3" class="mono" spellcheck="false"></textarea>
+                </div>
+                <div class="opts">
+                  <label class="opt">빠르기 <output id="song-bpm-out"></output><input id="song-bpm" type="range" min="50" max="180" step="1" value="100" /></label>
+                  <label class="opt">조옮김 <output id="song-tr-out"></output><input id="song-tr" type="range" min="-12" max="12" step="1" value="0" /></label>
+                  <label class="opt">비브라토 <output id="song-vib-out"></output><input id="song-vib" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
+                </div>
+                <div class="transport">
+                  <button id="song-go" type="button" class="btn primary"><Icon name="play" size={15} />부르기</button>
+                  <button id="song-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>
+                  <span class="grow"></span>
+                  <label class="switch sm" data-tip="노래가 끝나면 WAV 파일로 내려받아요"><input id="song-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>WAV 저장</label>
+                </div>
+                <p id="song-msg" class="hint" aria-live="polite" style="margin: 10px 0 0"></p>
+              </div>
+              <div class="sec">
+                <div class="sec-head"><h3>피아노 롤</h3><span class="hint">재생 위치를 따라 넘어가요</span></div>
+                <div class="cv-box"><canvas id="roll" class="cv-roll" role="img" aria-label="음표와 가사 피아노 롤"></canvas></div>
+              </div>
+            </div>
+
+            <div class="pane" id="pane-learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
+              <div class="course">
+                <span class="course-count" id="lesson-count">1 / 9</span>
+                <nav id="lessons" class="steps-bar" aria-label="강의 진행"></nav>
+              </div>
+              <select id="lesson-pick" class="lesson-pick" aria-label="강의 고르기"></select>
+              <article id="lesson" class="lesson" aria-live="polite"></article>
+            </div>
+          </div>
+        </section>
+
+        <div class="views" id="views">
+          <figure class="mod m-vowel" id="m-vowel">
+            <header class="mod-head">
               <h2>모음 지도</h2>
-              <label class="check"><input id="vowels-all" type="checkbox" /> 외국어 모음도</label>
+              <button class="icon-btn xs tip-btn" type="button" aria-label="모음 지도 설명" data-tip="누르고 끌면 혀와 입술이 그 모음으로 움직여요. 붉은 점은 지금 소리에서 계산한 실제 F1·F2예요. 초점을 두고 방향키로도 움직일 수 있어요."><Icon name="info" size={15} /></button>
+              <div class="mod-actions"><label class="switch sm"><input id="vowels-all" type="checkbox" /><span class="sw" aria-hidden="true"></span>외국어 모음</label></div>
             </header>
-            <canvas id="vowelmap" class="cv-vowel" tabindex="0" role="application" aria-label="모음 지도. 누르거나 방향키로 움직이면 그 모음 소리가 나요"></canvas>
-            <figcaption>누르고 끌면 혀와 입술이 그 모음으로 움직여요. 빨간 점은 지금 소리의 실제 F1·F2.</figcaption>
+            <div class="mod-body">
+              <canvas id="vowelmap" tabindex="0" role="application" aria-label="모음 지도. 누르거나 방향키로 움직이면 그 모음 소리가 나요"></canvas>
+              <div class="coach" id="coach" hidden><Icon name="pointer" size={16} />누르고 끌어서 모음을 내 보세요</div>
+            </div>
           </figure>
-          <figure class="panel">
-            <header class="panel-head"><h2>성문 흐름</h2></header>
-            <canvas id="glottis" class="cv-glottis" role="img" aria-label="성대 사이로 흐르는 공기의 파형"></canvas>
-            <figcaption>봉우리 하나 = 성대가 한 번 열림</figcaption>
+          <figure class="mod m-glottis">
+            <header class="mod-head">
+              <h2>성문 흐름</h2>
+              <button class="icon-btn xs tip-btn" type="button" aria-label="성문 흐름 설명" data-tip="성대 사이로 지나는 공기의 양이에요. 봉우리 하나가 성대가 한 번 열린 순간이고, 음이 높을수록 봉우리가 촘촘해요."><Icon name="info" size={15} /></button>
+            </header>
+            <div class="mod-body"><canvas id="glottis" role="img" aria-label="성대 사이로 흐르는 공기의 파형"></canvas></div>
+          </figure>
+        </div>
+
+        <div class="scopes">
+          <figure class="mod m-spectrum">
+            <header class="mod-head">
+              <h2>스펙트럼</h2>
+              <span class="legend"><span><i class="lg-ink"></i>나온 소리</span><span><i class="lg-accent"></i>성도 필터</span><span><i class="lg-formant"></i>포먼트</span></span>
+            </header>
+            <div class="mod-body"><canvas id="spectrum" role="img" aria-label="주파수 스펙트럼과 성도 필터 응답"></canvas></div>
+          </figure>
+          <figure class="mod m-spectro">
+            <header class="mod-head">
+              <h2>스펙트로그램</h2>
+              <span class="legend"><span>0–5 kHz · 시간이 왼쪽으로 흘러요</span></span>
+            </header>
+            <div class="mod-body"><canvas id="spectrogram" role="img" aria-label="시간에 따른 주파수 그림"></canvas></div>
           </figure>
         </div>
       </div>
-
-      <div class="col-ctl panel">
-        <div class="tabs" role="tablist" aria-label="모드">
-          <button role="tab" type="button" data-tab="play" id="tab-play" aria-controls="pane-play">연주</button>
-          <button role="tab" type="button" data-tab="speak" id="tab-speak" aria-controls="pane-speak">말하기</button>
-          <button role="tab" type="button" data-tab="sing" id="tab-sing" aria-controls="pane-sing">노래</button>
-          <button role="tab" type="button" data-tab="learn" id="tab-learn" aria-controls="pane-learn">배우기</button>
-        </div>
-
-        <div class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
-          <div class="pane-row">
-            <label class="check strong"><input id="sustain" type="checkbox" /> 숨 계속 내쉬기</label>
-            <span class="hint">모음 지도나 건반을 누르는 동안에만 소리가 나요. 켜 두면 계속 나요.</span>
-          </div>
-          <h3 class="sub">자음 — 누르고 있다가 떼 보세요</h3>
-          <div id="cons" class="cons-grid"></div>
-          <h3 class="sub">건반 <span class="hint">키보드 A~; 로 연주 · Z/X 옥타브 · <span id="octave">기본 옥타브</span></span></h3>
-          <div id="piano" class="piano" aria-label="건반"></div>
-          <div class="pane-row">
-            <button id="midi" type="button" class="btn small ghost">MIDI 건반 연결</button>
-            <span id="midi-status" class="hint"></span>
-          </div>
-          <div id="sliders" class="sliders"></div>
-        </div>
-
-        <div class="pane" id="pane-speak" role="tabpanel" aria-labelledby="tab-speak" hidden>
-          <label for="say" class="sub">말할 문장</label>
-          <textarea id="say" rows="3" spellcheck="false">안녕하세요. 저는 공기로 만든 목소리예요.</textarea>
-          <div class="pane-row wrap-row">
-            <div id="say-examples" class="chips small" aria-label="예문"></div>
-          </div>
-          <div class="pane-row">
-            <button id="say-go" type="button" class="btn primary"><span aria-hidden="true">▶</span> 말하기</button>
-            <button id="say-stop" type="button" class="btn ghost" disabled>■ 멈춤</button>
-            <label class="check"><input id="say-ipa" type="checkbox" /> IPA로 입력</label>
-            <label class="check"><input id="say-rec" type="checkbox" /> WAV로 저장</label>
-            <button id="say-share" type="button" class="btn small ghost">링크 공유</button>
-          </div>
-          <div class="mini-sliders">
-            <label>빠르기 <output id="say-rate-out"></output><input id="say-rate" type="range" min="0.5" max="1.8" step="0.05" value="1" /></label>
-            <label>억양 폭 <output id="say-expr-out"></output><input id="say-expr" type="range" min="0" max="2" step="0.05" value="1" /></label>
-          </div>
-          <div class="pron-box">
-            <div><span class="tag">실제 발음</span> <span id="say-pron" class="pron">—</span></div>
-            <ul id="say-rules" class="rules" aria-label="적용된 발음 규칙"></ul>
-            <p id="say-info" class="hint" aria-live="polite"></p>
-          </div>
-          <canvas id="timeline" class="cv-timeline" role="img" aria-label="음소 시간표와 억양 곡선"></canvas>
-          <p class="hint">막대 하나가 음소 하나예요. 눌러 보면 어디서 어떻게 소리 나는지 알려 줘요. ⌘/Ctrl+Enter로도 말해요.</p>
-        </div>
-
-        <div class="pane" id="pane-sing" role="tabpanel" aria-labelledby="tab-sing" hidden>
-          <div class="pane-row">
-            <label class="sub" for="song">노래</label>
-            <select id="song"></select>
-            <span id="song-credit" class="hint"></span>
-          </div>
-          <label class="sub" for="song-lyrics">가사 <span class="hint">음표 하나에 한 글자, '-'는 앞 모음 늘이기</span></label>
-          <textarea id="song-lyrics" rows="2" spellcheck="false"></textarea>
-          <label class="sub" for="song-notes">음표 <span class="hint">C4 = 가온 도 · :2 = 두 박 · R = 쉼표</span></label>
-          <textarea id="song-notes" rows="3" class="mono" spellcheck="false"></textarea>
-          <div class="mini-sliders">
-            <label>빠르기 <output id="song-bpm-out"></output><input id="song-bpm" type="range" min="50" max="180" step="1" value="100" /></label>
-            <label>조옮김 <output id="song-tr-out"></output><input id="song-tr" type="range" min="-12" max="12" step="1" value="0" /></label>
-            <label>비브라토 <output id="song-vib-out"></output><input id="song-vib" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
-          </div>
-          <div class="pane-row">
-            <button id="song-go" type="button" class="btn primary"><span aria-hidden="true">▶</span> 부르기</button>
-            <button id="song-stop" type="button" class="btn ghost" disabled>■ 멈춤</button>
-            <label class="check"><input id="song-rec" type="checkbox" /> WAV로 저장</label>
-            <span id="song-msg" class="hint" aria-live="polite"></span>
-          </div>
-          <canvas id="roll" class="cv-roll" role="img" aria-label="음표와 가사 피아노 롤"></canvas>
-        </div>
-
-        <div class="pane" id="pane-learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
-          <nav id="lessons" class="lessons" aria-label="강의 목록"></nav>
-          <article id="lesson" class="lesson" aria-live="polite"></article>
-        </div>
-      </div>
     </div>
-
-    <div class="scopes">
-      <figure class="panel">
-        <header class="panel-head">
-          <h2>스펙트럼</h2>
-          <span class="legend"><i class="lg-ink"></i>나온 소리 <i class="lg-accent"></i>성도 필터(계산) <i class="lg-formant"></i>포먼트</span>
-        </header>
-        <canvas id="spectrum" class="cv-spectrum" role="img" aria-label="주파수 스펙트럼과 성도 필터 응답"></canvas>
-      </figure>
-      <figure class="panel">
-        <header class="panel-head"><h2>스펙트로그램</h2><span class="legend">0–5 kHz · 흐르는 시간</span></header>
-        <canvas id="spectrogram" class="cv-spectrogram" role="img" aria-label="시간에 따른 주파수 그림"></canvas>
-      </figure>
-    </div>
-    <noscript><p class="panel">이 실험실은 자바스크립트와 Web Audio가 필요해요. 아래에서 원리를 읽어 볼 수 있어요.</p></noscript>
+    <noscript><p class="quick">이 실험실은 자바스크립트와 Web Audio가 필요해요. 아래에서 원리를 읽어 볼 수 있어요.</p></noscript>
   </section>
 
-  <section class="explain wrap" aria-labelledby="h-how">
-    <h2 id="h-how" class="section-title">목소리가 만들어지는 세 단계</h2>
-    <ol class="steps">
+  <section class="section wrap" aria-labelledby="h-how">
+    <div class="section-head">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>음원–필터 이론</p>
+      <h2 id="h-how" class="section-title">목소리가 만들어지는 세 단계</h2>
+      <p class="section-lede">숨이 에너지를 대고, 성대가 그 흐름을 잘게 끊어 음원을 만들고, 목·입·코의 관이 필터가 되어 모음을 빚어요.</p>
+    </div>
+    <ol class="flow">
       <li>
-        <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M30 70c-14 0-20-12-20-28S18 10 30 10h6v60zM90 70c14 0 20-12 20-28S102 10 90 10h-6v60z" fill="var(--tissue)" stroke="var(--line-strong)"/><path d="M60 72V22" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/><path d="M52 30l8-10 8 10" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <h3>1. 숨 — 에너지</h3>
+        <span class="art" aria-hidden="true">
+          <svg viewBox="0 0 360 168">
+            <g fill="var(--tissue)" stroke="var(--line-strong)" stroke-width="1.5">
+              <path d="M163 52c-27 3-56 33-58 72-1 19 9 29 25 28 20-2 33-14 34-34l2-56c0-6-1-10-3-10z" />
+              <path d="M197 52c27 3 56 33 58 72 1 19-9 29-25 28-20-2-33-14-34-34l-2-56c0-6 1-10 3-10z" />
+            </g>
+            <g fill="none" stroke="var(--line-strong)" stroke-linecap="round" opacity=".7" stroke-width="1.4">
+              <path d="M166 80c-10 6-20 14-28 28M150 94c-8 0-16 4-22 10M146 112c-2 10-4 18-10 24" />
+              <path d="M194 80c10 6 20 14 28 28M210 94c8 0 16 4 22 10M214 112c2 10 4 18 10 24" />
+            </g>
+            <path d="M180 14v60M180 74l-15 13M180 74l15 13" fill="none" stroke="var(--line-strong)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M180 14v60M180 74l-15 13M180 74l15 13" fill="none" stroke="var(--air)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M175 26h10M175 38h10M175 50h10M175 62h10" stroke="var(--line-strong)" stroke-width="1.2" stroke-linecap="round" />
+            <path d="M180 96V22" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round" />
+            <path d="M172 26l8-10 8 10" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            <g font-family="var(--font-mono)" font-size="11" fill="var(--muted)">
+              <text x="276" y="62">폐 압력</text>
+              <text x="276" y="80" fill="var(--accent-text)" font-weight="700">≈10 cmH₂O</text>
+            </g>
+            <path d="M268 70h-14" stroke="var(--line-strong)" stroke-width="1.2" stroke-dasharray="2 3" />
+          </svg>
+        </span>
+        <span class="k"><b>1</b>에너지</span>
+        <h3>숨 — 폐가 밀어 올리는 공기</h3>
         <p>폐가 공기를 밀어 올려요. 세게 밀수록 소리가 커지고, 이 압력이 모든 소리의 원료예요.</p>
       </li>
       <li>
-        <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M10 40h18l6-22 8 44 8-44 8 44 8-44 8 44 8-44 6 22h22" fill="none" stroke="var(--accent)" stroke-width="3.5" stroke-linejoin="round"/></svg>
-        <h3>2. 성대 — 음원</h3>
+        <span class="art" aria-hidden="true">
+          <svg viewBox="0 0 360 168">
+            <defs>
+              <radialGradient id="fold-bg" cx=".5" cy=".45" r=".6"><stop offset="0" stop-color="#d27367" /><stop offset=".7" stop-color="#a9483f" /><stop offset="1" stop-color="#6a2420" /></radialGradient>
+            </defs>
+            <circle cx="96" cy="84" r="56" fill="url(#fold-bg)" />
+            <path d="M96 40 84 124h24z" fill="#3a0f0d" />
+            <path d="M96 38c-6 6-20 40-24 86 6 4 12 4 16 0 2-30 6-62 8-86z" fill="#f4e4dc" stroke="#8c3a33" stroke-width="1" />
+            <path d="M96 38c6 6 20 40 24 86-6 4-12 4-16 0-2-30-6-62-8-86z" fill="#f4e4dc" stroke="#8c3a33" stroke-width="1" />
+            <ellipse cx="80" cy="128" rx="9" ry="7" fill="#e0a393" />
+            <ellipse cx="112" cy="128" rx="9" ry="7" fill="#e0a393" />
+            <circle cx="96" cy="84" r="56" fill="none" stroke="var(--ink)" stroke-opacity=".7" stroke-width="2" />
+            <path d="M178 124h12c8 0 12-58 26-58 9 0 12 30 16 58h8c8 0 12-58 26-58 9 0 12 30 16 58h8c8 0 12-58 26-58 9 0 12 30 16 58h6" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M178 132h162" stroke="var(--line-strong)" stroke-width="1.2" />
+            <path d="M216 52v-6M266 52v-6M216 49h50" stroke="var(--muted)" stroke-width="1.2" fill="none" />
+            <g font-family="var(--font-mono)" font-size="11" fill="var(--muted)">
+              <text x="241" y="38" text-anchor="middle">1 / f₀</text>
+              <text x="178" y="150">성문 흐름 →</text>
+            </g>
+          </svg>
+        </span>
+        <span class="k"><b>2</b>음원</span>
+        <h3>성대 — 공기를 잘게 끊는 문</h3>
         <p>성대가 1초에 수백 번 열리고 닫히며 공기를 잘게 끊어요. 끊는 빠르기가 음높이, 끊는 모양이 목소리의 색이에요.</p>
       </li>
       <li>
-        <svg viewBox="0 0 120 80" aria-hidden="true"><path d="M14 64c0-30 8-42 34-42h52" fill="none" stroke="var(--line-strong)" stroke-width="18" stroke-linecap="round"/><path d="M14 64c0-30 8-42 34-42h52" fill="none" stroke="var(--air)" stroke-width="12" stroke-linecap="round"/><path d="M44 40q14-18 30-8" fill="none" stroke="var(--tongue)" stroke-width="9" stroke-linecap="round"/></svg>
-        <h3>3. 성도 — 필터</h3>
+        <span class="art" aria-hidden="true">
+          <svg viewBox="0 0 360 168">
+            <path d="M64 150V96c0-30 16-46 46-46h56" fill="none" stroke="var(--line-strong)" stroke-width="30" stroke-linecap="round" />
+            <path d="M64 150V96c0-30 16-46 46-46h56" fill="none" stroke="var(--air)" stroke-width="24" stroke-linecap="round" />
+            <path d="M80 150V100c0-20 10-32 30-34 18-2 34 4 50 14" fill="none" stroke="var(--tongue)" stroke-width="13" stroke-linecap="round" />
+            <path d="M64 140V96c0-30 16-46 46-46h52" fill="none" stroke="var(--accent)" stroke-width="2" stroke-dasharray="1 6" stroke-linecap="round" />
+            <path d="M206 146h134" stroke="var(--line-strong)" stroke-width="1.2" />
+            <g stroke="var(--muted)" stroke-width="2" stroke-linecap="round" opacity=".55">
+              <path d="M214 146v-54M226 146v-74M238 146v-62M250 146v-34M262 146v-30M274 146v-48M286 146v-46M298 146v-26M310 146v-28M322 146v-40M334 146v-30" />
+            </g>
+            <path d="M206 128c8 0 12-58 24-58s14 46 26 46 12-30 24-30 12 28 24 28 10-18 22-18 8 10 14 10" fill="none" stroke="var(--accent)" stroke-width="2.6" stroke-linecap="round" />
+            <g font-family="var(--font-mono)" font-size="11" font-weight="700" fill="var(--formant-text)" text-anchor="middle">
+              <text x="230" y="60">F1</text><text x="280" y="76">F2</text><text x="326" y="88">F3</text>
+            </g>
+          </svg>
+        </span>
+        <span class="k"><b>3</b>필터</span>
+        <h3>성도 — 소리를 거르는 관</h3>
         <p>목·입·코가 만든 관이 어떤 높이는 키우고 어떤 높이는 줄여요. 혀와 입술로 관 모양을 바꾸면 ㅏ·ㅣ·ㅜ가 갈라져요.</p>
       </li>
     </ol>
   </section>
 
-  <section class="features wrap" aria-labelledby="h-feat">
-    <h2 id="h-feat" class="section-title">숨으로 할 수 있는 것</h2>
+  <section class="section wrap" aria-labelledby="h-feat">
+    <div class="section-head">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>기능</p>
+      <h2 id="h-feat" class="section-title">숨으로 할 수 있는 것</h2>
+    </div>
     <div class="feature-grid">
-      <article><h3>한국어로 말하기</h3><p>글자를 표준 발음으로 바꾼 뒤(감사합니다 → [감사함니다]) 조음 동작으로 옮겨요. 예사·된·거센소리의 차이, 서울말 억양구 가락까지 흉내 내요.</p><a href="#speak" data-open-tab="speak">말하기 열기 →</a></article>
-      <article><h3>필터가 보이는 스펙트럼</h3><p>지금 관 모양으로 계산한 성도 필터 곡선을 실제 소리 위에 겹쳐 그리고, 포먼트 F1·F2·F3를 숫자로 보여 줘요.</p><a href="#studio" data-open-tab="play">연주 열기 →</a></article>
-      <article><h3>9개의 짧은 강의</h3><p>성대 → 포먼트 → 혀 → 입술 → 코 → 파열음 → 마찰음 → 몸집 → 억양. 버튼을 눌러 직접 들으며 따라가요.</p><a href="#learn" data-open-tab="learn">배우기 열기 →</a></article>
-      <article><h3>노래와 건반</h3><p>음표와 가사를 적으면 그대로 불러요. 화면 건반, 컴퓨터 키보드, MIDI 건반으로 모음을 연주할 수도 있어요.</p><a href="#sing" data-open-tab="sing">노래 열기 →</a></article>
-      <article><h3>체격 바꾸기</h3><p>성도 길이를 9–20 cm로 바꿔 어린이부터 거인까지. 음높이만이 아니라 울림(포먼트)이 함께 바뀌는 게 보여요.</p></article>
-      <article><h3>저장하고 나누기</h3><p>만든 말과 노래를 WAV로 저장하고, 문장과 목소리를 담은 링크로 친구에게 보낼 수 있어요.</p></article>
+      {features.map((f) => (
+        <article class={`feature ${f.tone}`}>
+          <span class="badge"><Icon name={f.icon} size={21} /></span>
+          <h3>{f.title}</h3>
+          <p>{f.text}</p>
+          {f.tab && <a href={`#${f.tab}`} data-open-tab={f.tab}>{f.link}<Icon name="arrowRight" size={14} /></a>}
+        </article>
+      ))}
     </div>
   </section>
 
-  <section class="faq wrap" aria-labelledby="h-faq">
-    <h2 id="h-faq" class="section-title">자주 묻는 질문</h2>
-    {faq.map(([q, a]) => (<details><summary>{q}</summary><p>{a}</p></details>))}
+  <section class="section wrap" aria-labelledby="h-faq">
+    <div class="section-head">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>도움말</p>
+      <h2 id="h-faq" class="section-title">자주 묻는 질문</h2>
+    </div>
+    <div class="faq-list">
+      {faq.map(([q, a]) => (<details class="qa"><summary>{q}<Icon name="chevronDown" size={18} class="chev" /></summary><p>{a}</p></details>))}
+    </div>
     <p class="more">어떻게 계산하는지 더 알고 싶다면 <a href="/how/">원리와 참고 문헌</a>을 읽어 보세요.</p>
   </section>
+
+  <dialog id="keys" class="dialog" aria-labelledby="keys-title">
+    <div class="dialog-head">
+      <h2 id="keys-title"><Icon name="keyboard" size={19} />단축키</h2>
+      <form method="dialog"><button class="icon-btn sm" aria-label="닫기"><Icon name="close" size={17} /></button></form>
+    </div>
+    <div class="dialog-body">
+      <table class="keys-table">
+        <tr><th colspan="2">연주</th></tr>
+        <tr><td>건반 연주 (흰건반 · 검은건반)</td><td><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>… · <kbd>W</kbd><kbd>E</kbd><kbd>T</kbd>…</td></tr>
+        <tr><td>옥타브 내리기 · 올리기</td><td><kbd>Z</kbd><kbd>X</kbd></td></tr>
+        <tr><td>모음 지도에서 혀 움직이기 (지도에 초점)</td><td><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></td></tr>
+        <tr><td>조음 값을 기본값으로</td><td>슬라이더 두 번 누르기</td></tr>
+        <tr><th colspan="2">말하기 · 노래</th></tr>
+        <tr><td>문장 말하기</td><td><kbd data-mod>⌘</kbd><kbd>Enter</kbd></td></tr>
+        <tr><td>재생 · 소리 멈추기</td><td><kbd>Esc</kbd></td></tr>
+        <tr><th colspan="2">화면</th></tr>
+        <tr><td>이 창 열기</td><td><kbd>?</kbd></td></tr>
+      </table>
+    </div>
+  </dialog>
 
   <script>
     import { boot } from "../app/main.ts";

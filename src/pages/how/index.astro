@@ -1,17 +1,32 @@
 ---
 import Base from "../../layouts/Base.astro";
+import Icon from "../../components/Icon.astro";
 import vowels from "../../speech/vowels.json";
 const KO: Record<string, string> = { i: "ㅣ", e: "ㅔ·ㅐ", a: "ㅏ", "ʌ": "ㅓ", o: "ㅗ", u: "ㅜ", "ɯ": "ㅡ" };
 const rows = Object.entries(vowels as Record<string, { tongueX: number; tongueD: number; round: number; lips: number; F: number[] }>).filter(([k]) => k in KO);
+const toc = [
+  ["source", "폐와 성대"],
+  ["tract", "성도 — 디지털 도파관"],
+  ["area", "혀와 입술 — 면적 함수"],
+  ["consonants", "자음"],
+  ["text", "글자에서 동작으로"],
+  ["limits", "한계"],
+  ["refs", "참고 문헌"],
+];
 const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리를 계산하나요", inLanguage: "ko", author: { "@id": "https://euiyun.com/#org" }, publisher: { "@id": "https://euiyun.com/#org" } };
 ---
 <Base title="원리 — 숨은 어떻게 목소리를 계산하나요 | 숨" description="성문 펄스, Kelly–Lochbaum 디지털 도파관, Stevens–House 3변수 성도 모델, 비강 가지, 난류 소음, 한국어 발음 규칙과 억양구 모형까지 숨의 음성 합성 원리를 설명합니다." jsonld={article}>
-  <article class="article wrap">
-    <p class="eyebrow">원리와 참고 문헌</p>
+  <div class="doc wrap">
+  <nav class="toc" aria-label="이 페이지의 차례">
+    <p>차례</p>
+    <ol>{toc.map(([id, name]) => <li><a href={`#${id}`}>{name}</a></li>)}</ol>
+  </nav>
+  <article class="article">
+    <p class="eyebrow"><span class="dot" aria-hidden="true"></span>원리와 참고 문헌</p>
     <h1>숨은 어떻게 목소리를 계산하나요</h1>
-    <p>숨은 <b>음원–필터 이론</b>을 그대로 시뮬레이션해요. 성대가 만든 공기 흐름(음원)이 성도라는 관(필터)을 지나며 모양이 바뀌고, 입술과 콧구멍에서 소리로 퍼져 나가요. 녹음한 소리를 이어 붙이는 대신, 이 과정을 1초에 9만 6천 번 계산해요.</p>
+    <p class="intro">숨은 <b>음원–필터 이론</b>을 그대로 시뮬레이션해요. 성대가 만든 공기 흐름(음원)이 성도라는 관(필터)을 지나며 모양이 바뀌고, 입술과 콧구멍에서 소리로 퍼져 나가요. 녹음한 소리를 이어 붙이는 대신, 이 과정을 1초에 9만 6천 번 계산해요.</p>
 
-    <h2>1. 폐와 성대 — 공기가 스스로 만드는 음원</h2>
+    <h2 id="source">1. 폐와 성대 — 공기가 스스로 만드는 음원</h2>
     <p>숨은 성대가 내는 파형을 그려 넣지 않아요. 정해 주는 것은 <b>성대 사이 틈의 넓이</b>뿐이고, 그 틈으로 공기가 얼마나 지나갈지는 그때그때 압력으로 풀어요. 성문 아래 압력과 위 압력의 차이가 틈에서 운동 압력(½ρU²/A²)과 점성 손실로 바뀐다는 식을 표본마다 풀어 흐름 U를 얻어요(Ishizaka–Flanagan 1972, Titze 1984).</p>
     <div class="eq">p<sub>아래</sub> − p<sub>위</sub> = k · ½ρ · U|U| / A<sub>g</sub><sup>2</sup> + (점성 항) · U</div>
     <ul>
@@ -24,11 +39,16 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
       <li><b>거칠기</b>는 주기마다 길이(지터)와 크기(시머)를 흔들어요. 아주 느린 흔들림도 늘 조금 있어요. 주기마다 바뀌는 값은 주기의 1/12에 걸쳐 옮겨서, 성대가 벌어져 있을 때도 흐름이 계단처럼 튀지 않아요.</li>
     </ul>
 
-    <h2>2. 성도 — 디지털 도파관</h2>
+    <h2 id="tract">2. 성도 — 디지털 도파관</h2>
     <p>성대에서 입술까지를 길이가 같은 원통 구간 N개로 나눠요. 각 구간 안에서 공기 흐름은 오른쪽(입술 쪽) 파동과 왼쪽(성문 쪽) 파동으로 나뉘어 한 단계에 한 구간씩 움직이고, 구간이 만나는 곳에서 면적 차이만큼 반사돼요(Kelly–Lochbaum 1962).</p>
     <div class="eq">k<sub>i</sub> = (A<sub>i−1</sub> − A<sub>i</sub>) / (A<sub>i−1</sub> + A<sub>i</sub>)<br />R′<sub>i</sub> = R<sub>i−1</sub> − k<sub>i</sub>(R<sub>i−1</sub> + L<sub>i</sub>),  L′<sub>i−1</sub> = L<sub>i</sub> + k<sub>i</sub>(R<sub>i−1</sub> + L<sub>i</sub>)</div>
     <p>여기서 R·L은 체적 속도파예요. 파동이 한 단계에 한 구간을 가고 표본마다 두 단계를 돌기 때문에, 구간 길이는 c / (2·f<sub>s</sub>)이고 구간 수 N은 성도 길이에서 정해져요. 48 kHz에서 17 cm 성도는 약 47구간, 12 cm 어린이 성도는 33구간이에요. 체격 슬라이더는 이 N을 바꿔요.</p>
     <p>관의 양 끝은 반사율을 정해 두지 않아요. 성문 쪽은 위에서 푼 성대 틈이, 입술과 콧구멍 쪽은 방사 부하(저항과 공기 덩어리의 관성을 나란히 둔 회로, Flanagan 1972)가 끝을 이뤄요. 밖으로 나가는 흐름을 미분하면 귀에 닿는 소리 압력이 돼요.</p>
+    <h3>후두 높이 — 늘었다 줄었다 하는 관</h3>
+    <p>후두는 말하는 동안 가만히 있지 않아요. 음을 높이면 올라가고(어른 남성 기준 한 옥타브에 약 0.5 cm), ㅣ처럼 혀를 앞으로 올리면 따라 오르고, ㅜ·ㅗ처럼 입술을 둥글리면 내려가요. 성대를 모아 세게 조이는 된소리에서는 오르고, 입을 막은 채 성대를 울리는 동안에는 입안을 넓히려고 조금 내려가요(Ewan 1979, Honda 외 1999). 후두는 혀보다 무거워서 목표 높이를 임계 감쇠로 천천히 따라가요(10→90 %에 약 75 ms). 조음 값의 '후두 높이'는 여기에 손으로 더하는 몫이에요.</p>
+    <p>도파관은 구간 길이가 표본화율로 정해져 있어서, 길이를 바꾸려고 구간을 더하거나 빼면 파동을 새 격자에 다시 놓아야 하고 그때마다 딸깍 소리가 나요. 그래서 후두개 아래 좁은 관 바로 위의 아래 인두 몇 구간(어른은 4구간, 약 1.5 cm)을 그 구간들의 평균 넓이를 가진 고른 관 하나로 바꾸고, 그 관의 길이를 위로·아래로 가는 두 지연선의 소수 지연(선형 보간)으로 정해요. 관의 양 끝은 넓이가 바뀌는 접합이라 그대로 반사하고, 길이는 늘 한 단계 이상이어서 두 접합이 같은 순간의 값을 서로 기다리지 않아요. 후두를 내리면 지연이 길어져 성도가 길어지고 포먼트가 모두 내려가요. 구간 수는 그대로여서 코·말랑한 벽·코곁굴의 자리도 그대로예요. 필터 곡선의 연쇄 행렬 계산에도 같은 길이의 관이 들어가요.</p>
+    <p>단면도에서는 성문·방패연골·반지연골·기관 윗부분과 식도가 그만큼 움직이고, 목뿔뼈는 0.6만큼, 후두덮개는 위로 갈수록 덜 움직여요. 그 위 인두 벽은 연구개 높이까지 늘었다 줄었다 해요.</p>
+
     <h3>잃는 것들</h3>
     <ul>
       <li><b>분사 손실</b>: 좁은 곳을 지난 공기가 넓은 곳으로 나오면 벽에서 떨어진 분사가 되어 운동 압력을 잃어요. 좁아지는 접합마다 이 손실을 2차 방정식으로 풀어요. 자음의 압력과 바람 소리가 여기서 나와요.</li>
@@ -42,7 +62,7 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
     <h3>조음 기관은 질량이 있다</h3>
     <p>지름은 목표값으로 순간 이동하지 않고 약 4 ms 시정수로 따라가요. 연구개 면적과 반사 계수는 128표본 블록 안에서 표본마다 보간해요. 성대 진동·숨·숨소리 크기도 표본마다 3 ms로 매끄럽게 바꿔서, 블록 경계마다 생기는 '딸깍' 소리를 없앴어요.</p>
 
-    <h2>3. 혀와 입술 — 면적 함수</h2>
+    <h2 id="area">3. 혀와 입술 — 면적 함수</h2>
     <p>성도의 단면적을 어떻게 정할지가 모음을 결정해요. 숨은 Stevens–House(1955)의 3변수 모델을 매끄럽게 다듬어 써요. 변수는 혀가 가장 좁히는 <b>위치</b>, 그곳의 <b>지름</b>, 그리고 <b>입술</b>(벌림·둥글림)이에요. 혀가 한쪽을 좁히면 반대쪽은 그만큼 넓어져요(부피 보상).</p>
     <p>각 모음의 변수는 손으로 정하지 않았어요. 목표 포먼트(서울 화자 평균 등)에 가장 가까운 응답을 내는 값을 연쇄 행렬 계산으로 격자 탐색했어요(<code>scripts/formants.ts</code>). 시간 영역 시뮬레이션의 실제 스펙트럼도 이 값과 15% 안에서 맞는지 자동 시험으로 확인해요.</p>
     <table>
@@ -55,7 +75,7 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
     <h3>화면의 필터 곡선</h3>
     <p>스펙트럼 위의 붉은 곡선은 같은 면적 함수를 전송선 연쇄 행렬(ABCD)로 풀어 얻은 성도 필터예요. 성문을 이상적인 흐름원으로 두고, 시간 영역 계산과 같은 방사 부하·구간 손실·말랑한 벽·코곁굴을 넣었어요. 봉우리가 포먼트예요.</p>
 
-    <h2>4. 자음 — 막기, 좁히기, 터뜨리기</h2>
+    <h2 id="consonants">4. 자음 — 막기, 좁히기, 터뜨리기</h2>
     <p>자음의 소리도 따로 넣지 않아요. 플래너는 입과 성대가 <b>언제 어떻게 움직이는지</b>만 정하고, 소리는 공기 흐름에서 나와요.</p>
     <ul>
       <li><b>파열음</b>: 길을 막으면 폐에서 온 공기가 갈 곳이 없어 입안 압력이 차올라요. 막은 곳을 떼면 쌓인 압력이 좁은 틈으로 빠져나가며 난류가 생기고, 그게 '터지는 소리'예요. 코가 열려 있으면 압력이 코로 빠져서 터지지 않아요(비음).</li>
@@ -64,7 +84,7 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
       <li><b>ㅎ과 속삭임</b>: ㅎ은 성대를 반쯤 벌려 떨림에 숨을 섞어요. 속삭임은 성대의 막 부분을 조여 붙이고 뒤쪽 틈으로만 숨을 내보내요.</li>
     </ul>
 
-    <h2>5. 글자에서 동작으로</h2>
+    <h2 id="text">5. 글자에서 동작으로</h2>
     <h3>한국어 발음 규칙</h3>
     <p>어절을 음절로 나누고 표준 발음법의 규칙을 차례로 적용해요. 연이은 어절 사이에서도 적용해요(밥 먹어 → [밤 머거]).</p>
     <table>
@@ -87,7 +107,7 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
     <h3>억양</h3>
     <p>서울말 억양은 Jun(1993, 2000)의 억양구 모형을 따라요. 어절마다 T-H…L-H 가락을 주고, 첫소리가 거센소리·된소리·ㅅ·ㅎ이면 T를 높게 시작해요. 문장 끝 경계 성조는 평서문이면 내리고, 의문문이면 올리고, 쉼표면 살짝 올려요. 문장이 길수록 전체 음높이가 서서히 내려가요(declination). 영어는 강세 음절에 높은 음을 줘요.</p>
 
-    <h2>6. 한계</h2>
+    <h2 id="limits">6. 한계</h2>
     <ul>
       <li>1차원 관이라 혀의 옆 통로(ㄹ의 설측음)를 정확히 표현하지 못해요. 벽의 움직임도 여섯 곳에 모아 놓은 어림이에요.</li>
       <li>성대는 스스로 떠는 질량–스프링 모델이 아니에요. 틈의 넓이는 운동으로 정하고 흐름만 물리로 풀어요. 그래서 갈라지는 소리나 음역이 바뀔 때의 뒤집힘은 저절로 생기지 않아요.</li>
@@ -95,7 +115,7 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
       <li>형태소 분석을 하지 않아 일부 발음 예외(맑게 → [말께], 의견란 이외의 한자어 예외 등)는 적용되지 않아요.</li>
     </ul>
 
-    <h2>참고 문헌</h2>
+    <h2 id="refs">참고 문헌</h2>
     <ol class="refs">
       <li>Kelly, J. L., &amp; Lochbaum, C. C. (1962). Speech synthesis. <i>Proc. 4th International Congress on Acoustics</i>.</li>
       <li>Stevens, K. N., &amp; House, A. S. (1955). Development of a quantitative description of vowel articulation. <i>JASA</i> 27(3).</li>
@@ -106,11 +126,26 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
       <li>Maeda, S. (1982). A digital simulation method of the vocal-tract system. <i>Speech Communication</i> 1(3–4).</li>
       <li>Stevens, K. N. (1998). <i>Acoustic Phonetics</i>. MIT Press.</li>
       <li>Dang, J., Honda, K., &amp; Suzuki, H. (1994). Morphological and acoustical analysis of the nasal and the paranasal cavities. <i>JASA</i> 96(4).</li>
+      <li>Ewan, W. G. (1979). <i>Laryngeal behavior in speech</i>. Doctoral dissertation, University of California, Berkeley.</li>
+      <li>Honda, K., Hirai, H., Masaki, S., &amp; Shimada, Y. (1999). Role of vertical larynx movement and cervical lordosis in F0 control. <i>Language and Speech</i> 42(4).</li>
       <li>Cho, T., Jun, S.-A., &amp; Ladefoged, P. (2002). Acoustic and aerodynamic correlates of Korean stops and fricatives. <i>Journal of Phonetics</i> 30(2).</li>
       <li>Hillenbrand, J. et al. (1995). Acoustic characteristics of American English vowels. <i>JASA</i> 97(5).</li>
       <li>Jun, S.-A. (2000). K-ToBI (Korean ToBI) labelling conventions. <i>Speech Sciences</i> 7.</li>
       <li>국립국어원. 표준어 규정 제2부 표준 발음법.</li>
     </ol>
-    <p><a class="btn primary" href="/#studio">스튜디오로 돌아가기</a></p>
+    <p class="back"><a class="btn primary" href="/#studio">스튜디오에서 직접 해 보기<Icon name="arrowRight" size={16} /></a></p>
   </article>
+  </div>
+  <script>
+    // 읽고 있는 구역을 차례에 표시한다
+    const links = [...document.querySelectorAll<HTMLAnchorElement>(".toc a")];
+    const heads = links.map((a) => document.getElementById(a.hash.slice(1))).filter((h): h is HTMLElement => !!h);
+    const mark = () => {
+      let cur = heads[0];
+      for (const h of heads) if (h.getBoundingClientRect().top < innerHeight * 0.3) cur = h;
+      links.forEach((a) => a.classList.toggle("on", a.hash === `#${cur?.id}`));
+    };
+    addEventListener("scroll", mark, { passive: true });
+    mark();
+  </script>
 </Base>

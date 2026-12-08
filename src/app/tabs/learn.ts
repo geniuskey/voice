@@ -4,7 +4,8 @@ import { TIP_OFF, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
 import { parseText } from "../../speech/text.ts";
 import { planSpeech, WHISPER } from "../../speech/planner.ts";
-import { applyVoice, playPlan, setParams, ui } from "../studio.ts";
+import { applyVoice, on, playPlan, setParams, ui } from "../studio.ts";
+import { icon } from "../icons.ts";
 import { VOICES } from "../../speech/voices.ts";
 
 type Shape = { tongueX: number; tongueD: number; round: number; lips: number };
@@ -37,7 +38,7 @@ const LESSONS: Lesson[] = [
   {
     title: "1. 목소리는 숨에서 시작해요",
     body: "폐에서 밀려 나온 공기가 목 안의 성대(두 겹의 주름)를 지나가요. 성대가 붙었다 떨어졌다를 1초에 100번 하면 100 Hz, 200번 하면 200 Hz의 소리가 나요. 이 '부르릉' 하는 떨림이 모든 모음의 재료예요.",
-    watch: "아래 '성문 흐름' 그래프의 봉우리 하나가 성대가 한 번 열린 순간이에요. 음을 올리면 봉우리가 촘촘해져요.",
+    watch: "'성문 흐름' 그래프의 봉우리 하나가 성대가 한 번 열린 순간이에요. 음을 올리면 봉우리가 촘촘해져요.",
     actions: [
       { label: "성대만 울려 보기", run: () => demo([], 1.6, { ...sh("ə") }) },
       { label: "음높이 올렸다 내리기", run: () => demo([[0.2, { pitch: ui.voice.pitch * 2.2 }, 1], [1.4, { pitch: ui.voice.pitch * 0.8 }, 1]], 2.8, { ...sh("ə") }) },
@@ -46,11 +47,12 @@ const LESSONS: Lesson[] = [
   },
   {
     title: "2. 관이 소리를 거른다 — 포먼트",
-    body: "성대의 떨림은 '부—' 하는 밋밋한 소리예요. 그 소리가 목과 입이 만든 관을 지나며 어떤 높이는 커지고 어떤 높이는 작아져요. 커지는 높이들을 포먼트(F1, F2, F3…)라고 불러요. 곧은 17 cm 관이면 약 500·1500·2500 Hz예요.",
-    watch: "스펙트럼의 빨간 곡선이 관의 필터예요. 봉우리마다 점선과 F1·F2·F3 표시가 붙어요. 관을 짧게 하면 봉우리가 모두 오른쪽(높은 쪽)으로 가요.",
+    body: "성대의 떨림은 '부—' 하는 밋밋한 소리예요. 그 소리가 목과 입이 만든 관을 지나며 어떤 높이는 커지고 어떤 높이는 작아져요. 커지는 높이들을 포먼트(F1, F2, F3…)라고 불러요. 곧은 17 cm 관이면 약 500·1500·2500 Hz예요. 관의 길이는 몸집만으로 정해지지 않아요. 후두를 내리면 관이 길어지고, 올리면 짧아져요.",
+    watch: "스펙트럼의 빨간 곡선이 관의 필터예요. 봉우리마다 점선과 F1·F2·F3 표시가 붙어요. 관을 짧게 하면 봉우리가 모두 오른쪽(높은 쪽)으로 가요. 후두를 내릴 때는 단면도에서 성대와 목뿔뼈가 함께 내려가요.",
     actions: [
       { label: "곧은 관 소리", run: () => demo([], 1.6, { tongueX: 0.5, tongueD: 1.5, round: 0, lips: 0.62 }) },
       { label: "관을 17 → 11 cm로", run: () => demo([[0.3, { length: 11 }, 1.6], [2.4, { length: ui.params.length }, 0.6]], 3.2, { tongueX: 0.5, tongueD: 1.5, round: 0, lips: 0.62 }) },
+      { label: "후두 내렸다가 올리기", run: () => demo([[0.3, { larynx: -1.3 }, 0.9], [1.6, { larynx: 1.0 }, 1.0], [2.9, { larynx: ui.params.larynx }, 0.5]], 3.6, { tongueX: 0.5, tongueD: 1.5, round: 0, lips: 0.62 }) },
     ],
   },
   {
@@ -125,33 +127,68 @@ const LESSONS: Lesson[] = [
 ];
 
 export function initLearn() {
-  const list = document.getElementById("lessons")!;
+  const bar = document.getElementById("lessons")!;
+  const pick = document.getElementById("lesson-pick") as HTMLSelectElement;
+  const count = document.getElementById("lesson-count")!;
   const body = document.getElementById("lesson")!;
-  const show = (i: number) => {
+  bar.style.setProperty("--n", String(LESSONS.length));
+  const steps: HTMLButtonElement[] = [];
+  // 누른 데모는 실제로 재생이 시작될 때 켜고, 끝나면 끈다
+  let pending: HTMLElement | null = null;
+  let playing: HTMLElement | null = null;
+  on.play((p) => {
+    if (p && pending) { playing?.classList.remove("on"); playing = pending; pending = null; playing.classList.add("on"); }
+    else if (!p) { playing?.classList.remove("on"); playing = null; }
+  });
+
+  const show = (i: number, focus = false) => {
     const l = LESSONS[i];
-    list.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", j === i ? "step" : "false"));
-    body.innerHTML = `<h3>${l.title}</h3><p>${l.body}</p><div class="lesson-actions"></div><p class="watch"><b>살펴볼 것</b> ${l.watch}</p>
-      <div class="lesson-nav">${i > 0 ? `<button type="button" class="btn ghost" data-go="${i - 1}">← 이전</button>` : "<span></span>"}${i < LESSONS.length - 1 ? `<button type="button" class="btn" data-go="${i + 1}">다음 강의 →</button>` : ""}</div>`;
-    const acts = body.querySelector(".lesson-actions")!;
+    const title = l.title.replace(/^\d+\.\s*/, "");
+    pending = null;
+    steps.forEach((b, j) => {
+      b.setAttribute("aria-current", j === i ? "step" : "false");
+      b.classList.toggle("done", j < i);
+    });
+    pick.value = String(i);
+    count.textContent = `${i + 1} / ${LESSONS.length}`;
+    body.innerHTML = `<p class="lesson-kicker">${icon("learn", 15)}강의 ${i + 1}</p><h3 tabindex="-1">${title}</h3><p>${l.body}</p>
+      <div class="demos"></div><div class="demos compact"></div>
+      <p class="watch">${icon("eye", 17)}<span><b>살펴볼 것</b>${l.watch}</span></p>
+      <div class="lesson-nav">${i > 0 ? `<button type="button" class="btn sm ghost" data-go="${i - 1}">${icon("chevronLeft", 16)}이전</button>` : "<span></span>"}${i < LESSONS.length - 1 ? `<button type="button" class="btn sm" data-go="${i + 1}">다음 강의${icon("chevronRight", 16)}</button>` : `<span class="hint">마지막 강의예요. 이제 연주 탭에서 직접 빚어 보세요.</span>`}</div>`;
+    const [wide, compact] = body.querySelectorAll<HTMLElement>(".demos");
     for (const a of l.actions) {
+      const short = a.label.length <= 2;
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "btn play-btn";
-      b.innerHTML = `<span aria-hidden="true">▶</span> ${a.label}`;
-      b.addEventListener("click", a.run);
-      acts.append(b);
+      b.className = "demo";
+      b.innerHTML = `<span class="pb">${icon("play", short ? 11 : 13)}</span><span>${a.label}</span>`;
+      b.addEventListener("click", () => {
+        pending = b;
+        a.run();
+      });
+      (short ? compact : wide).append(b);
     }
-    body.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => b.addEventListener("click", () => show(+b.dataset.go!)));
+    if (!compact.children.length) compact.remove();
+    if (!wide.children.length) wide.remove();
+    body.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => b.addEventListener("click", () => show(+b.dataset.go!, true)));
+    if (focus) {
+      body.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
+      document.querySelector(".panes")?.scrollTo({ top: 0, behavior: "smooth" });
+    }
     try { localStorage.setItem("soom.lesson", String(i)); } catch {}
   };
   LESSONS.forEach((l, i) => {
+    const title = l.title.replace(/^\d+\.\s*/, "");
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = l.title.replace(/^\d+\.\s*/, "");
-    b.dataset.n = String(i + 1);
-    b.addEventListener("click", () => show(i));
-    list.append(b);
+    b.dataset.tip = `${i + 1}. ${title}`;
+    b.setAttribute("aria-label", `강의 ${i + 1}: ${title}`);
+    b.addEventListener("click", () => show(i, true));
+    bar.append(b);
+    steps.push(b);
+    pick.append(new Option(`${i + 1}. ${title}`, String(i)));
   });
+  pick.addEventListener("change", () => show(+pick.value, true));
   let start = 0;
   try { start = Math.min(LESSONS.length - 1, +(localStorage.getItem("soom.lesson") ?? 0) || 0); } catch {}
   show(start);

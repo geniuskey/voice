@@ -20,6 +20,7 @@ export const PARAM_KEYS = [
   "length", // 성도 길이 cm (체격)
   "fric", // 마찰 소음 이득 0..1
   "gain", // 출력 음량 0..1
+  "larynx", // 후두 높이를 손으로 더하는 값 cm(+는 올림). 음높이·모음·긴장을 따른 움직임은 저절로 더해진다
 ] as const;
 
 export type ParamKey = (typeof PARAM_KEYS)[number];
@@ -78,6 +79,7 @@ export const DEFAULTS: Params = {
   length: 17,
   fric: 1,
   gain: 0.8,
+  larynx: 0,
 };
 
 export const RANGES: Record<ParamKey, [number, number]> = {
@@ -99,6 +101,7 @@ export const RANGES: Record<ParamKey, [number, number]> = {
   length: [9, 20],
   fric: [0, 1.5],
   gain: [0, 1],
+  larynx: [-2, 2],
 };
 
 export function clampParam(k: ParamKey, v: number): number {
@@ -126,6 +129,62 @@ export function wallJunctions(n: number): number[] {
     out.push(j);
   }
   return out;
+}
+
+// ── 후두 높이 ──
+// 후두는 말하는 동안 가만히 있지 않다. 음을 높이면 올라가고(어른 남성 기준 한 옥타브에 약 0.5 cm), ㅣ처럼 혀를
+// 앞으로 올리면 따라 오르고, 입술을 둥글리면(ㅜ·ㅗ) 내려가 성도가 길어진다(Honda 외 1999, Ewan 1979).
+// 엔진은 후두개 아래 좁은 관 바로 위의 아래 인두 한 토막을 늘었다 줄었다 하는 관(소수 지연)으로 바꿔 두고,
+// 그 길이로 성도 길이를 끊김 없이 바꾼다. 구간 수가 바뀌지 않으니 파동을 다시 놓을 일도, 딸깍 소리도 없다.
+/** 늘었다 줄었다 하는 관이 끼는 접합 번호(그 관을 뺀 격자 기준). 그 아래는 후두개 아래 좁은 관과 인두 맨 아래다 */
+export const EXT_AT = 4;
+/** 쉬는 자세에서 그 관이 차지하는 구간 수. 한 구간은 늘 남겨 두므로 그보다 하나 적게 후두를 올릴 수 있다 */
+export const extRest = (nFull: number) => (nFull >= 40 ? 4 : 3);
+/** 쉬는 자세보다 더 늘일 수 있는 구간 수(후두를 내릴 수 있는 만큼) */
+export const EXT_GROW = 6;
+/** 그 관의 가장 짧은 길이(구간 수): 위아래 두 접합이 같은 순간에 서로를 기다리지 않도록 한 단계는 떨어뜨린다 */
+export const EXT_MIN = 1;
+
+/** 몸집(성도 길이)이 정하는 편한 음높이: 성대 길이에서 나온다(엔진이 쓰는 식과 같다) */
+export function neutralPitch(lengthCm: number): number {
+  const lg = Math.max(0.5, Math.min(2.4, 1.6 * Math.pow(lengthCm / 17.2, 2.2)));
+  return (120 * 1.6) / lg;
+}
+
+/** 후두 높이의 목표(cm, +는 올림). 엔진과 화면이 같은 식을 쓴다 */
+export function larynxTarget(p: Params): number {
+  const body = p.length / 17.2;
+  const oct = Math.log2(Math.max(40, p.pitch) / neutralPitch(p.length));
+  const pitch = 0.5 * (oct < -1.2 ? -1.2 : oct > 1.8 ? 1.8 : oct);
+  // ㅣ·ㅔ는 혀가 앞으로 올라 목뿔뼈와 후두를 끌어올리고, ㅜ·ㅗ는 입술을 내밀며 후두도 내린다
+  const front = smooth((p.tongueX - 0.56) / 0.2) * smooth((1.45 - p.tongueD) / 0.8);
+  const vowel = 0.3 * front - 0.42 * p.round;
+  // 성대를 모아 세게 조이면(된소리·힘준 소리) 후두가 오른다
+  const tense = 0.3 * smooth((p.tension - 0.82) / 0.14) * smooth((p.voice - 0.5) / 0.3);
+  // 입을 막고 성대를 울리면(유성 폐쇄) 입안을 넓히려고 후두가 내려간다. 코가 열려 있으면 그럴 까닭이 없다
+  const occl = Math.max(1 - smooth(p.lips / 0.08), p.tipDia < TIP_OFF ? 1 - smooth(p.tipDia / 0.08) : 0);
+  const closure = -0.22 * occl * smooth((p.voice - 0.6) / 0.3) * (1 - smooth(p.velum / 0.3));
+  return p.larynx + body * (pitch + vowel + tense + closure);
+}
+
+/** 후두 높이 h(cm)일 때 늘었다 줄었다 하는 관의 길이(구간 수, 소수). sec는 구간 하나의 길이(cm) */
+export function extLength(nFull: number, h: number, sec: number): number {
+  const k0 = extRest(nFull), v = k0 - h / sec;
+  return v < EXT_MIN ? EXT_MIN : v > k0 + EXT_GROW ? k0 + EXT_GROW : v;
+}
+
+/** 그 관의 굵기: 빼낸 구간들의 평균 넓이를 내는 지름(cm). d는 전체 격자의 지름 */
+export function extDiameter(d: ArrayLike<number>, nFull: number): number {
+  const k0 = extRest(nFull);
+  let s = 0;
+  for (let i = EXT_AT; i < EXT_AT + k0; i++) s += d[i] * d[i];
+  return Math.sqrt(s / k0);
+}
+
+/** 벽 가지가 달리는 접합(전체 격자 기준). 늘었다 줄었다 하는 관 안에 들면 그 관 바로 위로 옮긴다 */
+export function wallJunctionsExt(nFull: number): number[] {
+  const k0 = extRest(nFull);
+  return wallJunctions(nFull).map((j) => (j >= EXT_AT && j <= EXT_AT + k0 ? EXT_AT + k0 + 1 : j));
 }
 
 /** 코곁굴 가지가 달리는 코안 접합 번호 */

@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { VoiceCore } from "../src/engine/core.ts";
-import { DEFAULTS, type Params } from "../src/engine/model.ts";
+import { DEFAULTS, sectionsFor, type Params } from "../src/engine/model.ts";
+import { tractResponse, findPeaks } from "../src/engine/response.ts";
 import vowels from "../src/speech/vowels.json" with { type: "json" };
 
 const SR = 48000;
@@ -124,4 +125,97 @@ test("입술을 닫았다 열면 파열 순간음이 난다", () => {
   let e = 0;
   for (const x of after) e += x * x;
   assert.ok(Math.sqrt(e / after.length) > 0.005, "파열음 에너지");
+});
+
+// ── 후두 높이 ──
+const RF = new Float64Array(700).map((_, i) => 100 + i * 7);
+function respFormants(p: Partial<Params>, larynx: number): number[] {
+  const q = { ...DEFAULTS, ...p };
+  const db = new Float64Array(RF.length);
+  tractResponse(q, sectionsFor(q.length, SR), RF, db, undefined, larynx);
+  return findPeaks(RF, db, 3, 150);
+}
+
+/** 선형 예측(LPC) 포먼트: 12 kHz로 줄이고 전강조 → 해밍 창 → 레빈슨–더빈(14차) → LPC 포락선의 봉우리(프레임 중앙값) */
+function lpcFormants(x: Float32Array, from: number): number[] {
+  const Dn = 4, fs = SR / Dn, order = 14, W = 480;
+  const y: number[] = [];
+  for (let i = from; i + Dn <= x.length; i += Dn) y.push((x[i] + x[i + 1] + x[i + 2] + x[i + 3]) / 4);
+  const frames: number[][] = [];
+  for (let s = 1; s + W < y.length; s += W) {
+    const w = new Float64Array(W);
+    for (let i = 0; i < W; i++) w[i] = (y[s + i] - 0.97 * y[s + i - 1]) * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (W - 1)));
+    const r = new Float64Array(order + 1);
+    for (let k = 0; k <= order; k++) for (let i = k; i < W; i++) r[k] += w[i] * w[i - k];
+    const a = new Float64Array(order + 1);
+    a[0] = 1;
+    let e = r[0];
+    for (let i = 1; i <= order; i++) {
+      let acc = r[i];
+      for (let j = 1; j < i; j++) acc += a[j] * r[i - j];
+      const k = -acc / e, prev = a.slice();
+      for (let j = 1; j < i; j++) a[j] = prev[j] + k * prev[i - j];
+      a[i] = k;
+      e *= 1 - k * k;
+    }
+    const env: number[] = [];
+    for (let f = 150; f <= 4000; f += 2) {
+      let re = 0, im = 0;
+      for (let j = 0; j <= order; j++) { re += a[j] * Math.cos((2 * Math.PI * f * j) / fs); im -= a[j] * Math.sin((2 * Math.PI * f * j) / fs); }
+      env.push(-10 * Math.log10(re * re + im * im));
+    }
+    const pk: number[] = [];
+    for (let i = 1; i < env.length - 1; i++) if (env[i] > env[i - 1] && env[i] >= env[i + 1]) pk.push(150 + i * 2);
+    frames.push(pk);
+  }
+  const med = (k: number) => { const v = frames.map((q) => q[k]).filter((q) => q !== undefined).sort((p, q) => p - q); return v[v.length >> 1]; };
+  return [med(0), med(1)];
+}
+function voicedLpc(p: Partial<Params>) {
+  const { out, core } = render({ ...p, voice: 1, pitch: 100, rough: 0, tension: 0.6, aspiration: 0.05, breath: 0.8 }, 1.5);
+  return { F: lpcFormants(out, SR * 0.3), larynx: core.analysis().larynx };
+}
+
+test("후두를 쉬는 자세로 두면 포먼트가 모음 표와 같다(늘었다 줄었다 하는 관이 소리를 바꾸지 않는다)", () => {
+  for (const [v, x] of Object.entries(V)) {
+    const F = respFormants(x, 0);
+    for (let k = 0; k < 2; k++) assert.ok(Math.abs(F[k] - x.F[k]) / x.F[k] < 0.03, `${v} F${k + 1}: 표 ${x.F[k]}, 지금 ${Math.round(F[k])}`);
+  }
+});
+
+test("후두를 내리면 성도가 길어져 포먼트가 내려가고, 올리면 올라간다(응답 계산)", () => {
+  for (const v of ["a", "i", "u"]) {
+    const lo = respFormants(V[v], -1), mid = respFormants(V[v], 0), hi = respFormants(V[v], 0.6);
+    for (let k = 0; k < 2; k++) assert.ok(lo[k] < mid[k] && mid[k] < hi[k], `${v} F${k + 1}: ${lo[k]} < ${mid[k]} < ${hi[k]}`);
+  }
+});
+
+test("시간 영역 합성도 후두 높이를 따라가고, 응답 계산과 맞는다(LPC로 잰 F1·F2)", () => {
+  for (const v of ["a", "ʌ"]) {
+    const shape = (({ tongueX, tongueD, round, lips }) => ({ tongueX, tongueD, round, lips }))(V[v]);
+    const rest = voicedLpc({ ...shape, larynx: 0 }), low = voicedLpc({ ...shape, larynx: -1.3 });
+    assert.ok(low.F[0] < rest.F[0] * 0.96, `${v} F1: 쉬는 자세 ${rest.F[0]} Hz, 내린 자세 ${low.F[0]} Hz`);
+    for (const m of [rest, low]) {
+      const r = respFormants(shape, m.larynx);
+      for (let k = 0; k < 2; k++) assert.ok(Math.abs(m.F[k] - r[k]) / r[k] < 0.08, `${v} 후두 ${m.larynx.toFixed(2)} cm F${k + 1}: 합성 ${m.F[k]}, 계산 ${Math.round(r[k])}`);
+    }
+  }
+});
+
+test("후두가 오르내려도 딸깍 소리가 나지 않는다", () => {
+  const c = new VoiceCore(SR);
+  c.set({ ...V.a, breath: 0.8, pitch: 100, voice: 1 }, 0);
+  const out = new Float32Array(SR * 3);
+  for (let o = 0, blk = 0; o < out.length; o += 128, blk++) {
+    if (blk === 150) c.set({ pitch: 330 }, 0.4); // 음을 올리면 후두가 오른다
+    if (blk === 450) c.set({ larynx: -1.4 }, 0.15); // 손으로 빠르게 내린다
+    if (blk === 700) c.set({ pitch: 90, round: 0.9, lips: 0.4, larynx: 0.5 }, 0.3);
+    c.process(out.subarray(o, o + 128));
+  }
+  // 2차 차분(곡률)이 튀는 곳이 딸깍 소리다: 가장 큰 값이 상위 0.1 %와 크게 다르지 않아야 한다
+  const d2: number[] = [];
+  for (let i = SR * 0.3; i < out.length; i++) d2.push(Math.abs(out[i] - 2 * out[i - 1] + out[i - 2]));
+  d2.sort((a, b) => a - b);
+  const p999 = d2[Math.floor(d2.length * 0.999)], max = d2[d2.length - 1];
+  assert.ok(max < p999 * 2.5, `2차 차분 최대 ${max.toFixed(4)}, 상위 0.1 % ${p999.toFixed(4)}`);
 });

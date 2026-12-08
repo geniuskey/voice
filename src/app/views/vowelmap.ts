@@ -1,7 +1,7 @@
 // 모음 지도: 가로 F2(앞 ← → 뒤), 세로 F1(높음 ↑ ↓ 낮음).
 // 기준 모음의 조음값을 거리 가중으로 섞어, 끌면 혀와 입술이 그 모음 쪽으로 움직인다.
 import vowelTable from "../../speech/vowels.json";
-import { alpha, color, surface, type Surface } from "./canvas.ts";
+import { alpha, color, surface, FONT, MONO, type Surface } from "./canvas.ts";
 
 export interface Anchor { sym: string; label: string; F1: number; F2: number; tongueX: number; tongueD: number; round: number; lips: number; ko: boolean }
 
@@ -53,7 +53,7 @@ export class VowelMap {
 
   private box() {
     const { w, h } = this.s;
-    return { x0: 26, y0: 14, x1: w - 10, y1: h - 22 };
+    return { x0: 34, y0: 20, x1: w - 6, y1: h - 20 };
   }
   private X(F2: number) { const b = this.box(); return b.x0 + (Math.log(F2_HI / F2) / Math.log(F2_HI / F2_LO)) * (b.x1 - b.x0); }
   private Y(F1: number) { const b = this.box(); return b.y0 + (Math.log(F1 / F1_LO) / Math.log(F1_HI / F1_LO)) * (b.y1 - b.y0); }
@@ -83,32 +83,79 @@ export class VowelMap {
     const b = this.box();
     g.fillStyle = color("--surface-2");
     g.beginPath();
-    g.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 8);
+    g.roundRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, 10);
     g.fill();
-    g.fillStyle = color("--muted");
-    g.font = "10px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-    g.textAlign = "left";
-    g.fillText("← 혀 앞 (F2 높음)", b.x0 + 2, h - 7);
-    g.textAlign = "right";
-    g.fillText("혀 뒤 →", b.x1, h - 7);
-    g.save();
-    g.translate(11, (b.y0 + b.y1) / 2);
-    g.rotate(-Math.PI / 2);
+    // 주파수 격자(로그 눈금)
+    g.lineWidth = 1;
+    g.font = `500 9.5px ${MONO}`;
+    g.fillStyle = color("--faint");
     g.textAlign = "center";
-    g.fillText("↑ 혀 높음 · 입 벌림 ↓", 0, 0);
-    g.restore();
+    const narrow = b.x1 - b.x0 < 300;
+    for (const f2 of narrow ? [2000, 1000] : [2000, 1500, 1000, 800]) {
+      const x = Math.round(this.X(f2)) + 0.5;
+      g.strokeStyle = alpha(color("--ink-hex"), 0.06);
+      g.beginPath(); g.moveTo(x, b.y0 + 4); g.lineTo(x, b.y1 - 4); g.stroke();
+      g.fillText(`${f2}`, x, h - 6);
+    }
+    g.textAlign = "right";
+    for (const f1 of [300, 400, 500, 600, 700]) {
+      const y = Math.round(this.Y(f1)) + 0.5;
+      g.strokeStyle = alpha(color("--ink-hex"), 0.06);
+      g.beginPath(); g.moveTo(b.x0 + 4, y); g.lineTo(b.x1 - 4, y); g.stroke();
+      g.fillText(`${f1}`, b.x0 - 5, y + 3.5);
+    }
+    g.textAlign = "left";
+    g.font = `650 9.5px ${MONO}`;
+    g.fillText("F1", 6, b.y0 - 6);
+    g.fillText("F2", 6, h - 6);
+    // 방향 안내는 그림 바깥 여백에(모음 이름과 겹치지 않게)
+    g.font = `600 10.5px ${FONT}`;
+    g.fillStyle = color("--muted");
+    g.fillText("← 혀 앞쪽", b.x0 + 2, b.y0 - 6);
+    g.textAlign = "right";
+    g.fillText("혀 뒤쪽 →", b.x1 - 2, b.y0 - 6);
+    g.textAlign = "left";
+    g.fillStyle = color("--faint");
+    g.fillText("↓ 입을 벌릴수록", b.x0 + 8, b.y1 - 8);
+    // 한국어 모음이 차지하는 공간(모음 사각도)
+    const ko = ANCHORS.filter((a) => a.ko);
+    const ring = ["i", "e", "a", "ʌ", "o", "u", "ɯ"].map((s) => ko.find((a) => a.sym === s)).filter(Boolean) as Anchor[];
+    if (ring.length > 3) {
+      g.beginPath();
+      ring.forEach((a, i) => (i ? g.lineTo(this.X(a.F2), this.Y(a.F1)) : g.moveTo(this.X(a.F2), this.Y(a.F1))));
+      g.closePath();
+      g.fillStyle = alpha(color("--accent"), 0.05);
+      g.fill();
+      g.strokeStyle = alpha(color("--accent"), 0.28);
+      g.setLineDash([3, 4]);
+      g.stroke();
+      g.setLineDash([]);
+    }
     // 기준 모음
     for (const a of ANCHORS) {
       if (!a.ko && !this.showAll) continue;
       const x = this.X(a.F2), y = this.Y(a.F1);
-      g.fillStyle = a.ko ? color("--ink") : color("--muted");
-      g.font = `${a.ko ? 700 : 500} ${a.ko ? 15 : 12}px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
       g.textAlign = "center";
-      g.fillText(a.label, x, y + 5);
       if (a.ko) {
-        g.font = "10px 'JetBrains Mono Variable', ui-monospace, Menlo, 'Pretendard Variable', monospace";
+        const wide = a.label.length > 1;
+        g.font = `700 ${wide ? 12 : 14}px ${FONT}`;
+        const pw = Math.max(26, g.measureText(a.label).width + 12);
+        g.beginPath();
+        g.roundRect(x - pw / 2, y - 13, pw, 26, 13);
+        g.fillStyle = color("--surface");
+        g.fill();
+        g.strokeStyle = color("--line-strong");
+        g.lineWidth = 1;
+        g.stroke();
+        g.fillStyle = color("--ink");
+        g.fillText(a.label, x, y + (wide ? 4.5 : 5));
+        g.font = `500 9.5px ${MONO}`;
         g.fillStyle = color("--muted");
-        g.fillText(`[${a.sym}]`, x, y + 17);
+        g.fillText(`[${a.sym}]`, x, y + 25);
+      } else {
+        g.fillStyle = color("--muted");
+        g.font = `500 11px ${MONO}`;
+        g.fillText(a.label, x, y + 4);
       }
     }
     // 지금 소리(계산한 F1·F2)와 자취
@@ -118,14 +165,24 @@ export class VowelMap {
         this.trail.push([x, y]);
         if (this.trail.length > 40) this.trail.shift();
       } else if (this.trail.length) this.trail.shift();
-      g.strokeStyle = alpha(color("--accent"), 0.35);
-      g.lineWidth = 2;
+      g.lineCap = "round";
+      for (let i = 1; i < this.trail.length; i++) {
+        g.strokeStyle = alpha(color("--accent"), (i / this.trail.length) * 0.45);
+        g.lineWidth = 1 + (i / this.trail.length) * 2.5;
+        g.beginPath();
+        g.moveTo(this.trail[i - 1][0], this.trail[i - 1][1]);
+        g.lineTo(this.trail[i][0], this.trail[i][1]);
+        g.stroke();
+      }
+      if (live) {
+        g.beginPath();
+        g.arc(x, y, 13, 0, Math.PI * 2);
+        g.fillStyle = alpha(color("--accent"), 0.16);
+        g.fill();
+      }
       g.beginPath();
-      this.trail.forEach(([tx, ty], i) => (i ? g.lineTo(tx, ty) : g.moveTo(tx, ty)));
-      g.stroke();
-      g.beginPath();
-      g.arc(x, y, live ? 7 : 5, 0, Math.PI * 2);
-      g.fillStyle = live ? color("--accent") : alpha(color("--accent"), 0.4);
+      g.arc(x, y, live ? 6.5 : 5, 0, Math.PI * 2);
+      g.fillStyle = live ? color("--accent") : alpha(color("--accent"), 0.45);
       g.fill();
       g.strokeStyle = color("--surface");
       g.lineWidth = 2;
@@ -134,8 +191,8 @@ export class VowelMap {
     if (this.target) {
       const x = this.X(this.target.F2), y = this.Y(this.target.F1);
       g.strokeStyle = color("--ink");
-      g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(x - 7, y); g.lineTo(x + 7, y); g.moveTo(x, y - 7); g.lineTo(x, y + 7); g.stroke();
+      g.lineWidth = 1.25;
+      g.beginPath(); g.moveTo(x - 9, y); g.lineTo(x - 4, y); g.moveTo(x + 4, y); g.lineTo(x + 9, y); g.moveTo(x, y - 9); g.lineTo(x, y - 4); g.moveTo(x, y + 4); g.lineTo(x, y + 9); g.stroke();
     }
   }
 }

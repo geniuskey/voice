@@ -1,12 +1,12 @@
 // 성도 보기: 옆에서 본 머리·목의 정중 단면(해부 그림)과 펼친 관.
 // 뼈·뇌·목뼈처럼 움직이지 않는 조직은 한 번 그려 두고, 턱·혀·입술·연구개·후두덮개·성대와
 // 공기 길의 소리 압력만 매 프레임 다시 그린다. 그림 좌표는 cm이고 변환 행렬로 화면에 맞춘다.
-import { NOSE_X, TIP_OFF, type Params } from "../../engine/model.ts";
-import { alpha, color, mix, reducedMotion, surface, type Surface } from "./canvas.ts";
+import { EXT_AT, EXT_GROW, NOSE_X, TIP_OFF, extRest, type Params } from "../../engine/model.ts";
+import { alpha, color, mix, reducedMotion, surface, FONT, type Surface } from "./canvas.ts";
 import {
   ARY_FRONT, C, F_HINGE, F_HYPO, F_PORT, GLOTTIS, HYOID, HYPO_POCKET, JAW_ARM, JAW_PIVOT, K, LAYER, LIP_X, LOWER_CROWN, LOWER_PULP,
   LOWER_TOOTH, MANDIBLE, MENTAL_SPINE, NARIS, NASAL, NOSE, PETIOLE, SKIN_LOWER, SKIN_REST, THYROID, TRACHEA_BACK, TRACHEA_FRONT,
-  UPPER_CROWN, UPPER_PULP, UPPER_TOOTH, VIEW, WALL, boneFill, muscleFill, offset, paintCavity, paintStatic, warp,
+  UPPER_CROWN, UPPER_PULP, UPPER_TOOTH, VIEW, WALL, boneFill, muscleFill, offset, paintCavity, paintLarynx, paintStatic, warp,
 } from "./anatomy.ts";
 import {
   blob, clamp01, curve, darken, ellipse, fillTex, getTiles, lerp, lighten, luma, mixHex, pattern, poly, rgba, ribbon, smooth, spline, stroke, trace,
@@ -34,9 +34,13 @@ export interface Snapshot {
   /** 성문 아래 압력과 입안 압력(1 ≈ 10 cmH2O) */
   subP?: number;
   oralP?: number;
+  /** 후두 높이 cm(+는 올림), 늘었다 줄었다 하는 관의 길이(구간 수), 지금 성도 길이 cm */
+  larynx?: number;
+  ext?: number;
+  lengthNow?: number;
 }
 
-interface Layers { key: string; scale: number; wcm: number; hcm: number; stat: HTMLCanvasElement; cav: HTMLCanvasElement }
+interface Layers { key: string; scale: number; wcm: number; hcm: number; stat: HTMLCanvasElement; cav: HTMLCanvasElement; lar: HTMLCanvasElement }
 
 const SCOPE = { x: 8.05, y: 9.5, r: 1.58 }; // 위에서 본 성대 그림 자리(턱 아래 빈 곳)
 const GLOW = [255, 196, 118];
@@ -47,8 +51,8 @@ const mid = (a: P, b: P, t = 0.5): P => [lerp(a[0], b[0], t), lerp(a[1], b[1], t
 
 // 움직이지 않는 벽(한 번만 계산)
 const WALL_H: P = (() => { const c = WALL.at(F_HYPO); return [c.x, c.y] as P; })();
-const POST_STATIC = spline([...TRACHEA_BACK.slice().reverse(), ...ARY_FRONT, ...HYPO_POCKET, WALL_H], false, 6);
-const ANT_STATIC = spline([GLOTTIS.ant, ...TRACHEA_FRONT], false, 6);
+// 후두 쪽 벽(기관 뒤 → 모뿔연골 → 조롱박오목 → 인두 뒷벽, 성문 앞 → 기관 앞)은 후두 높이에 따라 그릴 때 만든다
+const POST_PTS: P[] = [...TRACHEA_BACK.slice().reverse(), ...ARY_FRONT, ...HYPO_POCKET, WALL_H];
 const TIP_REST: P = [1.78, 5.36];
 // Path2D는 브라우저에만 있으므로 처음 그릴 때 만든다
 let nasalPath: Path2D | null = null, narisPath: Path2D | null = null;
@@ -105,14 +109,15 @@ export class TractView {
       g.setTransform(sc, 0, 0, sc, -LAYER.x0 * sc, -LAYER.y0 * sc);
       return { c, b: { g, px: this.s.dpr / sc, t: getTiles() } as Brush };
     };
-    const cav = make(), stat = make();
+    const cav = make(), stat = make(), lar = make();
     paintCavity(cav.b);
+    paintLarynx(lar.b);
     // 살갗 밑 지방을 바탕으로 깔아 둔다(윤곽으로 잘라 쓰므로 층 전체를 덮는다)
     const all = new Path2D();
     all.rect(LAYER.x0, LAYER.y0, cmW, cmH);
     fillTex(stat.b, all, C.fat, stat.b.t.fat, 1.5, 0.9);
     paintStatic(stat.b, cav.c);
-    this.layers = { key, scale: sc, wcm: W / sc, hcm: H / sc, stat: stat.c, cav: cav.c };
+    this.layers = { key, scale: sc, wcm: W / sc, hcm: H / sc, stat: stat.c, cav: cav.c, lar: lar.c };
     return this.layers;
   }
 
@@ -132,11 +137,11 @@ export class TractView {
     const px = 1 / u;
     const layers = this.ensureLayers(u * dpr);
     const exact = Math.abs(layers.scale - u * dpr) < 1e-6;
-    const blit = (img: HTMLCanvasElement) => {
-      if (!exact) { g.drawImage(img, LAYER.x0, LAYER.y0, layers.wcm, layers.hcm); return; }
+    const blit = (img: HTMLCanvasElement, dy = 0) => {
+      if (!exact) { g.drawImage(img, LAYER.x0, LAYER.y0 + dy, layers.wcm, layers.hcm); return; }
       g.save();
       g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(img, Math.round((ox + LAYER.x0 * u) * dpr), Math.round((oy + LAYER.y0 * u) * dpr));
+      g.drawImage(img, Math.round((ox + LAYER.x0 * u) * dpr), Math.round((oy + (LAYER.y0 + dy) * u) * dpr));
       g.restore();
     };
     const b: Brush = { g, px, t: getTiles() };
@@ -165,13 +170,20 @@ export class TractView {
     const wave = reducedMotion() ? 0.5 : this.cycle < oq ? Math.sin((Math.PI * this.cycle) / oq) ** 1.3 : 0;
     const vib = wave * amp;
 
+    // ─── 후두 높이: 성문·방패연골·기관 윗부분은 그만큼, 목뿔뼈는 0.6만큼, 후두덮개는 위로 갈수록 덜 움직인다.
+    // 그 위 인두 벽은 연구개 높이까지 늘었다 줄었다 한다(값은 그림 cm, 아래가 +) ───
+    const ly = Math.max(-1.6, Math.min(2.6, -((snap.larynx ?? 0) * 17.2 / params.length) * K));
+    const rise = (q: P, k = 1): P => [q[0], q[1] + ly * k];
+    const G = { ant: rise(GLOTTIS.ant), proc: rise(GLOTTIS.proc), post: rise(GLOTTIS.post) };
+    const railDy = (f: number) => ly * (f <= F_HYPO ? 1 : 1 - smooth((f - F_HYPO) / (F_PORT - F_HYPO)));
+
     // 달라진 것이 없으면 그대로 둔다(가만히 있을 때 배터리를 쓰지 않도록)
     let hash = n * 31 + nn;
     const eat = (v: number) => { hash = (Math.imul(hash, 16777619) ^ Math.round(v)) | 0; };
     for (let i = 0; i < n; i++) { eat(snap.diameter[i] * 500); eat(glowOf(snap.pressure[i] ?? 0) * 48); }
     if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
     eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
-    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60);
+    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(ly * 300);
     const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
     // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
     if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
@@ -208,7 +220,7 @@ export class TractView {
       const lift = 0.3 * (d * 0.55 - 0.33) * lip * K;
       // 턱이 내려가면 입안 앞쪽 바닥도 같이 내려간다(막힌 곳은 그대로 막혀 있다)
       const drop = jawDrop * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(d / 1.2);
-      const bx = c.x - nx * lift + params.round * 0.45 * lip, by = c.y - ny * lift;
+      const bx = c.x - nx * lift + params.round * 0.45 * lip, by = c.y - ny * lift + railDy(f);
       back.push([bx, by]);
       front.push([bx + nx * (gap + drop), by + ny * (gap + drop)]);
       norm.push([nx, ny]);
@@ -249,7 +261,7 @@ export class TractView {
     const tipF = frontAt(0.2);
     const tip = tipF.p, tn = tipF.n;
     const shift: P = [tip[0] - TIP_REST[0], tip[1] - TIP_REST[1]];
-    const epiL = spline([GLOTTIS.ant, [3.14, 8.5], [3.02, 8.0], add([2.68, 7.15], shift, 0.32), add([2.24, 6.25], shift, 0.74), tip], false, 7);
+    const epiL = spline([G.ant, rise([3.14, 8.5]), rise([3.02, 8.0], 0.95), add(rise([2.68, 7.15], 0.8), shift, 0.32), add(rise([2.24, 6.25], 0.6), shift, 0.74), tip], false, 7);
     const epiA = offset(epiL, (t) => (t < 0.1 ? t * 1.4 : lerp(0.14, 0.25, Math.sin(Math.PI * Math.min(1, (t - 0.1) / 0.8)) ** 0.7) * (t > 0.86 ? (1 - t) / 0.14 : 1)));
     const mE = epiL.length - 1;
     const iV = Math.round(mE * 0.68); // 후두덮개계곡 바닥
@@ -259,9 +271,11 @@ export class TractView {
 
     // 공기 길의 두 벽(아래에서 위로, 위에서 아래로)
     // 뒷벽은 코로 가는 문에서 끊긴다: 인두 뒷벽까지, 그리고 연구개 아랫면부터
-    const postA: P[] = [...POST_STATIC, ...back.slice(iH, iP + 1)];
+    const postStatic = spline(POST_PTS.map((q) => rise(q)), false, 6);
+    const antStatic = spline([G.ant, ...TRACHEA_FRONT.map((q) => rise(q))], false, 6);
+    const postA: P[] = [...postStatic, ...back.slice(iH, iP + 1)];
     const postB: P[] = back.slice(iP + 1);
-    const antLine: P[] = [...front.slice(iR).reverse(), ...rootPts.slice(0, -1).reverse(), ...epiA.slice(iV, mE).reverse(), ...epiL.slice().reverse(), ...ANT_STATIC.slice(1)];
+    const antLine: P[] = [...front.slice(iR).reverse(), ...rootPts.slice(0, -1).reverse(), ...epiA.slice(iV, mE).reverse(), ...epiL.slice().reverse(), ...antStatic.slice(1)];
     const nasal = params.velum > 0.03;
     const lumen = new Path2D();
     trace(lumen, postA);
@@ -302,19 +316,21 @@ export class TractView {
     g.save();
     g.clip(head);
     blit(layers.stat);
+    blit(layers.lar, ly);
 
     // ─── 3. 턱과 함께 움직이는 깊은 조직 ───
-    const hy = HYOID;
+    const hy = rise(HYOID, 0.6);
     // 입안 바닥: 턱끝목뿔근, 턱목뿔근
     const genio = poly(ribbon(spline([jw(add(MENTAL_SPINE, [0.14, 0.34])), mid(jw(add(MENTAL_SPINE, [0, 0.4])), hy, 0.5), add(hy, [0.3, -0.12])], false, 6), (t) => lerp(0.3, 0.24, t)));
     muscleFill(b, genio, 160);
     const mylo = poly(ribbon(spline([jaw(7.0, 5.56), add(mid(jaw(7.0, 5.56), hy, 0.5), [0, 0.5]), add(hy, [0.26, 0.32])], false, 6), (t) => lerp(0.1, 0.08, t)));
     muscleFill(b, mylo, 165, darken(C.muscle, 0.1));
     // 후두덮개앞 지방과 방패목뿔막
-    const preEpi = poly([...epiA.slice(1, iV + 1), [hy[0] - 0.22, hy[1] - 0.36], [hy[0] + 0.02, hy[1] + 0.46], [THYROID[0][0] + 0.1, THYROID[0][1]], [3.3, 8.1], PETIOLE]);
+    const pet = rise(PETIOLE);
+    const preEpi = poly([...epiA.slice(1, iV + 1), [hy[0] - 0.22, hy[1] - 0.36], [hy[0] + 0.02, hy[1] + 0.46], [THYROID[0][0] + 0.1, THYROID[0][1] + ly], rise([3.3, 8.1]), pet]);
     fillTex(b, preEpi, lighten(C.fat, 0.12), b.t.fat, 1.1, 1);
     stroke(b, preEpi, rgba(C.fatEdge, 0.7), px);
-    stroke(b, curve([[hy[0] + 0.02, hy[1] + 0.46], [3.62, 7.2], [THYROID[0][0] + 0.14, THYROID[0][1] + 0.02]], 4), C.ligament, 0.08);
+    stroke(b, curve([[hy[0] + 0.02, hy[1] + 0.46], rise([3.62, 7.2], 0.8), [THYROID[0][0] + 0.14, THYROID[0][1] + 0.02 + ly]], 4), C.ligament, 0.08);
     stroke(b, curve([[hy[0] - 0.2, hy[1] - 0.3], mid([hy[0] - 0.2, hy[1] - 0.3], Vb, 0.5), Vb], 4), C.ligament, 0.07);
 
     // 혀: 윗면은 공기 길의 앞벽, 뿌리는 후두덮개계곡, 아래는 턱 안쪽과 목뿔뼈
@@ -412,10 +428,10 @@ export class TractView {
     // 저쪽 성대: 모일수록 단면에 가까이 와서 밝게 보인다
     const open = clamp01(this.abduct / 0.5);
     const foldTh = lerp(0.12, 0.07, open) + 0.05 * vib;
-    const fold = poly(ribbon(spline([GLOTTIS.post, GLOTTIS.proc, mid(GLOTTIS.proc, GLOTTIS.ant, 0.5), GLOTTIS.ant], false, 6), (t) => foldTh * (0.75 + 0.5 * Math.sin(Math.PI * clamp01(t)))));
+    const fold = poly(ribbon(spline([G.post, G.proc, mid(G.proc, G.ant, 0.5), G.ant], false, 6), (t) => foldTh * (0.75 + 0.5 * Math.sin(Math.PI * clamp01(t)))));
     g.fillStyle = rgba(C.cavityDeep, 0.5);
     g.save(); g.translate(0, 0.07); g.fill(fold); g.restore();
-    const fg = g.createLinearGradient(0, GLOTTIS.ant[1] - foldTh, 0, GLOTTIS.ant[1] + foldTh + 0.06);
+    const fg = g.createLinearGradient(0, G.ant[1] - foldTh, 0, G.ant[1] + foldTh + 0.06);
     const pearl = mixHex("#f7efe2", C.mucosa, lerp(0.1, 0.5, open));
     fg.addColorStop(0, lighten(pearl, 0.3));
     fg.addColorStop(0.5, pearl);
@@ -424,11 +440,11 @@ export class TractView {
     g.fill(fold);
     // 성대돌기 뒤쪽(연골 부분)은 분홍 점막
     g.fillStyle = rgba(C.mucosa, 0.75);
-    g.fill(ellipse(mid(GLOTTIS.post, GLOTTIS.proc)[0], GLOTTIS.post[1], 0.33, foldTh * 0.95, 0));
+    g.fill(ellipse(mid(G.post, G.proc)[0], G.post[1], 0.33, foldTh * 0.95, 0));
     if (vib > 0.01) {
       g.strokeStyle = `rgba(255,250,240,${0.55 * vib})`;
       g.lineWidth = 0.04;
-      g.stroke(curve([add(GLOTTIS.proc, [0, -foldTh * 0.5]), add(mid(GLOTTIS.proc, GLOTTIS.ant), [0, -foldTh * 0.9]), add(GLOTTIS.ant, [-0.1, -foldTh * 0.4])], 5));
+      g.stroke(curve([add(G.proc, [0, -foldTh * 0.5]), add(mid(G.proc, G.ant), [0, -foldTh * 0.9]), add(G.ant, [-0.1, -foldTh * 0.4])], 5));
     }
     // 입으로 드는 바깥 빛
     if (mouth > 0.02) {
@@ -483,7 +499,8 @@ export class TractView {
     }
     // 후두 구간은 그려 둔 벽을 따라, 그 위는 모델 벽을 따라
     const iE = Math.ceil(0.2 * n);
-    const larB = (t: number): P => { const f = t * (ARY_FRONT.length - 1), i = Math.min(ARY_FRONT.length - 2, Math.floor(f)); return t >= 1 ? back[iE] : mid(mid(ARY_FRONT[i], ARY_FRONT[i + 1], f - i), back[iE], t * t); };
+    const ary = ARY_FRONT.map((q) => rise(q));
+    const larB = (t: number): P => { const f = t * (ary.length - 1), i = Math.min(ary.length - 2, Math.floor(f)); return t >= 1 ? back[iE] : mid(mid(ary[i], ary[i + 1], f - i), back[iE], t * t); };
     const larF = (t: number): P => (t >= 1 ? front[iE] : epiL[Math.min(mE, Math.round(t * mE))]);
     for (let i = 0; i < n; i++) {
       const t = glowOf(snap.pressure[i] ?? 0) * 0.7;
@@ -492,7 +509,7 @@ export class TractView {
     }
     // 성문 아래에 고인 압력
     const subT = glowOf(snap.subP ?? 0) * 0.42;
-    if (subT > 0.02) quad([0.9, 8.95], [0.9, 12.9], [3.2, 12.9], [3.2, 8.95], subT);
+    if (subT > 0.02) quad([0.9, 8.95 + ly], [0.9, 12.9], [3.2, 12.9], [3.2, 8.95 + ly], subT);
     if (lit) {
       // 입 쪽과 코 쪽을 한 경로로 묶어 자른다(따로 자르면 맞닿는 곳에 실금이 생긴다)
       const air = new Path2D(lumen);
@@ -556,7 +573,7 @@ export class TractView {
 
     // 후두덮개(탄력연골 잎)
     const epi = poly([...epiL.slice(2), ...epiA.slice(2).reverse()]);
-    const eg = g.createLinearGradient(PETIOLE[0], PETIOLE[1], tip[0], tip[1]);
+    const eg = g.createLinearGradient(pet[0], pet[1], tip[0], tip[1]);
     eg.addColorStop(0, C.elastic);
     eg.addColorStop(1, lighten(C.elastic, 0.2));
     fillTex(b, epi, eg, b.t.dots, 0.4, 0.3);
@@ -638,7 +655,7 @@ export class TractView {
     const fs = Math.max(10, Math.min(13, u * 0.42));
     const scopeR = SCOPE.r * u;
     const scopeY = Math.min(Y(SCOPE.y), h - scopeR - (this.labels ? fs + 9 : 4));
-    this.drawScope(X(SCOPE.x), scopeY, scopeR, [X(2.55), Y(8.77)], vib, dark);
+    this.drawScope(X(SCOPE.x), scopeY, scopeR, [X(2.55), Y(8.77 + ly)], vib, dark);
 
     if (this.labels) {
       const halo = dark ? "rgba(20,16,12,0.8)" : "rgba(255,252,246,0.86)";
@@ -695,8 +712,9 @@ export class TractView {
       // 넓으면 턱 아래 빈 곳에, 좁으면 목 뒤쪽에 적는다
       if (roomy) lab("후두덮개", [5.0, 8.3], "left", epiL[Math.round(mE * 0.6)]);
       else lab("후두덮개", [-2.4, 7.0], "right", epiL[Math.round(mE * 0.8)]);
-      lab("기관", [4.75, 10.75], "left", [2.2, 10.6]);
-      lab("식도", [-2.4, 10.1], "right", [0.22, 10.0]);
+      // 후두를 내리면 기관·식도가 흐려지는 아래쪽으로 가므로 가리키는 점은 보이는 곳에 붙잡아 둔다
+      lab("기관", [4.75, 10.75], "left", [2.2, Math.min(10.6, 10.6 + ly)]);
+      lab("식도", [-2.4, 10.1], "right", [0.22, Math.min(10.0, 10.0 + ly)]);
       lab("목뼈", [-1.25, 5.42]);
       if (roomy) lab("소뇌", [-5.4, -3.2]);
       lab("위에서 본 성대", [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
@@ -897,52 +915,72 @@ export class TractView {
   private drawTube(snap: Snapshot) {
     const { g, w, h } = this.s;
     const n = snap.n, nn = snap.nn, J = snap.noseAt;
-    const mx = 34, x0 = mx, x1 = w - mx;
-    const cw = (x1 - x0) / n;
+    // 늘었다 줄었다 하는 아래 인두 관은 지금 길이만큼 넓게 그린다(후두를 내리면 관이 길어진다)
+    const k0 = extRest(n), ext = snap.ext ?? Math.max(1, k0 - (snap.larynx ?? 0) / (snap.params.length / n));
+    const wOf = (i: number) => (i >= EXT_AT && i < EXT_AT + k0 ? ext / k0 : 1);
+    const total = n - k0 + ext;
+    // 입술은 오른쪽 끝에 붙여 두고, 성문 쪽 끝이 후두 높이에 따라 움직인다
+    const mx = 34, x1 = w - mx;
+    const maxTotal = n - k0 + k0 + EXT_GROW;
+    const cw = (x1 - mx) / maxTotal;
+    const x0 = x1 - total * cw;
+    const xs = new Float64Array(n + 1);
+    xs[0] = x0;
+    for (let i = 0; i < n; i++) xs[i + 1] = xs[i] + wOf(i) * cw;
     const cy = h * 0.64;
     const scale = Math.min(h * 0.085, 26);
     g.fillStyle = color("--muted");
-    g.font = "600 11px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
+    g.font = `600 11px ${FONT}`;
     g.textAlign = "left";
     g.fillText("성문", x0, h - 10);
     g.textAlign = "right";
     g.fillText("입술", x1, h - 10);
     g.textAlign = "center";
-    g.fillText(`지름(cm) · 구간 ${n}개 · ${snap.params.length.toFixed(1)} cm`, w / 2, h - 10);
+    const len = snap.lengthNow ?? snap.params.length;
+    g.fillText(`지름(cm) · ${len.toFixed(1)} cm · 후두 ${(snap.larynx ?? 0) >= 0 ? "+" : ""}${(snap.larynx ?? 0).toFixed(2)} cm`, (x0 + x1) / 2, h - 10);
     // 눈금
     g.strokeStyle = color("--line");
     g.lineWidth = 1;
     for (const d of [1, 2, 3]) {
       g.beginPath();
-      g.moveTo(x0, cy - (d / 2) * scale); g.lineTo(x1, cy - (d / 2) * scale);
-      g.moveTo(x0, cy + (d / 2) * scale); g.lineTo(x1, cy + (d / 2) * scale);
+      g.moveTo(mx, cy - (d / 2) * scale); g.lineTo(x1, cy - (d / 2) * scale);
+      g.moveTo(mx, cy + (d / 2) * scale); g.lineTo(x1, cy + (d / 2) * scale);
       g.setLineDash([2, 4]); g.stroke(); g.setLineDash([]);
     }
+    // 늘었다 줄었다 하는 관 자리 표시
+    const ex0 = xs[EXT_AT], ex1 = xs[EXT_AT + k0];
+    g.fillStyle = alpha(color("--formant"), 0.12);
+    g.fillRect(ex0, cy - 1.6 * scale, ex1 - ex0, 3.2 * scale);
+    g.fillStyle = color("--formant-text");
+    g.font = `600 10px ${FONT}`;
+    g.textAlign = "center";
+    g.fillText("후두 높이로 늘고 주는 곳", (ex0 + ex1) / 2, cy + 1.6 * scale + 12);
     for (let i = 0; i < n; i++) {
       const d = snap.diameter[i];
       g.fillStyle = this.pcol(snap.pressure[i] ?? 0);
-      g.fillRect(x0 + i * cw, cy - (d / 2) * scale, cw + 0.5, d * scale);
+      g.fillRect(xs[i], cy - (d / 2) * scale, xs[i + 1] - xs[i] + 0.5, d * scale);
     }
     g.strokeStyle = color("--ink");
     g.lineWidth = 1.5;
-    g.beginPath();
-    for (let i = 0; i < n; i++) { const d = snap.diameter[i]; const y = cy - (d / 2) * scale; i ? g.lineTo(x0 + i * cw, y) : g.moveTo(x0, y); g.lineTo(x0 + (i + 1) * cw, y); }
-    g.stroke();
-    g.beginPath();
-    for (let i = 0; i < n; i++) { const d = snap.diameter[i]; const y = cy + (d / 2) * scale; i ? g.lineTo(x0 + i * cw, y) : g.moveTo(x0, y); g.lineTo(x0 + (i + 1) * cw, y); }
-    g.stroke();
+    for (const side of [-1, 1]) {
+      g.beginPath();
+      for (let i = 0; i < n; i++) { const y = cy + side * (snap.diameter[i] / 2) * scale; i ? g.lineTo(xs[i], y) : g.moveTo(xs[0], y); g.lineTo(xs[i + 1], y); }
+      g.stroke();
+    }
     // 코안: 갈라지는 곳 위쪽으로
     const ny = cy - 2.3 * scale;
-    const ncw = (x1 - (x0 + J * cw)) / nn;
+    const xJ = xs[J];
+    const ncw = (x1 - xJ) / nn;
     for (let i = 0; i < nn; i++) {
       const d = snap.nose[i];
       g.fillStyle = snap.params.velum > 0.03 ? this.pcol(snap.nosePressure[i] ?? 0) : color("--air");
-      g.fillRect(x0 + J * cw + i * ncw, ny - (d / 2) * scale * 0.8, ncw + 0.5, d * scale * 0.8);
+      g.fillRect(xJ + i * ncw, ny - (d / 2) * scale * 0.8, ncw + 0.5, d * scale * 0.8);
     }
     g.strokeStyle = alpha(color("--ink-hex"), 0.6);
-    g.strokeRect(x0 + J * cw, ny - 0.7 * scale, x1 - (x0 + J * cw), 1.4 * scale);
+    g.strokeRect(xJ, ny - 0.7 * scale, x1 - xJ, 1.4 * scale);
     g.fillStyle = color("--muted");
+    g.font = `600 11px ${FONT}`;
     g.textAlign = "left";
-    g.fillText(`코안 — 연구개 ${Math.round(snap.params.velum * 100)}% 열림`, x0 + J * cw, ny - scale - 6);
+    g.fillText(`코안 — 연구개 ${Math.round(snap.params.velum * 100)}% 열림`, xJ, ny - scale - 6);
   }
 }
