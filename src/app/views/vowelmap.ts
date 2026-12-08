@@ -1,17 +1,9 @@
 // 모음 지도: 가로 F2(앞 ← → 뒤), 세로 F1(높음 ↑ ↓ 낮음).
 // 기준 모음의 조음값을 거리 가중으로 섞어, 끌면 혀와 입술이 그 모음 쪽으로 움직인다.
-import vowelTable from "../../speech/vowels.json";
+import { ANCHORS, blendVowel, type Anchor } from "../../speech/vowelspace.ts";
 import { alpha, color, surface, FONT, MONO, type Surface } from "./canvas.ts";
 
-export interface Anchor { sym: string; label: string; F1: number; F2: number; tongueX: number; tongueD: number; round: number; lips: number; ko: boolean }
-
-const KO_LABEL: Record<string, string> = { i: "ㅣ", e: "ㅔ·ㅐ", a: "ㅏ", "ʌ": "ㅓ", o: "ㅗ", u: "ㅜ", "ɯ": "ㅡ", y: "ㅟ", "ø": "ㅚ" };
-const VT = vowelTable as Record<string, { tongueX: number; tongueD: number; round: number; lips: number; F: number[] }>;
-
-export const ANCHORS: Anchor[] = Object.entries(VT).map(([sym, v]) => ({
-  sym, label: KO_LABEL[sym] ?? sym, F1: v.F[0], F2: v.F[1], tongueX: v.tongueX, tongueD: v.tongueD, round: v.round, lips: v.lips,
-  ko: sym in KO_LABEL && sym !== "y" && sym !== "ø",
-}));
+export { ANCHORS, type Anchor };
 
 const F2_HI = 2500, F2_LO = 650, F1_LO = 220, F1_HI = 820;
 
@@ -19,6 +11,9 @@ export class VowelMap {
   s: Surface;
   showAll = false;
   target: { F1: number; F2: number } | null = null;
+  /** 마이크로 들은 소리의 자리(기준 길이로 옮긴 F1·F2). 없으면 그리지 않는다 */
+  heard: { F1: number; F2: number } | null = null;
+  private heardTrail: [number, number][] = [];
   private trail: [number, number][] = [];
   onPick: ((shape: { tongueX: number; tongueD: number; round: number; lips: number }, F: { F1: number; F2: number }) => void) | null = null;
   onRelease: (() => void) | null = null;
@@ -66,15 +61,8 @@ export class VowelMap {
 
   /** 기준 모음들의 조음값을 거리 역제곱 가중으로 섞는다(로그 주파수 공간) */
   blend(F1: number, F2: number) {
-    const set = ANCHORS.filter((a) => this.showAll || a.ko);
-    let wsum = 0, tx = 0, td = 0, ro = 0, li = 0;
-    for (const a of set) {
-      const d2 = (Math.log(F1 / a.F1) / 0.35) ** 2 + (Math.log(F2 / a.F2) / 0.5) ** 2;
-      if (d2 < 1e-6) return { tongueX: a.tongueX, tongueD: a.tongueD, round: a.round, lips: a.lips };
-      const w = 1 / (d2 * d2);
-      wsum += w; tx += a.tongueX * w; td += a.tongueD * w; ro += a.round * w; li += a.lips * w;
-    }
-    return { tongueX: tx / wsum, tongueD: td / wsum, round: ro / wsum, lips: li / wsum };
+    const { tongueX, tongueD, round, lips } = blendVowel(F1, F2, this.showAll);
+    return { tongueX, tongueD, round, lips };
   }
 
   draw(F: number[], live: boolean) {
@@ -187,6 +175,29 @@ export class VowelMap {
       g.strokeStyle = color("--surface");
       g.lineWidth = 2;
       g.stroke();
+    }
+    // 마이크로 들은 내 소리: 청록 점과 자취
+    if (this.heard) {
+      const x = this.X(Math.max(F2_LO, Math.min(F2_HI, this.heard.F2))), y = this.Y(Math.max(F1_LO, Math.min(F1_HI, this.heard.F1)));
+      this.heardTrail.push([x, y]);
+      if (this.heardTrail.length > 30) this.heardTrail.shift();
+    } else if (this.heardTrail.length) this.heardTrail.shift();
+    if (this.heardTrail.length) {
+      const tr = this.heardTrail, teal = color("--nasal-hex");
+      g.lineCap = "round";
+      for (let i = 1; i < tr.length; i++) {
+        g.strokeStyle = alpha(teal, (i / tr.length) * 0.5);
+        g.lineWidth = 1 + (i / tr.length) * 3;
+        g.beginPath(); g.moveTo(tr[i - 1][0], tr[i - 1][1]); g.lineTo(tr[i][0], tr[i][1]); g.stroke();
+      }
+      if (this.heard) {
+        const [x, y] = tr[tr.length - 1];
+        g.beginPath(); g.arc(x, y, 15, 0, Math.PI * 2); g.fillStyle = alpha(teal, 0.18); g.fill();
+        g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fillStyle = color("--nasal"); g.fill();
+        g.strokeStyle = color("--surface"); g.lineWidth = 2; g.stroke();
+        g.font = `750 10px ${FONT}`; g.textAlign = "center"; g.fillStyle = color("--surface");
+        g.fillText("나", x, y + 3.5);
+      }
     }
     if (this.target) {
       const x = this.X(this.target.F2), y = this.Y(this.target.F1);

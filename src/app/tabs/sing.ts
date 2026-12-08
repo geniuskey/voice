@@ -6,6 +6,7 @@ import { PHONES, baseSymbol, type Seg } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { alpha, color, surface, FONT, MONO, type Surface } from "../views/canvas.ts";
 import { fillRange } from "../ui.ts";
+import { clip } from "../video.ts";
 
 /** 가사를 음절(한국어)·단어(그 밖) 단위의 음소 묶음으로 */
 function lyricGroups(lyrics: string): Seg[][] {
@@ -109,6 +110,7 @@ export function initSing() {
   const go = document.getElementById("song-go") as HTMLButtonElement;
   const stop = document.getElementById("song-stop") as HTMLButtonElement;
   const rec = document.getElementById("song-rec") as HTMLInputElement;
+  const video = document.getElementById("song-video") as HTMLButtonElement;
   const msg = document.getElementById("song-msg")!;
   const credit = document.getElementById("song-credit")!;
   roll = new Roll(document.getElementById("roll") as HTMLCanvasElement);
@@ -144,7 +146,7 @@ export function initSing() {
     roll.set(notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + +tr.value })), units, +bpm.value);
     roll.draw(-1);
   };
-  const sing = async () => {
+  const sing = async (film = false) => {
     const { notes } = build();
     const groups = lyricGroups(lyrTa.value);
     const plan = planSong(notes, groups, {
@@ -153,14 +155,21 @@ export function initSing() {
     });
     roll.plan = plan;
     roll.set(notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + +tr.value + transposeFor(ui.voice.pitch) })), lyricUnits(lyrTa.value), +bpm.value);
-    await playPlan("song", plan, rec.checked);
+    const title = SONGS.find((x) => x.id === sel.value)?.title ?? "";
+    await playPlan("song", plan, film ? "video" : rec.checked ? "wav" : false, title ? `♪ ${title}` : lyrTa.value);
   };
   sel.addEventListener("change", load);
   for (const el of [notesTa, lyrTa]) el.addEventListener("input", refresh);
   for (const el of [bpm, tr, vib]) el.addEventListener("input", refresh);
-  go.addEventListener("click", sing);
+  go.addEventListener("click", () => sing());
+  if (clip.supported) video.addEventListener("click", () => sing(true));
+  else video.hidden = true;
   stop.addEventListener("click", () => stopPlayback());
-  on.play((p) => { stop.disabled = !p; });
+  on.play((p) => {
+    stop.disabled = !p;
+    video.disabled = p?.record === "video";
+    video.classList.toggle("filming", p?.record === "video");
+  });
   on.voice(refresh);
   load();
 }

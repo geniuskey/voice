@@ -21,6 +21,7 @@ export const PARAM_KEYS = [
   "fric", // 마찰 소음 이득 0..1
   "gain", // 출력 음량 0..1
   "larynx", // 후두 높이를 손으로 더하는 값 cm(+는 올림). 음높이·모음·긴장을 따른 움직임은 저절로 더해진다
+  "gas", // 들이쉰 기체: 0 = 공기, +는 헬륨이 섞인 비율, −는 육불화황(SF6)이 섞인 비율
 ] as const;
 
 export type ParamKey = (typeof PARAM_KEYS)[number];
@@ -53,12 +54,32 @@ export const HF_K = 0.975;
 export const WALL_AT = [0.1, 0.25, 0.36, 0.55, 0.72, 0.86];
 /** 코곁굴(부비동): 코안 옆에 달린 헬름홀츠 공명기(어른 남성 기준 약 510 Hz). 콧소리 특유의 골을 만든다 */
 export const SINUS = { at: 0.38, mass: 0.00684, res: 8, stiff: 69900 };
-export function sinusFor(lengthCm: number) {
-  const b = lengthCm / 17.2;
-  return { mass: SINUS.mass / b, res: SINUS.res / b, stiff: SINUS.stiff / (b * b * b) };
+/** 공명기의 질량은 목에 든 기체의 관성(∝ρ), 탄성은 굴에 든 기체의 눌림(∝ρc²)이라 기체를 따라 바뀐다 */
+export function sinusFor(lengthCm: number, gas: Gas = { c: C_CM, rho: RHO, mu: MU }) {
+  const b = lengthCm / 17.2, m = gas.rho / RHO, k = (gas.rho * gas.c * gas.c) / (RHO * C_CM * C_CM);
+  return { mass: (SINUS.mass * m) / b, res: (SINUS.res * m) / b, stiff: (SINUS.stiff * k) / (b * b * b) };
 }
 export const NOSE_X = 0.44; // 비강이 갈라지는 지점(성문=0, 입술=1)
-export const MAX_SECTIONS = 72;
+export const MAX_SECTIONS = 128; // 무거운 기체(SF6)에서는 소리가 느려 같은 길이에 구간이 더 많이 든다
+export const MAX_NOSE = 84;
+
+// ── 기체 ──
+// 성도를 채운 기체가 바뀌면 소리의 빠르기와 밀도가 바뀐다. 성대의 떨림(음높이)은 조직의 일이라 그대로지만,
+// 관의 울림(포먼트)은 음속에 비례해 옮겨 간다. 헬륨 목소리가 '높게' 들리는 까닭이다.
+// 몰 질량 M(g/mol), 정압 몰 비열 cp(기체 상수 R 단위), 점성 μ. 섞인 기체는 몰 비율로 평균한다.
+const GAS_AIR = { M: 28.97, cp: 3.5, mu: 1.86e-4 };
+const GAS_HE = { M: 4.003, cp: 2.5, mu: 1.96e-4 };
+const GAS_SF6 = { M: 146.06, cp: 11.7, mu: 1.5e-4 };
+export interface Gas { c: number; rho: number; mu: number } // 음속 cm/s, 밀도 g/cm³, 점성 g/(cm·s)
+const AIR: Gas = { c: C_CM, rho: RHO, mu: MU };
+/** 기체 값(+헬륨 비율, −SF6 비율)에서 음속·밀도·점성을 얻는다. c = √(γRT/M), ρ ∝ M */
+export function gasOf(g: number): Gas {
+  if (!g) return AIR;
+  const x = Math.min(1, Math.abs(g)), o = g > 0 ? GAS_HE : GAS_SF6;
+  const M = GAS_AIR.M + (o.M - GAS_AIR.M) * x, cp = GAS_AIR.cp + (o.cp - GAS_AIR.cp) * x;
+  const gamma = cp / (cp - 1);
+  return { c: C_CM * Math.sqrt((gamma / M) / (1.4 / GAS_AIR.M)), rho: (RHO * M) / GAS_AIR.M, mu: GAS_AIR.mu + (o.mu - GAS_AIR.mu) * x };
+}
 
 export const DEFAULTS: Params = {
   pitch: 118,
@@ -80,6 +101,7 @@ export const DEFAULTS: Params = {
   fric: 1,
   gain: 0.8,
   larynx: 0,
+  gas: 0,
 };
 
 export const RANGES: Record<ParamKey, [number, number]> = {
@@ -102,6 +124,7 @@ export const RANGES: Record<ParamKey, [number, number]> = {
   fric: [0, 1.5],
   gain: [0, 1],
   larynx: [-2, 2],
+  gas: [-0.8, 0.75],
 };
 
 export function clampParam(k: ParamKey, v: number): number {
@@ -110,18 +133,18 @@ export function clampParam(k: ParamKey, v: number): number {
 }
 
 /** 성도 길이와 표본화율로 구간 수를 정한다. 파동은 한 단계에 한 구간씩 움직이고, 표본마다 두 단계를 돈다. */
-export function sectionsFor(lengthCm: number, sampleRate: number): number {
-  const n = Math.round((lengthCm / 100) * (2 * sampleRate) / SOUND_SPEED);
+export function sectionsFor(lengthCm: number, sampleRate: number, gas = 0): number {
+  const n = Math.round((lengthCm / 100) * (2 * sampleRate) / (gasOf(gas).c / 100));
   return Math.max(16, Math.min(MAX_SECTIONS, n));
 }
 
 export function noseSectionsFor(n: number): number {
-  return Math.max(10, Math.round(n * 0.62));
+  return Math.max(10, Math.min(MAX_NOSE, Math.round(n * 0.62)));
 }
 
 /** 벽 가지가 달리는 접합 번호(연구개 접합과 겹치지 않게) */
 export function wallJunctions(n: number): number[] {
-  const noseAt = Math.round(NOSE_X * n);
+  const noseAt = noseJunction(n);
   const out: number[] = [];
   for (const x of WALL_AT) {
     let j = Math.max(4, Math.min(n - 2, Math.round(x * n)));
@@ -144,6 +167,11 @@ export const extRest = (nFull: number) => (nFull >= 40 ? 4 : 3);
 export const EXT_GROW = 6;
 /** 그 관의 가장 짧은 길이(구간 수): 위아래 두 접합이 같은 순간에 서로를 기다리지 않도록 한 단계는 떨어뜨린다 */
 export const EXT_MIN = 1;
+
+/** 연구개 문이 달리는 접합(전체 격자). 구간이 아주 적을 때(가벼운 기체 속의 작은 성도)에도 늘었다 줄었다 하는 관 위에 오게 한다 */
+export function noseJunction(nFull: number): number {
+  return Math.max(EXT_AT + extRest(nFull) + 1, Math.round(NOSE_X * nFull));
+}
 
 /** 몸집(성도 길이)이 정하는 편한 음높이: 성대 길이에서 나온다(엔진이 쓰는 식과 같다) */
 export function neutralPitch(lengthCm: number): number {

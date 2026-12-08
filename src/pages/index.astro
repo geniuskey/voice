@@ -8,6 +8,8 @@ const faq = [
   ["어떤 브라우저에서 되나요?", "AudioWorklet을 지원하는 최신 크롬·엣지·사파리·파이어폭스에서 돌아가요. 처음 한 번은 '소리 켜기'를 누르거나 모음 지도·건반을 눌러야 소리가 나요(브라우저가 자동 재생을 막아요). MIDI 건반은 크롬·엣지에서 연결할 수 있어요."],
   ["만든 소리를 써도 되나요?", "네. 말하기·노래 탭의 'WAV 저장'을 켜고 재생하면 파일로 받을 수 있어요. 자유롭게 쓰되, 실제 사람인 척하는 데는 쓰지 말아 주세요(솔직히 속을 사람도 없겠지만요)."],
   ["한자나 영어 문장도 읽나요?", "영어는 자주 쓰는 단어 사전과 철자 규칙으로, 일본어는 가나로 읽어요. 한자는 읽지 못하니 한글이나 가나로 적어 주세요. 정확한 발음을 원하면 IPA 입력을 켜고 국제음성기호로 적으면 돼요."],
+  ["헬륨을 마시면 왜 목소리가 높아지나요?", "사실 음높이는 그대로예요. 성대가 1초에 몇 번 떠는지는 성대 조직이 정하지, 그 사이를 지나는 기체가 정하지 않거든요. 바뀌는 것은 입안의 울림이에요. 헬륨 속에서는 소리가 공기보다 훨씬 빨라서 성도라는 관의 공명 주파수(포먼트)가 그만큼 올라가요. 도구 막대의 '마신 기체'를 헬륨으로 바꾸면 음높이 숫자는 가만히 있고 F1·F2·F3만 올라가는 것을 볼 수 있어요. SF6은 반대로 소리가 느려져 울림이 내려가요. 진짜 헬륨은 산소가 없어 위험하니 여기서만 마셔요."],
+  ["마이크로 들은 제 목소리는 어디로 가나요?", "어디로도 안 가요. '내 목소리 비추기'를 켜면 마이크 소리를 이 브라우저 안에서만 분석해요. 녹음하지도, 서버로 보내지도 않아요. 선형 예측이라는 방법으로 포먼트 F1·F2·F3를 재고, 그 소리를 낼 혀와 입술 모양을 모음 표에서 찾아 단면도에 비춰요. F3로는 성도 길이도 어림해요. 조용한 곳에서 '아—, 이—, 우—' 하고 길게 낼 때 가장 잘 맞고, 자음이나 빠른 말은 따라가지 못해요."],
   ["숨은 안 차나요?", "안 차요. 폐가 방정식이라 압력이 줄지 않거든요. 연주 탭에서 '숨 계속 내쉬기'를 켜 두면 사람이라면 얼굴이 파래질 길이를 태연하게 내쉬어요. 따라 하지는 마세요."],
   ["이상한 말을 시켜도 되나요?", "돼요. 표준 발음법에는 예외가 없어서 무슨 말이든 또박또박 읽어요. 모든 계산은 이 브라우저 안에서만 돌아가니 무엇을 시켰는지 저희는 몰라요. 다만 스피커 음량과 옆자리 동료의 시선은 책임지지 못해요."],
 ];
@@ -19,6 +21,9 @@ const features = [
   { icon: "music", tone: "", title: "노래와 건반", text: "음표와 가사를 적으면 그대로 불러요. 화면 건반, 컴퓨터 키보드, MIDI 건반으로 모음을 연주할 수도 있어요. 음정은 절대 안 틀려요. 감정은 장담 못 해요.", tab: "sing", link: "노래 열기" },
   { icon: "sizes", tone: "teal", title: "체격 바꾸기", text: "성도 길이를 9–20 cm로 바꿔 어린이부터 거인까지. 음높이만이 아니라 울림(포먼트)이 함께 바뀌는 게 보여요.", tab: "", link: "" },
   { icon: "download", tone: "amber", title: "저장하고 나누기", text: "만든 말과 노래를 WAV로 저장하고, 문장과 목소리를 담은 링크로 친구에게 보낼 수 있어요.", tab: "", link: "" },
+  { icon: "mic", tone: "teal", title: "내 목소리 비추기", text: "마이크에 '아—' 하면 그 소리를 내는 혀와 입술 모양이 단면도에 비쳐요. 모음 지도에는 내 점이 찍히고, 성도 길이도 재 줘요. 소리는 브라우저 밖으로 나가지 않아요. 남의 혀 말고 내 혀도 볼 차례예요.", tab: "play", link: "연주 열기" },
+  { icon: "wave", tone: "", title: "헬륨과 SF6", text: "성도에 채운 기체를 바꿔요. 음높이는 그대로인데 울림만 올라가거나 내려가요. 효과음을 덧씌운 게 아니라 음속과 밀도를 바꿔 다시 계산한 소리예요. 풍선은 필요 없어요.", tab: "speak", link: "말하기 열기" },
+  { icon: "film", tone: "amber", title: "말하는 단면도 영상", text: "문장을 말하거나 노래하는 머리 단면을 소리와 함께 영상으로 만들어요. 입술 앞에 글자가 하나씩 떠요. 내 이름을 시켜 보고 단체방에 던져 보세요.", tab: "speak", link: "말하기 열기" },
 ] as const;
 ---
 <Base title="숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기" description="녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 9개의 인터랙티브 강의." jsonld={faqLd}>
@@ -69,12 +74,21 @@ const features = [
           <span class="tb-label" id="voices-label">목소리</span>
           <div id="voices" class="voices" role="group" aria-labelledby="voices-label"></div>
         </div>
+        <div class="tb-group gas-wrap">
+          <span class="tb-label" id="gas-label">마신 기체</span>
+          <div id="gas" class="voices gas" role="group" aria-labelledby="gas-label">
+            <button type="button" data-gas="-0.7" aria-pressed="false" data-tip="육불화황(SF6) 70 % · 공기보다 네 배 무거워 소리가 160 m/s로 느려져요. 음높이는 그대로인데 울림이 내려가 거인처럼 들려요">SF<sub>6</sub></button>
+            <button type="button" data-gas="0" aria-pressed="true" data-tip="평소의 따뜻한 날숨 · 음속 350 m/s">공기</button>
+            <button type="button" data-gas="0.7" aria-pressed="false" data-tip="헬륨 70 % · 소리가 586 m/s로 빨라져요. 성대는 똑같이 떨고(음높이 그대로) 입안의 울림만 올라가요. 진짜 헬륨은 숨이 차니 여기서만 마셔요">헬륨</button>
+          </div>
+        </div>
         <dl class="readout" aria-label="지금 소리">
           <div class="ro pitch"><dt>음높이</dt><dd><b id="ro-pitch">—</b><small>Hz</small><span id="ro-note" class="ro-note"></span></dd></div>
           <div class="ro f"><dt>F1</dt><dd><b id="ro-f1">—</b><small>Hz</small></dd></div>
           <div class="ro f"><dt>F2</dt><dd><b id="ro-f2">—</b><small>Hz</small></dd></div>
           <div class="ro f"><dt>F3</dt><dd><b id="ro-f3">—</b><small>Hz</small></dd></div>
           <div class="ro"><dt>성도 길이</dt><dd><b id="ro-len">—</b><small>cm</small></dd></div>
+          <div class="ro gas-c" data-tip="성도를 채운 기체 속 소리의 빠르기. 울림(포먼트)은 이 값에 비례해요"><dt>음속</dt><dd><b id="ro-c">350</b><small>m/s</small></dd></div>
           <div class="ro level"><dt>출력</dt><dd><span class="meter" aria-hidden="true"><i id="ro-level"></i></span></dd></div>
           <div class="ro load" data-tip="오디오 스레드가 시뮬레이션에 쓰는 시간 비율"><dt>부하</dt><dd><b id="ro-load">—</b></dd></div>
         </dl>
@@ -90,11 +104,16 @@ const features = [
                 <button type="button" data-view="sagittal" aria-pressed="true">단면</button>
                 <button type="button" data-view="tube" aria-pressed="false">펼친 관</button>
               </div>
+              <button id="mic" class="btn xs quiet mic-btn" type="button" aria-pressed="false" data-tip="마이크 거울: 내 목소리를 들려주면 그 소리를 내는 혀와 입술 모양을 비춰요. 소리는 이 브라우저 안에서만 분석해요"><Icon name="mic" size={15} /><span>내 목소리 비추기</span></button>
               <button id="labels" class="icon-btn sm" type="button" aria-pressed="true" aria-label="이름표" data-tip="이름표 켜기 · 끄기"><Icon name="tag" size={17} /></button>
               <button id="tract-fs" class="icon-btn sm" type="button" aria-label="전체 화면" data-tip="전체 화면"><Icon name="expand" size={17} /></button>
             </div>
           </header>
-          <div class="mod-body"><canvas id="tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력. 혀와 입술의 손잡이를 끌어 움직일 수 있고, 같은 값은 조음 값 슬라이더로도 바꿀 수 있어요"></canvas></div>
+          <div class="mod-body"><div class="mirror" id="mirror" hidden aria-live="polite">
+            <b class="mirror-vowel" hidden></b>
+            <div class="mirror-text"><span class="mirror-main">듣고 있어요</span><span class="mirror-sub"></span></div>
+            <span class="mirror-level" aria-hidden="true"><i></i></span>
+          </div><canvas id="tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력. 혀와 입술의 손잡이를 끌어 움직일 수 있고, 같은 값은 조음 값 슬라이더로도 바꿀 수 있어요"></canvas></div>
           <figcaption class="mod-foot">
             <span class="press-scale"><i aria-hidden="true"></i>소리 압력 낮음 → 높음</span>
             <span class="foot-note"><b>손잡이</b>를 끌어 혀·입술을 움직여 보세요 · 혀끝을 입천장에 붙였다 떼면 터져요</span>
@@ -160,6 +179,7 @@ const features = [
                 <div class="transport">
                   <button id="say-go" type="button" class="btn primary"><Icon name="play" size={15} />말하기<span class="kbd-hint kbd-only" data-mod-enter>⌘↵</span></button>
                   <button id="say-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>
+                  <button id="say-video" type="button" class="btn" data-tip="말하는 단면도를 소리와 함께 영상으로 만들어요. 다 되면 저장하거나 공유할 수 있어요"><Icon name="film" size={16} />영상</button>
                   <span class="grow"></span>
                   <label class="switch sm" data-tip="재생이 끝나면 WAV 파일로 내려받아요"><input id="say-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>WAV 저장</label>
                   <button id="say-share" type="button" class="icon-btn bordered sm" aria-label="링크 복사" data-tip="문장과 목소리를 담은 링크 복사"><Icon name="link" size={16} /></button>
@@ -201,6 +221,7 @@ const features = [
                 <div class="transport">
                   <button id="song-go" type="button" class="btn primary"><Icon name="play" size={15} />부르기</button>
                   <button id="song-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>
+                  <button id="song-video" type="button" class="btn" data-tip="노래하는 단면도를 소리와 함께 영상으로 만들어요"><Icon name="film" size={16} />영상</button>
                   <span class="grow"></span>
                   <label class="switch sm" data-tip="노래가 끝나면 WAV 파일로 내려받아요"><input id="song-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>WAV 저장</label>
                 </div>

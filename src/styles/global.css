@@ -752,3 +752,46 @@ canvas { display: block; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
+
+/* ─── 마신 기체 ─── */
+.voices.gas { flex: none; }
+.voices.gas sub { font-size: 0.72em; line-height: 0; }
+body[data-gas="he"] .voices.gas button[aria-pressed="true"], body[data-gas="sf6"] .voices.gas button[aria-pressed="true"] { color: var(--accent-text); }
+body[data-gas="he"] .ro.gas-c b, body[data-gas="sf6"] .ro.gas-c b { color: var(--accent-text); }
+
+/* ─── 마이크 거울 ─── */
+.mic-btn { margin-right: 4px; }
+.mic-btn[aria-pressed="true"] { background: color-mix(in srgb, var(--nasal) 16%, var(--surface)); border-color: var(--nasal); color: var(--ink); }
+.mic-btn[aria-pressed="true"] .ic { color: var(--nasal); animation: mic-pulse 1.4s ease-in-out infinite; }
+@keyframes mic-pulse { 50% { opacity: 0.45; } }
+.mirror {
+  position: absolute; left: 10px; top: 10px; z-index: 2; pointer-events: none; max-width: calc(100% - 20px);
+  display: flex; align-items: center; gap: 11px; padding: 9px 13px 11px; border-radius: 12px; overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.mirror[hidden] { display: none; }
+.mirror-vowel { font: 800 28px/1 var(--font-sans); color: var(--nasal); min-width: 1.1em; text-align: center; }
+.mirror-text { display: grid; gap: 3px; min-width: 0; }
+.mirror-main { font: 650 13px/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+.mirror-sub { font-size: 12px; line-height: 1.3; color: var(--muted); }
+.mirror-level { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--track); }
+.mirror-level i { display: block; height: 100%; background: var(--nasal); transform-origin: left; transform: scaleX(0); transition: transform 0.1s linear; }
+
+/* ─── 영상 ─── */
+.btn.filming { border-color: var(--accent); color: var(--accent-text); opacity: 1; }
+.btn.filming .ic { animation: mic-pulse 1s ease-in-out infinite; }
+.dialog.clip { width: min(460px, 100% - 32px); }
+.clip-video { display: block; width: 100%; aspect-ratio: 1; border-radius: 12px; background: var(--surface-2); margin-top: 6px; }
+.clip-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.clip-note { margin-left: auto; }
+.quick.shared { box-shadow: var(--ring), var(--shadow); }
+@media (max-width: 719.98px) {
+  .mic-btn span { display: none; }
+  .mic-btn { padding: 0 8px; }
+  .tb-group.gas-wrap { order: 4; }
+  .tb-group.gas-wrap .tb-label { display: none; }
+  .mirror-sub { font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .mic-btn[aria-pressed="true"] .ic, .btn.filming .ic { animation: none; } }
+body.mic-on .coach { display: none; }

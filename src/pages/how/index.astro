@@ -10,6 +10,8 @@ const toc = [
   ["area", "혀와 입술 — 면적 함수"],
   ["consonants", "자음"],
   ["text", "글자에서 동작으로"],
+  ["gas", "기체를 바꾸면"],
+  ["mirror", "거꾸로 풀기 — 내 목소리 비추기"],
   ["limits", "한계"],
   ["refs", "참고 문헌"],
 ];
@@ -108,8 +110,19 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
     <h3>억양</h3>
     <p>서울말 억양은 Jun(1993, 2000)의 억양구 모형을 따라요. 어절마다 T-H…L-H 가락을 주고, 첫소리가 거센소리·된소리·ㅅ·ㅎ이면 T를 높게 시작해요. 문장 끝 경계 성조는 평서문이면 내리고, 의문문이면 올리고, 쉼표면 살짝 올려요. 문장이 길수록 전체 음높이가 서서히 내려가요(declination). 영어는 강세 음절에 높은 음을 줘요.</p>
 
-    <h2 id="limits">6. 한계</h2>
+    <h2 id="gas">6. 기체를 바꾸면 — 헬륨과 SF6</h2>
+    <p>도구 막대의 '마신 기체'는 효과음이 아니에요. 성도를 채운 기체의 <b>음속</b>과 <b>밀도</b>를 바꾸고 같은 방정식을 다시 풀어요. 섞인 기체의 몰 질량 M과 비열비 γ를 몰 비율로 구하고, 음속은 c = √(γRT/M), 밀도는 M에 비례하게 둬요. 헬륨 70 %면 소리가 350에서 약 586 m/s로 빨라지고, SF6 70 %면 약 160 m/s로 느려져요.</p>
+    <p>도파관은 파동이 한 단계에 한 구간씩 가므로, 음속이 바뀌면 같은 길이의 성도에 드는 구간 수가 달라져요(어른 남성 17.2 cm: 공기 47, 헬륨 28, SF6 103구간). 특성 임피던스 ρc/A, 성문과 협착의 분사 손실 ½ρU²/A², 레이놀즈 수, 방사 부하의 시정수, 코곁굴 공명기의 질량과 탄성도 모두 새 기체의 값으로 계산해요. 성대의 떨림 주파수는 조직이 정하니 손대지 않아요.</p>
+    <p>그래서 실제와 같은 일이 일어나요. <b>음높이는 그대로</b>이고 포먼트만 옮겨 가요. 헬륨 목소리가 '높게' 들리는 것은 음이 올라서가 아니라 울림이 올라서예요. 그리고 F2·F3는 음속 비율(약 1.67배)만큼 오르지만 <b>F1은 덜 올라요</b>. 낮은 주파수의 울림은 말랑한 벽의 질량이 붙잡고 있고, 벽은 기체가 바뀌어도 그대로이기 때문이에요(Fant &amp; Lindqvist 1968). 같은 압력에서 가벼운 기체는 더 빨리 흘러 성문을 지나는 공기의 양도 조금 늘어요.</p>
+
+    <h2 id="mirror">7. 거꾸로 풀기 — 내 목소리 비추기</h2>
+    <p>합성은 '모양 → 소리'를 풀어요. 마이크 거울은 그 반대인 '소리 → 모양'을 풀어요. 마이크 소리를 약 12 kHz로 줄이고 50 ms씩 잘라 두 가지를 재요. 음높이는 정규화 자기상관의 봉우리로, 포먼트는 <b>선형 예측</b>(LPC, 레빈슨–더빈)으로 구한 다항식의 근에서 얻어요. 근의 각도가 주파수, 반지름이 대역폭이에요. 배음이 촘촘한 낮은 목소리에는 14차, 성긴 높은 목소리에는 12차를 써요.</p>
+    <p>포먼트는 성도 길이에 반비례해요. 모음에 따라 덜 움직이는 F3를 모음 표의 F3와 견주면 말한 사람의 성도 길이가 나와요. 그 비율로 F1·F2를 기준 길이로 옮기고, 모음 지도를 누를 때와 같은 표에서 혀와 입술 모양을 찾아 엔진에 넣어요. 성도 길이도 엔진에 넣기 때문에, 그 모양으로 계산한 필터 곡선의 봉우리가 방금 들은 포먼트 자리에 다시 와요. 엔진이 만든 소리를 다시 들려주는 시험에서 모음과 길이(어른 목소리에서 ±1 cm)를 되찾는 것을 확인해요.</p>
+    <p>한계도 분명해요. 같은 F1·F2를 내는 모양은 하나가 아니라서(입술을 둥글리는 것과 혀를 뒤로 빼는 것은 비슷한 소리를 내요) 표에 있는 모음들 사이의 모양만 찾아요. 자음과 빠른 말, 시끄러운 방, 높은 목소리(배음 사이가 넓어 포먼트가 흐려져요)에서는 틀려요. 소리는 브라우저 안에서만 분석하고 저장하거나 보내지 않아요.</p>
+
+    <h2 id="limits">8. 한계</h2>
     <ul>
+      <li>무거운 기체에서는 구간이 촘촘해지고 가벼운 기체에서는 성겨져요. 자음 협착의 폭과 구간마다의 손실이 구간 수를 따라가서, 기체를 바꾸면 자음의 빛깔이 실제보다 조금 더 달라질 수 있어요. 헬륨에 아주 작은 성도(10 cm 아래)는 격자가 모자라 길이가 조금 길게 계산돼요.</li>
       <li>1차원 관이라 혀의 옆 통로(ㄹ의 설측음)를 정확히 표현하지 못해요. 벽의 움직임도 여섯 곳에 모아 놓은 어림이에요.</li>
       <li>성대는 스스로 떠는 질량–스프링 모델이 아니에요. 틈의 넓이는 운동으로 정하고 흐름만 물리로 풀어요. 그래서 갈라지는 소리나 음역이 바뀔 때의 뒤집힘은 저절로 생기지 않아요.</li>
       <li>영어는 작은 사전과 철자 규칙으로 읽어서 낯선 단어는 틀릴 수 있어요. 정확히 하려면 IPA 입력을 쓰세요.</li>
@@ -123,6 +136,9 @@ const article = { "@type": "TechArticle", headline: "숨은 어떻게 목소리�
       <li>Fant, G. (1960). <i>Acoustic Theory of Speech Production</i>. Mouton.</li>
       <li>Ishizaka, K., &amp; Flanagan, J. L. (1972). Synthesis of voiced sounds from a two-mass model of the vocal cords. <i>Bell System Technical Journal</i> 51(6).</li>
       <li>Flanagan, J. L. (1972). <i>Speech Analysis, Synthesis and Perception</i> (2nd ed.). Springer.</li>
+      <li>Beil, R. G. (1962). Frequency analysis of vowels produced in a helium-rich atmosphere. <i>JASA</i> 34(3).</li>
+      <li>Fant, G., &amp; Lindqvist, J. (1968). Pressure and gas mixture effects on diver's speech. <i>STL-QPSR</i> 9(1).</li>
+      <li>Markel, J. D., &amp; Gray, A. H. (1976). <i>Linear Prediction of Speech</i>. Springer.</li>
       <li>Titze, I. R. (1984). Parameterization of the glottal area, glottal flow, and vocal fold contact area. <i>JASA</i> 75(2).</li>
       <li>Maeda, S. (1982). A digital simulation method of the vocal-tract system. <i>Speech Communication</i> 1(3–4).</li>
       <li>Stevens, K. N. (1998). <i>Acoustic Phonetics</i>. MIT Press.</li>

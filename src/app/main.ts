@@ -1,8 +1,8 @@
 // 앱 시작점: 뷰와 탭을 묶고, 화면 루프에서 엔진 상태를 그린다
-import { NOSE_X, larynxTarget, noseDiameters, noseSectionsFor, sectionsFor, tractDiameters, type Params } from "../engine/model.ts";
+import { MAX_NOSE, MAX_SECTIONS, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type Params } from "../engine/model.ts";
 import { tractResponse, findPeaks, makeScratch } from "../engine/response.ts";
 import { audio } from "./audio.ts";
-import { applyVoice, initVoiceFromStorage, on, playTime, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
+import { applyVoice, initVoiceFromStorage, on, playTime, setParams, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
 import { TractView, type Snapshot, type Spoken } from "./views/tract.ts";
 import type { Plan } from "../speech/planner.ts";
 import { SpectrumView, SpectrogramView, GlottisView, FMAX } from "./views/scopes.ts";
@@ -17,11 +17,14 @@ import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
 import { isTyping, modKey, toast } from "./ui.ts";
 import { initTractDrag } from "./tract-drag.ts";
+import { clip } from "./video.ts";
+import { initMicPanel, mic, tickMic } from "./mic.ts";
+import { REF_LENGTH } from "../speech/vowelspace.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ─── 소리가 꺼져 있을 때도 화면 값으로 성도를 그린다 ───
-const local = { d: new Float32Array(80), nd: new Float32Array(60), zeros: new Float32Array(80), glot: new Float32Array(64), larynx: 0 };
+const local = { d: new Float32Array(MAX_SECTIONS), nd: new Float32Array(MAX_NOSE), zeros: new Float32Array(MAX_SECTIONS), glot: new Float32Array(64), larynx: 0 };
 /**
  * 말하기·노래 중에 지금 입 밖으로 나오는 소리와 방금 나온 소리 몇 개.
  * 한국어는 발음된 한글 한 글자씩, 영어·가나는 단어, 글자가 없으면(IPA) 그 음절의 음성 기호.
@@ -66,14 +69,14 @@ function sylSyms(plan: Plan): Map<number, string> {
 }
 
 function localSnapshot(p: Params): Snapshot {
-  const n = sectionsFor(p.length, 48000);
+  const n = sectionsFor(p.length, 48000, p.gas);
   const nn = noseSectionsFor(n);
   tractDiameters(p, n, local.d);
   noseDiameters(nn, p.velum, local.nd);
   // 후두 높이는 엔진처럼 천천히 따라간다
   local.larynx += (larynxTarget(p) - local.larynx) * 0.2;
   return {
-    n, nn, noseAt: Math.round(NOSE_X * n), diameter: local.d.subarray(0, n), nose: local.nd.subarray(0, nn), pressure: local.zeros, nosePressure: local.zeros,
+    n, nn, noseAt: noseJunction(n), diameter: local.d.subarray(0, n), nose: local.nd.subarray(0, nn), pressure: local.zeros, nosePressure: local.zeros,
     glottis: local.glot, params: p, level: 0, larynx: local.larynx, lengthNow: p.length - local.larynx,
   };
 }
@@ -85,7 +88,7 @@ const scratch = makeScratch();
 let respKey = "";
 let formants: number[] = [];
 function updateResponse(p: Params, n: number, larynx: number) {
-  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, larynx].map((v) => v.toFixed(3)).join(",") + n;
+  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.gas, larynx].map((v) => v.toFixed(3)).join(",") + n;
   if (key === respKey) return;
   respKey = key;
   tractResponse(p, n, resp.freqs, resp.db, scratch, larynx);
@@ -155,6 +158,31 @@ function initVoices() {
     box.querySelectorAll<HTMLElement>("[data-voice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.voice === v.id)));
     quick.textContent = `목소리 · ${v.name}`;
   });
+}
+
+/** 기체 고르기: 공기·헬륨·SF6. 음속과 밀도가 엔진 안에서 실제로 바뀐다 */
+const GAS_SAID: Record<string, string> = {
+  he: "헬륨을 마셨어요. 음높이는 그대로고 울림만 올라가요",
+  sf6: "SF6을 마셨어요. 소리가 느려져 울림이 내려가요",
+  air: "다시 공기예요",
+};
+function initGas() {
+  const btns = [...document.querySelectorAll<HTMLButtonElement>("#gas [data-gas]")];
+  const show = () => btns.forEach((b) => b.setAttribute("aria-pressed", String(Math.abs(+b.dataset.gas! - ui.params.gas) < 0.01)));
+  const set = (g: number, say = false) => {
+    setParams({ gas: g }, 0);
+    if (say) toast(GAS_SAID[document.body.dataset.gas!]);
+  };
+  // 다른 곳(마이크 거울)에서 기체를 바꿔도 단추가 따라온다
+  on.params((p) => {
+    if (p.gas === undefined) return;
+    document.body.dataset.gas = p.gas > 0 ? "he" : p.gas < 0 ? "sf6" : "air";
+    show();
+  });
+  btns.forEach((b) => b.addEventListener("click", () => set(+b.dataset.gas!, true)));
+  // 공유 링크의 기체
+  const q = new URLSearchParams(location.search).get("gas");
+  set(q === "he" ? 0.7 : q === "sf6" ? -0.7 : 0);
 }
 
 function initPower() {
@@ -274,6 +302,15 @@ export function boot() {
     const r = $("m-tract").getBoundingClientRect();
     if (r.top > innerHeight * 0.6 || r.bottom < 80) $("studio").scrollIntoView({ behavior: "smooth", block: "start" });
   };
+  // 공유 링크로 왔으면 받은 문장을 첫 화면에 올려 두고, 한 번 누르면 바로 들리게 한다(자동 재생은 브라우저가 막는다)
+  const shared = new URLSearchParams(location.search).get("say")?.trim().slice(0, 120);
+  if (shared && new URLSearchParams(location.search).get("ipa") !== "1") {
+    heroSay.value = shared;
+    const form = $("hero-form");
+    form.classList.add("shared");
+    const label = form.querySelector(".quick-label");
+    if (label?.lastChild) label.lastChild.textContent = "누가 보낸 한 줄이에요. 눌러서 들어 보세요";
+  }
   $("hero-form").addEventListener("submit", (e) => {
     e.preventDefault();
     quickSpeak(heroSay.value.trim());
@@ -288,6 +325,12 @@ export function boot() {
   }));
 
   initViewControls(tract);
+  // 영상 녹화: 단면도와 스펙트로그램을 옮겨 그린다. 녹화 중에는 손잡이를 감춘다
+  clip.attach($<HTMLCanvasElement>("tract"), $<HTMLCanvasElement>("spectrogram"));
+  clip.onActive = (on) => { tract.handles = !on; document.body.classList.toggle("filming", on); };
+  clip.subtitle = () => [ui.voice.name, ui.params.gas > 0 ? "헬륨" : ui.params.gas < 0 ? "SF6" : ""].filter(Boolean).join(" · ");
+  initMicPanel($<HTMLButtonElement>("mic"), $("mirror"));
+  mic.onChange((on) => { if (!on) { vmap.heard = null; syncSliders(ui.params); } else vmap.target = null; });
   // 단면도의 혀·입술 손잡이: 끌면 조음 값이 바뀌고 슬라이더도 따라온다(모음 지도의 겨냥 표시는 지운다)
   let syncT = 0;
   initTractDrag(tract, () => {
@@ -297,6 +340,7 @@ export function boot() {
   // 개발 서버에서만: 브라우저 자동 점검이 손잡이 자리를 알 수 있게(배포 빌드에서는 빠진다)
   if (import.meta.env.DEV) (window as unknown as { __tract: TractView }).__tract = tract;
   initVoices();
+  initGas();
   initPower();
   initPlay(vmap);
   initSpeak();
@@ -310,25 +354,31 @@ export function boot() {
   on.play((pl) => { if (!pl) syncSliders(ui.params); });
 
   const ro = {
-    pitch: $("ro-pitch"), note: $("ro-note"), f: [$("ro-f1"), $("ro-f2"), $("ro-f3")], len: $("ro-len"), level: $("ro-level"), load: $("ro-load"),
+    pitch: $("ro-pitch"), note: $("ro-note"), f: [$("ro-f1"), $("ro-f2"), $("ro-f3")], len: $("ro-len"), c: $("ro-c"), level: $("ro-level"), load: $("ro-load"),
   };
   let frame = 0;
   let level = 0;
   const loop = () => {
     frame++;
     tickPlayback();
+    tickMic(performance.now());
     const live = audio.running && !!audio.last;
     const snap: Snapshot = live ? (audio.last as Snapshot) : localSnapshot(ui.params);
     const p = snap.params;
     tract.spoken = spokenNow();
     tract.draw(snap);
+    clip.frame();
     updateResponse(p, snap.n, Math.round((snap.larynx ?? 0) * 200) / 200);
     const sounding = live && p.breath > 0.02;
     const vib = snap.vibAmp ?? (p.voice > 0.5 && p.tension < 0.96 ? 1 : 0);
     spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, vib > 0.08 ? p.pitch : 0, live);
     spectro.push(audio.analyser, audio.ctx?.sampleRate ?? 48000, live);
     glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0, live);
-    vmap.draw(formants, sounding);
+    // 마이크 거울: 들은 소리와 모델의 울림을 같은 자(기준 길이)로 옮겨 나란히 놓는다
+    const heard = mic.on && mic.heard && performance.now() - mic.heardAt < 350 ? mic.heard : null;
+    vmap.heard = heard ? { F1: heard.n1, F2: heard.n2 } : null;
+    const norm = mic.on ? p.length / REF_LENGTH : 1;
+    vmap.draw(norm === 1 ? formants : formants.map((f) => f * norm), sounding);
     if (ui.play) { drawSpeak(); drawSing(); }
     else if (frame % 30 === 0) { drawSpeak(); drawSing(); }
     // 출력 막대는 빨리 오르고 천천히 내려온다
@@ -340,8 +390,9 @@ export function boot() {
       ro.note.textContent = noteName(Math.round(hzToMidi(p.pitch)));
       formants.forEach((f, i) => { if (ro.f[i]) ro.f[i].textContent = `${Math.round(f)}`; });
       ro.len.textContent = (snap.lengthNow ?? p.length).toFixed(1);
+      ro.c.textContent = `${Math.round(gasOf(p.gas).c / 100)}`;
       ro.load.textContent = audio.load ? `${Math.round(audio.load * 100)}%` : "—";
-      if (ui.play && live) syncSliders(p);
+      if ((ui.play && live) || mic.on) syncSliders(p);
     }
     requestAnimationFrame(loop);
   };

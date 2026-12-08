@@ -104,6 +104,14 @@ export class VoiceAudio {
 
   clear() { this.post({ type: "clear" }); }
 
+  /** 엔진이 낸 소리 그대로의 스트림(영상 녹화용). 음량 슬라이더를 거치지 않는다 */
+  private tap: MediaStreamAudioDestinationNode | null = null;
+  outputStream(): MediaStream | null {
+    if (!this.ctx || !this.node) return null;
+    if (!this.tap) { this.tap = this.ctx.createMediaStreamDestination(); this.node.connect(this.tap); }
+    return this.tap.stream;
+  }
+
   setVolume(v: number) {
     this.volume = v;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);

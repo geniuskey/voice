@@ -5,6 +5,7 @@ import { PHONES, PLACE_KO } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { color, alpha, surface, FONT, type Surface } from "../views/canvas.ts";
 import { toast } from "../ui.ts";
+import { clip } from "../video.ts";
 import { icon } from "../icons.ts";
 import { pickSilly } from "../../speech/silly.ts";
 
@@ -133,6 +134,7 @@ export function initSpeak() {
   const stop = document.getElementById("say-stop") as HTMLButtonElement;
   const rec = document.getElementById("say-rec") as HTMLInputElement;
   const share = document.getElementById("say-share") as HTMLButtonElement;
+  const video = document.getElementById("say-video") as HTMLButtonElement;
   const pron = document.getElementById("say-pron")!;
   const rules = document.getElementById("say-rules")!;
   const info = document.getElementById("say-info")!;
@@ -200,13 +202,13 @@ export function initSpeak() {
     timeline.draw(-1);
   };
 
-  const speak = async (text?: string) => {
+  const speak = async (text?: string, film = false) => {
     if (text !== undefined) { ta.value = text; modeIpa.checked = false; }
     preview();
     if (!lastParsed?.phrases.length) return;
     const plan = planSpeech(lastParsed.phrases, opts());
     timeline.plan = plan;
-    await playPlan("speech", plan, rec.checked);
+    await playPlan("speech", plan, film ? "video" : rec.checked ? "wav" : false, ta.value);
   };
 
   let tmr = 0;
@@ -221,6 +223,8 @@ export function initSpeak() {
   expr.addEventListener("input", () => { upd(); preview(); });
   upd();
   go.addEventListener("click", () => speak());
+  if (clip.supported) video.addEventListener("click", () => speak(undefined, true));
+  else video.hidden = true;
   speakNow = speak;
   stop.addEventListener("click", () => stopPlayback());
   share.addEventListener("click", async () => {
@@ -228,6 +232,7 @@ export function initSpeak() {
     u.hash = "speak";
     u.searchParams.set("say", ta.value.slice(0, 300));
     u.searchParams.set("voice", ui.voice.id);
+    if (ui.params.gas) u.searchParams.set("gas", ui.params.gas > 0 ? "he" : "sf6"); else u.searchParams.delete("gas");
     if (modeIpa.checked) u.searchParams.set("ipa", "1"); else u.searchParams.delete("ipa");
     try {
       await navigator.clipboard.writeText(u.toString());
@@ -248,6 +253,8 @@ export function initSpeak() {
   on.play((p) => {
     go.disabled = false;
     stop.disabled = !p;
+    video.disabled = p?.record === "video";
+    video.classList.toggle("filming", p?.record === "video");
     document.body.classList.toggle("speaking", !!p);
   });
   on.voice(() => preview());

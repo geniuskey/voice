@@ -3,10 +3,13 @@ import { DEFAULTS, TIP_OFF, type Params } from "../engine/model.ts";
 import type { Keyframe } from "../engine/core.ts";
 import { audio } from "./audio.ts";
 import { download } from "./wav.ts";
+import { clip } from "./video.ts";
 import { VOICES, voiceById, type VoicePreset } from "../speech/voices.ts";
 import type { Plan } from "../speech/planner.ts";
 
 type Fn<T = void> = (v: T) => void;
+/** 재생하면서 남길 것: 없음, 소리 파일, 단면도 영상 */
+export type Record = false | "wav" | "video";
 
 export const ui = {
   params: { ...DEFAULTS, pitch: VOICES[0].pitch, length: VOICES[0].engine.length ?? 17 } as Params,
@@ -15,18 +18,21 @@ export const ui = {
   sustain: false,
   voice: VOICES[0] as VoicePreset,
   /** 말하기·노래 재생 상태 */
-  play: null as null | { kind: "speech" | "song"; plan: Plan; t0: number; end: number; record: boolean },
+  play: null as null | { kind: "speech" | "song"; plan: Plan; t0: number; end: number; record: Record },
 };
 
 const listeners = {
   voice: [] as Fn<VoicePreset>[],
   play: [] as Fn<typeof ui.play>[],
   params: [] as Fn<Partial<Params>>[],
+  sound: [] as Fn[],
 };
 export const on = {
   voice: (f: Fn<VoicePreset>) => listeners.voice.push(f),
   play: (f: Fn<typeof ui.play>) => listeners.play.push(f),
   params: (f: Fn<Partial<Params>>) => listeners.params.push(f),
+  /** 엔진이 소리를 내기 시작할 때(연주·말하기·노래). 마이크 거울이 제 소리를 듣지 않게 물러난다 */
+  sound: (f: Fn) => listeners.sound.push(f),
 };
 
 /** 엔진 파라미터를 바꾼다(소리가 꺼져 있어도 화면 상태는 바뀐다) */
@@ -47,6 +53,7 @@ export async function ensureAudio(): Promise<boolean> {
 
 /** 연주 모드: 숨을 내쉰다 */
 export async function soundOn() {
+  for (const f of listeners.sound) f();
   if (ui.play) stopPlayback();
   if (!(await ensureAudio())) return;
   ui.sounding = true;
@@ -68,13 +75,16 @@ export function applyVoice(v: VoicePreset | string) {
 }
 
 /** 키프레임을 재생한다. 말하는 동안 연주 상태는 끈다 */
-export async function playPlan(kind: "speech" | "song", plan: Plan, record = false) {
+export async function playPlan(kind: "speech" | "song", plan: Plan, record: Record = false, caption = "") {
+  for (const f of listeners.sound) f();
   if (!(await ensureAudio())) return;
   stopPlayback(false);
   ui.sounding = false;
   audio.set({ breath: 0 }, 0.03);
-  if (record) audio.startRecording();
-  const t0 = await audio.schedule(plan.frames as Keyframe[], 0.08);
+  if (record === "video" && !clip.start(caption)) record = false;
+  if (record === "wav") audio.startRecording();
+  // 영상은 입을 떼기 전의 조용한 얼굴부터 담는다
+  const t0 = await audio.schedule(plan.frames as Keyframe[], record === "video" ? 0.55 : 0.08);
   ui.play = { kind, plan, t0, end: t0 + plan.duration, record };
   for (const f of listeners.play) f(ui.play);
 }
@@ -91,7 +101,7 @@ export function stopPlayback(rest = true) {
   audio.clear();
   if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, velum: 0, lips: ui.params.lips, vibrato: ui.voice.engine.vibrato ?? 0, voice: ui.params.voice, tension: ui.params.tension, aspiration: ui.params.aspiration, rough: ui.params.rough }, 0.06);
   ui.play = null;
-  if (was.record) finishRecording();
+  if (was.record) finishRecording(was.record, true);
   for (const f of listeners.play) f(null);
 }
 
@@ -103,12 +113,13 @@ export function tickPlayback() {
     ui.play = null;
     // 엔진 상태를 화면 값으로 되돌린다
     audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice, rough: ui.params.rough, tipDia: ui.params.tipDia, velum: ui.params.velum }, 0.15);
-    if (was.record) finishRecording();
+    if (was.record) finishRecording(was.record, false);
     for (const f of listeners.play) f(null);
   }
 }
 
-async function finishRecording() {
+async function finishRecording(kind: Record, cut: boolean) {
+  if (kind === "video") { clip.finish(cut); return; }
   const blob = await audio.stopRecording();
   if (blob.size > 100) download(blob, `soom-voice-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "")}.wav`);
 }
@@ -116,5 +127,8 @@ async function finishRecording() {
 export function initVoiceFromStorage() {
   let id = "male";
   try { id = localStorage.getItem("soom.voice") || "male"; } catch {}
+  // 공유 링크에 담긴 목소리가 먼저다
+  const shared = new URLSearchParams(location.search).get("voice");
+  if (shared && VOICES.some((v) => v.id === shared)) id = shared;
   applyVoice(id);
 }

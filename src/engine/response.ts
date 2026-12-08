@@ -2,8 +2,8 @@
 // 시간 영역 엔진(core.ts)과 같은 물리를 쓴다: 구간마다의 손실, 말랑한 벽, 코곁굴, 구멍 크기에 따른 방사 부하.
 // 성문은 이상적 체적 속도원(닫힌 성대)으로 둔다. 흐름에 따라 달라지는 분사 손실은 들어가지 않는다.
 import {
-  C_CM, EXT_AT, HF_K, NOSE_LOSS, NOSE_X, RAD_R, RAD_TAU, RHO_C, TRACT_LOSS, WALL, WALL_AT,
-  areaOf, extDiameter, extLength, extRest, larynxTarget, noseDiameters, noseSectionsFor, sinusFor, sinusJunction, tractDiameters, wallJunctionsExt, wallSurface,
+  EXT_AT, HF_K, NOSE_LOSS, RAD_R, RAD_TAU, TRACT_LOSS, WALL, WALL_AT,
+  areaOf, extDiameter, extLength, extRest, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sinusFor, sinusJunction, tractDiameters, wallJunctionsExt, wallSurface,
   type Params,
 } from "./model.ts";
 
@@ -49,7 +49,7 @@ function branch(w: number, mass: number, res: number, stiff: number): C {
 }
 
 /** 구멍의 방사 임피던스: 저항과 관성의 병렬(Flanagan) */
-function radiation(area: number, w: number): C {
+function radiation(area: number, w: number, RHO_C: number, C_CM: number): C {
   const A = Math.max(area, 1e-7);
   const R = (RAD_R * RHO_C) / A;
   const X = (w * R * RAD_TAU * Math.sqrt(A / Math.PI)) / C_CM;
@@ -98,15 +98,16 @@ export function tractResponse(
   const nn = noseSectionsFor(n);
   const nd = scratch.nd.length >= nn ? scratch.nd : (scratch.nd = new Float64Array(nn));
   noseDiameters(nn, p.velum, nd);
+  const gas = gasOf(p.gas ?? 0), C_CM = gas.c, RHO_C = gas.rho * gas.c;
   const T = p.length / n / C_CM; // 구간 하나를 지나는 시간
-  const J = Math.round(NOSE_X * n);
+  const J = noseJunction(n);
   const walls = wallJunctionsExt(n);
   // 엔진과 같게: 아래 인두의 k0 구간 자리에 후두 높이만큼 늘었다 줄었다 하는 고른 관(그 아래 구간과 같은 굵기)을 둔다
   const k0 = extRest(n), ext = extLength(n, larynx, p.length / n);
   const zExt = RHO_C / Math.max(areaOf(extDiameter(d, n)), 1e-7);
   const Sb = wallSurface(p.length) / WALL_AT.length;
   const wm = WALL.mass / Sb, wr = WALL.res / Sb, wk = WALL.stiff / Sb;
-  const sinus = sinusFor(p.length), sj = sinusJunction(nn);
+  const sinus = sinusFor(p.length, gas), sj = sinusJunction(nn);
   const port = areaOf(nd[0]);
   const lipA = Math.max(areaOf(d[n - 1]), 1e-7);
   for (let fi = 0; fi < freqs.length; fi++) {
@@ -126,7 +127,7 @@ export function tractResponse(
       if (walls.includes(i)) m.shunt(yr, yi);
       m.tube(hy[0], hy[1], hy[2], hy[3], RHO_C / Math.max(areaOf(d[i]), 1e-7));
     }
-    const Zl = radiation(lipA, w);
+    const Zl = radiation(lipA, w, RHO_C, C_CM);
     const PJ = add(mul([M2.ar, M2.ai], Zl), [M2.br, M2.bi]); // 입술 체적 속도 1당 접합부 압력
     const UO = add(mul([M2.cr, M2.ci], Zl), [M2.dr, M2.di]);
     let UJ = UO;
@@ -139,7 +140,7 @@ export function tractResponse(
         if (i === sj) Mn.shunt(sr, si);
         Mn.tube(hyN[0], hyN[1], hyN[2], hyN[3], RHO_C / Math.max(areaOf(nd[i]), 1e-7));
       }
-      const Zn = radiation(areaOf(nd[nn - 1]), w);
+      const Zn = radiation(areaOf(nd[nn - 1]), w, RHO_C, C_CM);
       const un = add(mul([Mn.cr, Mn.ci], Zn), [Mn.dr, Mn.di]);
       const Yn = div(un, add(mul([Mn.ar, Mn.ai], Zn), [Mn.br, Mn.bi]));
       const UNin = mul(Yn, PJ);

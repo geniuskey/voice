@@ -8,8 +8,8 @@
 // 좁은 틈에서는 분사 손실(운동 압력)이 생기고 그 세기만큼 난류 소음이 난다. 벽은 말랑해서 낮은 소리를 먹는다.
 // DOM·Web Audio에 의존하지 않아 AudioWorklet과 Node(테스트) 양쪽에서 돈다.
 import {
-  C_CM, DEFAULTS, EXT_AT, HF_K, MAX_SECTIONS, MU, NOSE_LOSS, NOSE_X, PARAM_KEYS, P_UNIT, RAD_R, RAD_TAU, RHO, RHO_C, TRACT_LOSS, WALL, WALL_AT,
-  areaOf, clampParam, extDiameter, extLength, extRest, larynxTarget, noseDiameters, noseSectionsFor, sectionsFor, sinusFor, sinusJunction, tractDiameters,
+  C_CM, DEFAULTS, EXT_AT, HF_K, MAX_NOSE, MAX_SECTIONS, MU, NOSE_LOSS, PARAM_KEYS, P_UNIT, RAD_R, RAD_TAU, RHO, TRACT_LOSS, WALL, WALL_AT,
+  areaOf, clampParam, extDiameter, extLength, extRest, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, sinusFor, sinusJunction, tractDiameters,
   wallJunctionsExt, wallSurface, type ParamKey, type Params,
 } from "./model.ts";
 
@@ -49,7 +49,6 @@ const LOSS_MIN = 1; // 이보다 큰 1/A² 차이가 나는 접합만 분사 손
 const KN_FRIC = 0.11; // 협착 난류: 손실 압력에 대한 소음 압력의 비율(기준 조건에서)
 const EFF_LIP = 0.3; // 입술 틈은 분사가 부딪힐 벽이 없어 소음이 약하다
 const OUT_GAIN = 0.04; // 흐름의 미분(cm³/s per sample) → 출력
-const RHO2 = RHO / 2;
 const TWO_PI = 2 * Math.PI;
 
 class Biquad {
@@ -110,6 +109,9 @@ export class VoiceCore {
   time = 0; // 엔진 시계(초)
 
   n = 0; nn = 0; noseAt = 0;
+  // 성도를 채운 기체: 음속 cm/s, 밀도, 점성. p.gas가 바뀌면 resize()가 다시 정한다
+  private gas = NaN;
+  private c = C_CM; private rho = RHO; private mu = MU;
   /** 늘었다 줄었다 하는 관을 쉬는 자세로 둔 전체 구간 수와 그 관의 쉬는 몫(구간 수) */
   nFull = 0; k0s = 0;
   private dFull = new Float64Array(MAX_SECTIONS); // 전체 격자의 면적 함수(늘어나는 관 자리 포함)
@@ -133,18 +135,18 @@ export class VoiceCore {
   private A0 = new Float64Array(MAX_SECTIONS); // 지난 블록 끝의 단면적(보간용)
   private k = new Float64Array(MAX_SECTIONS + 1); // 이번 블록 반사 계수
   private k0 = new Float64Array(MAX_SECTIONS + 1);
-  private nR = new Float64Array(48);
-  private nL = new Float64Array(48);
-  private njR = new Float64Array(49);
-  private njL = new Float64Array(49);
-  private nd = new Float64Array(48);
-  private nA = new Float64Array(48);
-  private nk = new Float64Array(49);
-  private nk0 = new Float64Array(49);
+  private nR = new Float64Array(MAX_NOSE);
+  private nL = new Float64Array(MAX_NOSE);
+  private njR = new Float64Array(MAX_NOSE + 1);
+  private njL = new Float64Array(MAX_NOSE + 1);
+  private nd = new Float64Array(MAX_NOSE);
+  private nA = new Float64Array(MAX_NOSE);
+  private nk = new Float64Array(MAX_NOSE + 1);
+  private nk0 = new Float64Array(MAX_NOSE + 1);
   private port = 0; // 연구개 입구 면적(평활)
   private port0 = 0;
   private press = new Float32Array(MAX_SECTIONS);
-  private npress = new Float32Array(48);
+  private npress = new Float32Array(MAX_NOSE);
   private glotBuf = new Float32Array(512);
   private glotPos = 0;
 
@@ -243,7 +245,7 @@ export class VoiceCore {
     this.dX = this.dXt;
     for (let i = 0; i < this.n; i++) this.A[i] = this.A0[i] = Math.max(1e-5, areaOf(this.d[i]));
     this.lar = larynxTarget(this.p);
-    this.ext = this.ext0 = extLength(this.nFull, this.lar, C_CM / (2 * this.sr));
+    this.ext = this.ext0 = extLength(this.nFull, this.lar, this.c / (2 * this.sr));
     this.newCycle(this.p.pitch);
   }
 
@@ -259,10 +261,16 @@ export class VoiceCore {
   private full(i: number) { return i < EXT_AT ? i : i + this.k0s; }
 
   private resize() {
-    const nFull = sectionsFor(this.p.length, this.sr);
+    const gasChanged = this.p.gas !== this.gas;
+    if (gasChanged) {
+      this.gas = this.p.gas;
+      const g = gasOf(this.gas);
+      this.c = g.c; this.rho = g.rho; this.mu = g.mu;
+    }
+    const nFull = sectionsFor(this.p.length, this.sr, this.gas);
     const k0 = extRest(nFull);
     const n = nFull - k0;
-    if (n === this.n && nFull === this.nFull) return;
+    if (!gasChanged && n === this.n && nFull === this.nFull) return;
     const old = this.n || 1;
     const re = (a: Float64Array, fallback: number) => {
       const src = a.slice(0, old);
@@ -276,7 +284,7 @@ export class VoiceCore {
     this.k0s = k0;
     // 코안과 연구개 문은 입술에서 잰 자리가 그대로이도록 전체 격자로 정한다
     this.nn = noseSectionsFor(nFull);
-    this.noseAt = Math.round(NOSE_X * nFull) - k0;
+    this.noseAt = noseJunction(nFull) - k0;
     this.xR.fill(0); this.xL.fill(0);
     this.nR.fill(0); this.nL.fill(0);
     this.k.fill(0); this.k0.fill(0); this.nk.fill(0); this.nk0.fill(0);
@@ -286,7 +294,7 @@ export class VoiceCore {
     this.Lg = Math.max(0.5, Math.min(2.4, FOLD_LEN * Math.pow(body, 2.2)));
     this.fRef = (120 * FOLD_LEN) / this.Lg;
     this.As = TRACHEA_AREA * body * body;
-    const ns = Math.max(12, Math.min(127, Math.round(((TRACHEA_CM * body) / 100) * (2 * this.sr) / (C_CM / 100))));
+    const ns = Math.max(12, Math.min(127, Math.round(((TRACHEA_CM * body) / 100) * (2 * this.sr) / (this.c / 100))));
     if (ns !== this.ns || !this.sPos) {
       let mu = 0, md = 0;
       for (let i = 0; i < this.ns; i++) { mu += this.sUp[i]; md += this.sDown[i]; }
@@ -300,7 +308,7 @@ export class VoiceCore {
     this.wRes = WALL.res / Sb;
     this.wStiff = WALL.stiff / Sb;
     wallJunctionsExt(nFull).forEach((j, w) => { const js = j < EXT_AT ? j : j - k0; this.wallOf[js] = w + 1; this.wallJ[w] = js; });
-    const sin = sinusFor(this.p.length);
+    const sin = sinusFor(this.p.length, { c: this.c, rho: this.rho, mu: this.mu });
     this.sinAt = sinusJunction(this.nn);
     this.sinInv = 1 / sin.mass / (2 * this.sr);
     this.sinRes = sin.res;
@@ -317,7 +325,7 @@ export class VoiceCore {
     // 콧구멍 방사
     noseDiameters(this.nn, 0, this.nd);
     const an = Math.sqrt(areaOf(this.nd[this.nn - 1]) / Math.PI);
-    this.noseAl = 1 - Math.exp(-1 / (2 * this.sr) / ((RAD_TAU * an) / C_CM));
+    this.noseAl = 1 - Math.exp(-1 / (2 * this.sr) / ((RAD_TAU * an) / this.c));
   }
 
   /** 파라미터를 바로(또는 ramp초에 걸쳐) 바꾼다. */
@@ -366,7 +374,7 @@ export class VoiceCore {
     this.larV += (wL * wL * (larynxTarget(this.p) - this.lar) - 2 * wL * this.larV) * blockSec;
     this.lar += this.larV * blockSec;
     this.ext0 = this.ext;
-    this.ext = extLength(this.nFull, this.lar, C_CM / (2 * this.sr));
+    this.ext = extLength(this.nFull, this.lar, this.c / (2 * this.sr));
     // 조음 기관은 질량이 있다: 지름이 순간 이동하지 않게 한다(약 4 ms 시정수)
     const a = 1 - Math.exp(-blockSec / 0.004);
     let minA = 9, minI = -1;
@@ -415,7 +423,7 @@ export class VoiceCore {
     // 입술 방사 부하의 시정수는 입술 구멍 크기를 따른다
     this.lipAl0 = this.lipAl;
     const ar = Math.sqrt(A[n - 1] / Math.PI);
-    this.lipAl = 1 - Math.exp(-1 / (2 * this.sr) / ((RAD_TAU * ar) / C_CM));
+    this.lipAl = 1 - Math.exp(-1 / (2 * this.sr) / ((RAD_TAU * ar) / this.c));
     // 비강
     const nn = this.nn;
     noseDiameters(nn, this.p.velum, this.nd);
@@ -505,7 +513,7 @@ export class VoiceCore {
   process(out: Float32Array, frames = out.length) {
     const sr = this.sr;
     const dt = 1 / sr, dt2 = dt / 2;
-    const RC = RHO_C;
+    const RC = this.rho * this.c, RHO2 = this.rho / 2, RHO_MU = this.rho / this.mu, MU_G = this.mu;
     for (let off = 0; off < frames; off += BLOCK) {
       const len = Math.min(BLOCK, frames - off);
       this.updateParams();
@@ -519,7 +527,7 @@ export class VoiceCore {
       const sk = this.smoothK;
       const invAs = 1 / this.As;
       const lungK = (this.As * (1 + LUNG_REFL)) / (2 * RC);
-      const viscK = 12 * MU * FOLD_T * this.Lg * this.Lg; // 좁은 틈의 점성 저항 = viscK / 넓이³
+      const viscK = 12 * MU_G * FOLD_T * this.Lg * this.Lg; // 좁은 틈의 점성 저항 = viscK / 넓이³
       const rec2 = RE_CRIT * RE_CRIT;
       const lungLpK = 1 - Math.exp((-TWO_PI * 2600) / (2 * sr));
       const aspHpK = 1 - Math.exp((-TWO_PI * 350) / sr), aspLpK = 1 - Math.exp((-TWO_PI * 2600) / sr), aspLp2K = 1 - Math.exp((-TWO_PI * 4200) / sr);
@@ -547,7 +555,7 @@ export class VoiceCore {
         const aG = (KT * RHO2) / (ag * ag);
         const agN = ag * NSRC;
         // 레이놀즈 수: 길쭉한 틈은 폭의 두 배, 뒤쪽의 둥근 틈은 지름이 기준 길이다
-        const reK = ((RHO / MU) * ((2 * (ag - this.agChink)) / this.Lg + 1.13 * Math.sqrt(this.agChink))) / ag;
+        const reK = (RHO_MU * ((2 * (ag - this.agChink)) / this.Lg + 1.13 * Math.sqrt(this.agChink))) / ag;
         const re2K = reK * reK;
         const sdc = this.sPL * lungK;
         // 난류 소음의 빛깔: 성문은 넓은 띠, 협착은 자리에 따라 가운데 주파수가 다른 띠
@@ -805,7 +813,7 @@ export class VoiceCore {
         pressure[i] = this.press[EXT_AT - 1] + (this.press[EXT_AT] - this.press[EXT_AT - 1]) * t;
       } else { diameter[i] = this.d[i - k0]; pressure[i] = this.press[i - k0]; }
     }
-    const sec = C_CM / (2 * this.sr);
+    const sec = this.c / (2 * this.sr);
     return {
       n: nF, nn, noseAt: this.noseAt + k0,
       diameter,
