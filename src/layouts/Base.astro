@@ -54,8 +54,7 @@ const tabs = [
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="sitemap" href="/sitemap.xml" />
   {ld && <script type="application/ld+json" set:html={JSON.stringify(ld)} />}
-  {/* 방문 통계는 공개 사이트에서만 보낸다. 로컬 개발·미리 보기에서는 태그를 불러오지 않는다.
-      GA4(웹 스트림 "voice", G-RY7K6M30P6)는 gtag.js로, Euiyun Lab 공용 태그 관리자는 그대로 함께 불러온다 */}
+  {/* 방문 통계는 공개 사이트에서만 GA4 웹 스트림 "voice"(G-RY7K6M30P6) 하나로 보낸다. 로컬 개발·미리 보기에서는 태그를 불러오지 않는다 */}
   <script is:inline data-host={Astro.site!.hostname} data-ga="G-RY7K6M30P6">
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
@@ -67,10 +66,6 @@ const tabs = [
       t.async = true;
       t.src = "https://www.googletagmanager.com/gtag/js?id=" + ga;
       document.head.append(t);
-      const s = document.createElement("script");
-      s.async = true;
-      s.src = "https://www.googletagmanager.com/gtm.js?id=GTM-5J7XQP6B";
-      document.head.append(s);
     }
   </script>
   <script is:inline>
