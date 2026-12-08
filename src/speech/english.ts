@@ -26,6 +26,20 @@ const DICT: Record<string, string> = {
   old: "oʊld", big: "bɪɡ", small: "smɔl", long: "lɔŋ", out: "aʊt", up: "ʌp", down: "daʊn", way: "weɪ",
   work: "wɚk", play: "pleɪ", lab: "læb", synthesizer: "ˈsɪnθəsaɪzɚ", vowel: "ˈvaʊəl", whisper: "ˈwɪspɚ",
   ah: "ɑ", oh: "oʊ", ooh: "u", wow: "waʊ", okay: "oʊˈkeɪ", ok: "oʊˈkeɪ",
+  // 노래 탭에 실은 공유 저작물 노래의 가사 낱말(철자 규칙으로는 틀리게 읽히는 것들)
+  above: "əˈbʌv", so: "soʊ", high: "haɪ", diamond: "ˈdaɪmənd", mary: "ˈmɛɹi", lamb: "læm", its: "ɪts",
+  fleece: "flis", white: "waɪt", as: "æz", snow: "snoʊ", london: "ˈlʌndən", bridge: "bɹɪdʒ", falling: "ˈfɔlɪŋ",
+  fair: "fɛɹ", lady: "ˈleɪdi", joyful: "ˈdʒɔɪfəl", adore: "əˈdɔɹ", thee: "ði", god: "ɡɑd", glory: "ˈɡlɔɹi",
+  lord: "lɔɹd", hearts: "hɑɹts", unfold: "ʌnˈfoʊld", flowers: "flaʊɹz", before: "bɪˈfɔɹ", opening: "ˈoʊpnɪŋ",
+  sun: "sʌn", melt: "mɛlt", clouds: "klaʊdz", sin: "sɪn", sadness: "ˈsædnəs", drive: "dɹaɪv", dark: "dɑɹk",
+  doubt: "daʊt", away: "əˈweɪ", giver: "ˈɡɪvɚ", immortal: "ɪˈmɔɹtəl", gladness: "ˈɡlædnəs", fill: "fɪl",
+  light: "laɪt", silent: "ˈsaɪlənt", holy: "ˈhoʊli", calm: "kɑm", bright: "bɹaɪt", round: "ɹaʊnd", yon: "jɑn",
+  virgin: "ˈvɚdʒɪn", mother: "ˈmʌðɚ", child: "tʃaɪld", infant: "ˈɪnfənt", tender: "ˈtɛndɚ", mild: "maɪld",
+  sleep: "slip", heavenly: "ˈhɛvənli", peace: "pis", amazing: "əˈmeɪzɪŋ", grace: "ɡɹeɪs", sweet: "swit",
+  saved: "seɪvd", wretch: "ɹɛtʃ", once: "wʌns", lost: "lɔst", but: "bʌt", found: "faʊnd", blind: "blaɪnd",
+  auld: "ɔld", acquaintance: "əˈkweɪntəns", forgot: "fɚˈɡɑt", never: "ˈnɛvɚ", brought: "bɹɔt", mind: "maɪnd",
+  lang: "læŋ", syne: "saɪn", jo: "dʒoʊ", "we'll": "wil", tak: "tɑk", cup: "kʌp", o: "oʊ", kindness: "ˈkaɪndnəs",
+  yet: "jɛt",
 };
 
 // 철자 규칙: [패턴, IPA]. 앞에서부터 길게 맞는 것을 고른다

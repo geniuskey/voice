@@ -1,33 +1,83 @@
-// 노래: 공유 저작물 멜로디 + 이 사이트에서 새로 쓴 가사(생일 축하 노래 제외)
+// 노래: 저작권이 끝난(공유 저작물) 실제 노래들. 가락·가사 모두 원곡 그대로이고,
+// 출처 악보가 있는 곡은 위키백과 악보(LilyPond)에서 음과 길이를 옮겼다.
+// 가사의 '-'는 앞 음절을 다음 음표로 늘이기(멜리스마).
 import type { Note } from "./planner.ts";
+import { parseText } from "./text.ts";
 
 export interface Song { id: string; title: string; bpm: number; notes: string; lyrics: string; credit: string }
 
 export const SONGS: Song[] = [
   {
-    id: "star", title: "숨의 노래 (작은 별 가락)", bpm: 100, credit: "프랑스 민요 가락 · 가사 숨",
-    notes: "C4 C4 G4 G4 A4 A4 G4:2 | F4 F4 E4 E4 D4 D4 C4:2 | G4 G4 F4 F4 E4 E4 D4:2 | G4 G4 F4 F4 E4 E4 D4:2 | C4 C4 G4 G4 A4 A4 G4:2 | F4 F4 E4 E4 D4 D4 C4:2",
-    lyrics: "숨을 쉬어 노래해 바람 타고 날아가 목을 지나 혀 위로 입술 열면 소리 나 숨을 쉬어 노래해 공기로 된 목소리",
+    id: "arirang", title: "아리랑", bpm: 140,
+    credit: "경기 민요 · 작자 미상(공유 저작물). 악보: 위키백과",
+    notes: "C4:2.5 D4:0.5 C4 D4:0.5 F4:2.5 G4:0.5 F4 G4:0.5 A4:1.5 G4:0.5 A4:0.5 G4:0.5 F4 D4:0.5 C4:2.5 D4:0.5 C4:0.5 D4:0.5 R:0.5 F4:2.5 G4:0.5 F4 G4:0.5 A4 G4:0.5 F4 D4:0.5 C4 D4:0.5 F4:2.5 G4:0.5 F4:1.5 F4:3 R:1.5 C5:3 C5:1.5 C5:1.5 A4:1.5 G4:1.5 A4:1.5 G4 A4:0.5 F4 D4:0.5 C4:2.5 D4:0.5 C4:0.5 D4:0.5 R:0.5 F4:2.5 G4:0.5 F4 G4:0.5 A4 G4:0.5 F4 D4:0.5 C4 D4:0.5 F4:2.5 G4:0.5 F4:1.5 F4:3 R:1.5",
+    lyrics: "아리랑- 아리랑- 아라--리-요--- 아리랑- 고-개-로- 넘어간다 나를 버리고 가시는 님-은--- 십 리도- 못- 가-서- 발병 난다",
   },
   {
-    id: "birthday", title: "생일 축하해요", bpm: 96, credit: "Hill 자매 가락(공유 저작물)",
-    notes: "G4:0.75 G4:0.25 A4 G4 C5 B4:2 | G4:0.75 G4:0.25 A4 G4 D5 C5:2 | G4:0.75 G4:0.25 G5 E5 C5 B4 A4:2 | F5:0.75 F5:0.25 E5 C5 D5 C5:2",
-    lyrics: "생일 축하해요 생일 축하해요 사랑하는 친구야 생일 축하해요",
+    id: "miryang", title: "밀양 아리랑", bpm: 150,
+    credit: "경상도 민요 · 작자 미상(공유 저작물). 악보: 한국어 위키백과",
+    notes: "D5:0.5 D5 C5:0.5 D5:0.5 C5:0.5 A4:1.5 D5:0.5 D5 C5:0.5 D5:0.5 C5:0.5 A4:1.5 D5:1.5 C5:0.5 D5:0.5 C5:0.5 A4:0.5 G4:0.5 A4:0.5 C5:2 D5:0.5 C5:0.5 A4:1.5 A4:0.5 A4 G4 F4:0.5 D4:0.5 F4 A4:0.5 A4 G4 C5:0.5 A4 G4:0.5 F4:1.5 F4:0.5 G4:0.5 F4:0.5 D4:0.5 C4:0.5 A3:0.5 D4:2.5 F4:0.5 D4:1.5 D4 A3:0.5 D4 F4:0.5 D4:1.5 D4 A3:0.5 D4 F4:0.5 D4:1.5 D5:0.5 D5 C5:0.5 D5:0.5 C5:0.5 A4:0.5 G4:0.5 A4:0.5 C5:2 D5:0.5 C5:0.5 A4:1.5 A4:1.5 G4 F4:0.5 D4:0.5 F4 A4:1.5 G4 C5:0.5 A4 G4:0.5 F4:1.5 F4:0.5 G4:0.5 F4:0.5 D4:0.5 C4:0.5 A3:0.5 D4:2.5 F4:0.5 D4:1.5",
+    lyrics: "날 좀 보--소 날 좀 보--소 날 좀-- 보--소--- 동지 섣달-- 꽃 본 듯이-- 날 좀-- 보--소-- 아리 아리랑 쓰리 쓰리랑 아라리-가 났--네--- 아리랑-- 고개-로- 날 넘-겨주--소--",
   },
   {
-    id: "joy", title: "기쁨의 노래 (환희의 송가 가락)", bpm: 112, credit: "베토벤 교향곡 9번 가락 · 가사 숨",
-    notes: "E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4:1.5 D4:0.5 D4:2 | E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4:1.5 C4:0.5 C4:2",
-    lyrics: "기쁨 가득 노래하는 우리 모두 친구들 손을 잡고 하늘 높이 숨을 모아 노래해",
+    id: "doraji", title: "도라지 타령", bpm: 165,
+    credit: "경기 민요 · 작자 미상(공유 저작물). 악보: 한국어 위키백과",
+    notes: "A4:1.5 A4:1.5 A4:1.5 A4:2.5 G4:0.5 F4:1.5 C5:3 D5 C5:0.5 A4:2.5 G4:0.5 F4:1.5 G4 A4:0.5 A4:3 G4 A4:0.5 G4 F4:0.5 D4:0.5 C4 D4:1.5 F4:2.5 D4:0.5 C4:3 R:1.5 A4:1.5 A4:3 A4:2.5 G4:0.5 F4:1.5 C5:3 D5 C5:0.5 A4:2.5 G4:0.5 F4:1.5 G4 A4:0.5 A4:1.5 A4:1.5 G4 A4:0.5 G4 F4:0.5 D4:0.5 C4 D4:1.5 F4:2.5 D4:0.5 C4:3 R:1.5 D4:1.5 D4 F4:0.5 C4:1.5 D4:1.5 D4 F4:0.5 C4:1.5 F4:1.5 F4:2.5 G4:0.5 F4:3 G4:1.5 A4:1.5 A4:1.5 A4:1.5 A4:2.5 G4:0.5 F4:1.5 C5 C5:0.5 C5:1.5 D5 C5:0.5 A4:2.5 G4:0.5 F4:1.5 G4 A4:0.5 A4:1.5 A4:1.5 G4 A4:0.5 G4 F4:0.5 D4:0.5 C4 D4:1.5 F4:1.5 D4:1.5 C4:3 R:1.5",
+    lyrics: "도라지 도라지 백도-라-지 심-심산-천-에- 백도라지 한두 뿌리만 캐어-도-- 대바구니 철-철-철- 다 넘는다 에헤-요 에헤-요 에헤-요- 에야라 난-다 지화자-- 좋-다 얼-씨구 좋-구-나- 내 사랑아",
   },
   {
-    id: "scale", title: "도레미 음계", bpm: 92, credit: "연습용",
-    notes: "C4 D4 E4 F4 G4 A4 B4 C5:2 | R | C5 B4 A4 G4 F4 E4 D4 C4:2",
-    lyrics: "도 레 미 파 솔 라 시 도 도 시 라 솔 파 미 레 도",
+    id: "birthday", title: "생일 축하합니다", bpm: 96,
+    credit: "밀드레드·패티 힐 가락(1893, 공유 저작물) · 널리 불리는 우리말 가사",
+    notes: "G4:0.75 G4:0.25 A4 G4 C5 B4 B4 | G4:0.75 G4:0.25 A4 G4 D5 C5 C5 | G4:0.75 G4:0.25 G5 E5 C5 B4 A4:2 | F5:0.75 F5:0.25 E5 C5 D5 C5 C5:2",
+    lyrics: "생일 축하합니다 생일 축하합니다 사랑하는 친구의 생일 축하합니다",
   },
   {
-    id: "ah", title: "아— 길게 부르기", bpm: 72, credit: "발성 연습",
-    notes: "C4:2 E4:2 G4:2 C5:4 | R | G4:2 E4:2 C4:4",
-    lyrics: "아 - - - 아 - -",
+    id: "sakura", title: "さくら さくら", bpm: 84,
+    credit: "일본 전래 동요(에도 시대, 공유 저작물)",
+    notes: "A4 A4 B4:2 | A4 A4 B4:2 | A4 B4 C5 B4 | A4 B4:0.5 A4:0.5 F4:2 | E4 C4 E4 F4 | E4 E4:0.5 C4:0.5 B3:2 | A4 B4 C5 B4 | A4 B4:0.5 A4:0.5 F4:2 | E4 C4 E4 F4 | E4 E4:0.5 C4:0.5 B3:2 | A4 A4 B4:2 | A4 A4 B4:2 | E4 F4 B4:0.5 A4:0.5 F4 | E4:4",
+    lyrics: "さくら さくら やよいのそら-は みわたすかぎ-り かすみかくも-か においぞいず-る いざや いざや みにゆ-かん-",
+  },
+  {
+    id: "twinkle", title: "Twinkle, Twinkle, Little Star", bpm: 100,
+    credit: "프랑스 민요 가락 · 제인 테일러 시(1806, 공유 저작물). 악보: 위키백과",
+    notes: "C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2 G4 G4 F4 F4 E4 E4 D4:2 G4 G4 F4 F4 E4 E4 D4:2 C4 C4 G4 G4 A4 A4 G4:2 F4 F4 E4 E4 D4 D4 C4:2",
+    lyrics: "Twinkle, twinkle, little star, how I wonder what you are! Up above the world so high, like a diamond in the sky. Twinkle, twinkle, little star, how I wonder what you are!",
+  },
+  {
+    id: "mary", title: "Mary Had a Little Lamb", bpm: 108,
+    credit: "로웰 메이슨 가락 · 세라 J. 헤일 시(1830, 공유 저작물)",
+    notes: "E4 D4 C4 D4 | E4 E4 E4:2 | D4 D4 D4:2 | E4 G4 G4:2 | E4 D4 C4 D4 | E4 E4 E4 E4 | D4 D4 E4 D4 | C4:4",
+    lyrics: "Mary had a little lamb, little lamb, little lamb, Mary had a little lamb, its fleece was white as snow.",
+  },
+  {
+    id: "london", title: "London Bridge Is Falling Down", bpm: 112,
+    credit: "영국 전래 동요(공유 저작물)",
+    notes: "G4:1.5 A4:0.5 G4 F4 | E4 F4 G4:2 | D4 E4 F4:2 | E4 F4 G4:2 | G4:1.5 A4:0.5 G4 F4 | E4 F4 G4:2 | D4:2 G4:2 | E4 C4:3",
+    lyrics: "London Bridge is falling down, falling down, falling down. London Bridge is falling down, my fair lady.",
+  },
+  {
+    id: "joyful", title: "Joyful, Joyful (환희의 송가)", bpm: 112,
+    credit: "베토벤 교향곡 9번 가락(1824) · 헨리 밴다이크 시(1907, 공유 저작물)",
+    notes: "E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | E4:1.5 D4:0.5 D4:2 | E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4:1.5 C4:0.5 C4:2 | D4 D4 E4 C4 | D4 E4:0.5 F4:0.5 E4 C4 | D4 E4:0.5 F4:0.5 E4 D4 | C4 D4 G3:2 | E4 E4 F4 G4 | G4 F4 E4 D4 | C4 C4 D4 E4 | D4:1.5 C4:0.5 C4:2",
+    lyrics: "Joyful, joyful, we adore thee, God of glory, Lord of love; hearts unfold like flowers before thee, opening to the sun above. Melt the clouds of sin and- sadness; drive the- dark of doubt away; giver of immortal gladness, fill us with the light of day!",
+  },
+  {
+    id: "silent", title: "Silent Night", bpm: 80,
+    credit: "프란츠 그루버 가락·요제프 모어 시(1818) · 존 F. 영 영역(1859), 공유 저작물. 악보: 위키백과",
+    notes: "G4:0.75 A4:0.25 G4:0.5 E4:1.5 G4:0.75 A4:0.25 G4:0.5 E4:1.5 D5 D5:0.5 B4:1.5 C5 C5:0.5 G4:1.5 A4 A4:0.5 C5:0.75 B4:0.25 A4:0.5 G4:0.75 A4:0.25 G4:0.5 E4:1.5 A4 A4:0.5 C5:0.75 B4:0.25 A4:0.5 G4:0.75 A4:0.25 G4:0.5 E4:1.5 D5 D5:0.5 F5:0.75 D5:0.25 B4:0.5 C5:1.5 E5 R:0.5 C5:0.75 G4:0.25 E4:0.5 G4:0.75 F4:0.25 D4:0.5 C4:2.5 R:0.5",
+    lyrics: "Silent- night, holy- night, all is calm, all is bright, round yon virgin- mother and child, holy infant so tender and mild, sleep in heavenly peace-, sleep- in heavenly peace",
+  },
+  {
+    id: "amazing", title: "Amazing Grace", bpm: 100,
+    credit: "미국 민요 가락(New Britain) · 존 뉴턴 시(1779, 공유 저작물). 악보: 위키백과",
+    notes: "D4 G4:2 B4:0.5 G4:0.5 B4:2 A4 G4:2 E4 D4:2 D4 G4:2 B4:0.5 G4:0.5 B4:2 A4 D5:2 B4 D5:1.5 B4:0.5 D5:0.5 B4:0.5 G4:2 D4 E4:1.5 G4:0.5 G4:0.5 E4:0.5 D4:2 D4 G4:2 B4:0.5 G4:0.5 B4:2 A4 G4:3",
+    lyrics: "Amazing- grace, how sweet the sound that saved a- wretch like me. I once- was- lost, but now- am- found, was blind, but- now I see.",
+  },
+  {
+    id: "auld", title: "Auld Lang Syne", bpm: 96,
+    credit: "스코틀랜드 민요 가락 · 로버트 번스 시(1788, 공유 저작물). 악보: 위키백과",
+    notes: "C4 F4:1.5 F4:0.5 F4 A4 G4:1.5 F4:0.5 G4 A4 F4:1.5 F4:0.5 A4 C5 D5:3 D5 C5:1.5 A4:0.5 A4 F4 G4:1.5 F4:0.5 G4 A4 F4:1.5 D4:0.5 D4 C4 F4:3 D5 C5:1.5 A4:0.5 A4 F4 G4:1.5 F4:0.5 G4 D5 C5:1.5 A4:0.5 A4 C5 D5:3 D5 C5:1.5 A4:0.5 A4 F4 G4:1.5 F4:0.5 G4 A4 F4:1.5 D4:0.5 D4 C4 F4:3",
+    lyrics: "Should auld acquaintance be forgot, and never brought to mind? Should auld acquaintance be forgot, and auld- lang- syne? For auld- lang- syne, my jo, for auld- lang- syne, we'll tak a cup o kindness yet, for auld- lang- syne.",
   },
 ];
 
@@ -49,11 +99,26 @@ export function parseNotes(src: string): { notes: Note[]; errors: string[] } {
   return { notes, errors };
 }
 
-/** 가사를 음표 단위로: 한글은 한 글자, '-'는 앞 모음 늘이기, 라틴 문자는 한 단어 */
+/** 가사를 음표 단위로: 한글·가나는 한 글자, '-'는 앞 모음 늘이기, 영어는 음절마다 한 칸 */
 export function lyricUnits(src: string): string[] {
   const out: string[] = [];
-  for (const m of src.matchAll(/[가-힣]|-|[A-Za-z']+|[぀-ヿ]/g)) out.push(m[0]);
+  // 가나의 작은 ゃゅょ와 ん은 앞 글자와 한 음절이다
+  for (const m of src.matchAll(/[가-힣]|-|[A-Za-z']+|[぀-ヿ][ゃゅょャュョんン]*/g)) {
+    out.push(m[0]);
+    // 여러 음절인 영어 낱말은 음절마다 음표를 하나씩 쓴다(첫 음표에만 낱말을 적는다)
+    if (/^[A-Za-z]/.test(m[0])) for (let i = 1; i < englishSyllables(m[0]); i++) out.push("");
+  }
   return out;
+}
+
+const sylCache = new Map<string, number>();
+function englishSyllables(word: string) {
+  let n = sylCache.get(word);
+  if (n === undefined) {
+    n = Math.max(1, parseText(word).phrases.reduce((a, p) => a + p.syllables, 0));
+    sylCache.set(word, n);
+  }
+  return n;
 }
 
 const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
