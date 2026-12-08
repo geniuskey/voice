@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { VoiceCore } from "../src/engine/core.ts";
-import { DEFAULTS, sectionsFor, type Params } from "../src/engine/model.ts";
+import { DEFAULTS, larynxTarget, sectionsFor, type Params } from "../src/engine/model.ts";
 import { tractResponse, findPeaks } from "../src/engine/response.ts";
 import vowels from "../src/speech/vowels.json" with { type: "json" };
 
@@ -136,13 +136,13 @@ function respFormants(p: Partial<Params>, larynx: number): number[] {
   return findPeaks(RF, db, 3, 150);
 }
 
-/** 선형 예측(LPC) 포먼트: 12 kHz로 줄이고 전강조 → 해밍 창 → 레빈슨–더빈(14차) → LPC 포락선의 봉우리(프레임 중앙값) */
+/** 선형 예측(LPC) 포먼트: 12 kHz로 줄이고 전강조 → 해밍 창(80 ms, 반씩 겹침) → 레빈슨–더빈(16차) → LPC 포락선의 봉우리(프레임 중앙값) */
 function lpcFormants(x: Float32Array, from: number): number[] {
-  const Dn = 4, fs = SR / Dn, order = 14, W = 480;
+  const Dn = 4, fs = SR / Dn, order = 16, W = 960;
   const y: number[] = [];
   for (let i = from; i + Dn <= x.length; i += Dn) y.push((x[i] + x[i + 1] + x[i + 2] + x[i + 3]) / 4);
   const frames: number[][] = [];
-  for (let s = 1; s + W < y.length; s += W) {
+  for (let s = 1; s + W < y.length; s += W / 2) {
     const w = new Float64Array(W);
     for (let i = 0; i < W; i++) w[i] = (y[s + i] - 0.97 * y[s + i - 1]) * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (W - 1)));
     const r = new Float64Array(order + 1);
@@ -171,14 +171,15 @@ function lpcFormants(x: Float32Array, from: number): number[] {
   const med = (k: number) => { const v = frames.map((q) => q[k]).filter((q) => q !== undefined).sort((p, q) => p - q); return v[v.length >> 1]; };
   return [med(0), med(1)];
 }
+/** LPC는 배음 가까이로 포먼트를 잘못 잡는다: 낮은 음에 큰 비브라토를 걸어 배음을 흩뜨린 소리로 잰다 */
 function voicedLpc(p: Partial<Params>) {
-  const { out, core } = render({ ...p, voice: 1, pitch: 100, rough: 0, tension: 0.6, aspiration: 0.05, breath: 0.8 }, 1.5);
-  return { F: lpcFormants(out, SR * 0.3), larynx: core.analysis().larynx };
+  const { out, core } = render({ ...p, voice: 1, pitch: 55, vibrato: 1.4, vibratoRate: 3.3, rough: 0.1, tension: 0.6, aspiration: 0.05, breath: 0.8 }, 4);
+  return { F: lpcFormants(out, SR * 0.4), larynx: core.analysis().larynx };
 }
 
-test("후두를 쉬는 자세로 두면 포먼트가 모음 표와 같다(늘었다 줄었다 하는 관이 소리를 바꾸지 않는다)", () => {
+test("모음 표의 포먼트는 후두가 저절로 움직인 높이에서 계산한 값과 같다", () => {
   for (const [v, x] of Object.entries(V)) {
-    const F = respFormants(x, 0);
+    const F = respFormants(x, larynxTarget({ ...DEFAULTS, ...x }));
     for (let k = 0; k < 2; k++) assert.ok(Math.abs(F[k] - x.F[k]) / x.F[k] < 0.03, `${v} F${k + 1}: 표 ${x.F[k]}, 지금 ${Math.round(F[k])}`);
   }
 });
@@ -194,9 +195,11 @@ test("시간 영역 합성도 후두 높이를 따라가고, 응답 계산과 �
   for (const v of ["a", "ʌ"]) {
     const shape = (({ tongueX, tongueD, round, lips }) => ({ tongueX, tongueD, round, lips }))(V[v]);
     const rest = voicedLpc({ ...shape, larynx: 0 }), low = voicedLpc({ ...shape, larynx: -1.3 });
-    assert.ok(low.F[0] < rest.F[0] * 0.96, `${v} F1: 쉬는 자세 ${rest.F[0]} Hz, 내린 자세 ${low.F[0]} Hz`);
+    // 합성음에서 잰 F1 변화가 응답 계산이 예측한 변화와 같은 쪽으로, 비슷한 크기로 일어난다
+    const dSyn = low.F[0] / rest.F[0] - 1, dResp = respFormants({ ...shape, pitch: 55 }, low.larynx)[0] / respFormants({ ...shape, pitch: 55 }, rest.larynx)[0] - 1;
+    assert.ok(dSyn < -0.03 && dResp < 0 && Math.abs(dSyn - dResp) < 0.03, `${v} F1 변화: 합성 ${(dSyn * 100).toFixed(1)} %, 계산 ${(dResp * 100).toFixed(1)} %`);
     for (const m of [rest, low]) {
-      const r = respFormants(shape, m.larynx);
+      const r = respFormants({ ...shape, pitch: 55 }, m.larynx);
       for (let k = 0; k < 2; k++) assert.ok(Math.abs(m.F[k] - r[k]) / r[k] < 0.08, `${v} 후두 ${m.larynx.toFixed(2)} cm F${k + 1}: 합성 ${m.F[k]}, 계산 ${Math.round(r[k])}`);
     }
   }

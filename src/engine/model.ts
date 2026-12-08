@@ -196,9 +196,14 @@ const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** 면적 함수: n개 구간의 지름(cm)을 out에 쓴다. 0번이 성문 쪽, n-1번이 입술 쪽. */
 export function tractDiameters(p: Params, n: number, out: Float64Array | Float32Array): void {
   const x0 = p.tongueX, dmin = p.tongueD;
-  // 혀가 한쪽을 좁히면 반대쪽은 그만큼 넓어진다(부피 보상). Stevens–House 3변수 모델을 매끄럽게 한 꼴
-  // 목 안쪽(인두)을 좁히는 낮은 모음은 턱이 내려가 입안이 더 크게 열린다
-  const dfar = 1.5 + Math.max(0, 1.5 - dmin) * 0.6;
+  // 혀가 한쪽을 좁히면 반대쪽은 그만큼 넓어진다(부피 보상). Stevens–House 3변수 모델을 매끄럽게 한 꼴.
+  // 뒤쪽(인두)은 혀뿌리가 앞으로 나와 넓어지지만, 앞쪽은 혀날·혀끝이 함께 올라와 덜 넓어진다(앞을 좁힐수록 덜)
+  const lift = Math.max(0, 1.5 - dmin);
+  const dBack = 1.5 + lift * 0.6;
+  const dFront = 1.5 + lift * (0.6 - 0.45 * smooth((x0 - 0.5) / 0.2));
+  // 혀는 높이 오를수록 입천장을 따라 길게 다가간다: 가장 좁은 곳이 한 점이 아니라 고른 띠가 된다.
+  // 센입천장에 닿는 앞·가운데 모음에서 길고, 혀뿌리가 인두를 좁히는 뒤쪽에서는 짧다
+  const P = 0.09 * smooth((1.3 - dmin) / 0.9) * (0.35 + 0.65 * smooth((x0 - 0.4) / 0.25));
   // 낮은 모음은 혀뿌리가 목 안쪽(인두)을 길게 좁힌다
   const W = 0.3 + 0.2 * smooth((0.45 - x0) / 0.25);
   const lipStart = 0.9;
@@ -214,9 +219,10 @@ export function tractDiameters(p: Params, n: number, out: Float64Array | Float32
       // 후두개 아래 좁은 관(epilarynx)
       d = 0.62 + (x / 0.07) * 0.88;
     } else {
-      const u = Math.min(1, Math.abs(x - x0) / W);
+      const off = x - x0;
+      const u = Math.min(1, Math.max(0, Math.abs(off) - P) / W);
       const shape = (1 - Math.cos(Math.PI * u)) / 2;
-      let tongue = dmin + (dfar - dmin) * shape;
+      const tongue = dmin + ((off < 0 ? dBack : dFront) - dmin) * shape;
       // 혀 영역 양끝에서는 중립 지름으로 부드럽게 이어 붙인다
       const edge = smooth((x - 0.07) / 0.08) * smooth((lipStart + 0.02 - x) / 0.06);
       d = lerp(1.5, tongue, edge);

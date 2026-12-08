@@ -207,7 +207,25 @@ export class TractView {
 
     // ─── 움직이는 벽 ───
     const lipD = snap.diameter[n - 1] ?? 0;
-    const jawDrop = Math.max(0, Math.min(0.9, 0.36 * lipD - 0.12)) * K;
+    // 턱은 입술 벌림을 따라 내려가지만, 혀를 높이 올리는 모음(ㅣ·ㅔ)에서는 혀를 받치려고 함께 닫힌다
+    const high = smooth((1.1 - params.tongueD) / 0.6) * smooth((params.tongueX - 0.45) / 0.15);
+    const jawDrop = Math.max(0, Math.min(0.9, 0.36 * lipD - 0.12)) * K * (1 - 0.55 * high);
+    // 턱이 내린 몫은 혀가 좁힌 곳 둘레에서 서서히 줄어든다. 구간마다 지름으로 정하면 좁힌 곳만 남고
+    // 둘레가 꺼져서 혀가 뾰족하게 솟아 보인다: 좁힌 곳 둘레의 가장 좁은 지름을 잡고 부드럽게 편다
+    const dj = new Float64Array(n + 1);
+    for (let i = 0; i <= n; i++) dj[i] = i > 0 && i < n ? (snap.diameter[i - 1] + snap.diameter[i]) / 2 : snap.diameter[Math.min(n - 1, i)];
+    const win = Math.max(2, Math.round(n * 0.06));
+    const dEnv = new Float64Array(n + 1), dTmp = new Float64Array(n + 1);
+    for (let i = 0; i <= n; i++) {
+      let m = 9;
+      for (let k = Math.max(0, i - win); k <= Math.min(n, i + win); k++) if (dj[k] < m) m = dj[k];
+      dTmp[i] = m;
+    }
+    for (let i = 0; i <= n; i++) {
+      let s2 = 0, c = 0;
+      for (let k = Math.max(0, i - win); k <= Math.min(n, i + win); k++) { s2 += dTmp[k]; c++; }
+      dEnv[i] = s2 / c;
+    }
     const jawAng = jawDrop / JAW_ARM;
     const jaw = (x: number, y: number, wt = 1): P => {
       const a = jawAng * wt, dx = x - JAW_PIVOT[0], dy = y - JAW_PIVOT[1];
@@ -232,7 +250,7 @@ export class TractView {
       const gap = d * lerp(1, 0.55, lip) * K;
       const lift = 0.3 * (d * 0.55 - 0.33) * lip * K;
       // 턱이 내려가면 입안 앞쪽 바닥도 같이 내려간다(막힌 곳은 그대로 막혀 있다)
-      const drop = jawDrop * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(d / 1.2);
+      const drop = jawDrop * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(Math.min(d, dEnv[i]) / 1.2);
       const bx = c.x - nx * lift + params.round * 0.45 * lip, by = c.y - ny * lift + railDy(f);
       back.push([bx, by]);
       front.push([bx + nx * (gap + drop), by + ny * (gap + drop)]);
