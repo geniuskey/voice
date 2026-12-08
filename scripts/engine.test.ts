@@ -95,7 +95,8 @@ test("모든 파라미터를 끝값으로 흔들어도 터지지 않는다", () 
   for (let r = 0; r < 300; r++) {
     c.set({ tongueX: Math.random() < 0.5 ? 0.15 : 0.85, tongueD: Math.random() * 2.2, lips: Math.random(), velum: Math.random(),
       tipDia: Math.random() < 0.5 ? 0 : 3, tipPos: 0.5 + Math.random() * 0.5, breath: 1, pitch: 40 + Math.random() * 1000,
-      length: 9 + Math.random() * 11, rough: Math.random(), tension: Math.random() }, 0.005);
+      length: 9 + Math.random() * 11, rough: Math.random(), tension: Math.random(), voice: Math.random(), aspiration: Math.random() }, 0.005);
+    if (r % 7 === 0) c.set({ breath: -0.4 }, 0.005); // 들숨
     c.process(out);
     for (const x of out) assert.ok(Number.isFinite(x) && Math.abs(x) < 2);
   }

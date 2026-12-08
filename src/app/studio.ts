@@ -61,7 +61,8 @@ export function soundOff(force = false) {
 export function applyVoice(v: VoicePreset | string) {
   const voice = typeof v === "string" ? voiceById(v) : v;
   ui.voice = voice;
-  setParams({ ...voice.engine, pitch: voice.pitch, aspiration: voice.voicing ? voice.aspiration : 0.9, tension: voice.tension, voice: voice.voicing }, 0.08);
+  // 속삭임도 성대는 모은 채다: 긴장과 뒤쪽 틈(숨소리)으로 떨림 없이 숨만 지나가게 한다
+  setParams({ ...voice.engine, pitch: voice.pitch, aspiration: voice.aspiration, tension: voice.tension, voice: 1 }, 0.08);
   try { localStorage.setItem("soom.voice", voice.id); } catch {}
   for (const f of listeners.voice) f(voice);
 }
@@ -88,7 +89,7 @@ export function stopPlayback(rest = true) {
   const was = ui.play;
   if (!was) return;
   audio.clear();
-  if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, velum: 0, lips: ui.params.lips, vibrato: ui.voice.engine.vibrato ?? 0 }, 0.06);
+  if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, velum: 0, lips: ui.params.lips, vibrato: ui.voice.engine.vibrato ?? 0, voice: ui.params.voice, tension: ui.params.tension, aspiration: ui.params.aspiration, rough: ui.params.rough }, 0.06);
   ui.play = null;
   if (was.record) finishRecording();
   for (const f of listeners.play) f(null);
@@ -101,7 +102,7 @@ export function tickPlayback() {
     const was = ui.play;
     ui.play = null;
     // 엔진 상태를 화면 값으로 되돌린다
-    audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice }, 0.15);
+    audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice, rough: ui.params.rough, tipDia: ui.params.tipDia, velum: ui.params.velum }, 0.15);
     if (was.record) finishRecording();
     for (const f of listeners.play) f(null);
   }

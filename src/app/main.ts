@@ -145,6 +145,8 @@ export function boot() {
   initSing();
   initLearn();
   initVoiceFromStorage();
+  // 말하기·노래가 끝나면 엔진은 화면 값으로 돌아간다. 따라 움직이던 슬라이더도 제자리로 돌려놓는다
+  on.play((pl) => { if (!pl) syncSliders(ui.params); });
 
   const ro = { pitch: $("ro-pitch"), f: [$("ro-f1"), $("ro-f2"), $("ro-f3")], len: $("ro-len"), level: $<HTMLMeterElement>("ro-level"), load: $("ro-load") };
   let frame = 0;
@@ -158,9 +160,10 @@ export function boot() {
     if (heroVisible) hero.draw(snap);
     updateResponse(p, snap.n);
     const sounding = live && p.breath > 0.02;
-    spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, p.voice > 0.05 ? p.pitch : 0, live);
+    const vib = snap.vibAmp ?? (p.voice > 0.5 && p.tension < 0.96 ? 1 : 0);
+    spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, vib > 0.08 ? p.pitch : 0, live);
     spectro.push(audio.analyser, audio.ctx?.sampleRate ?? 48000, live);
-    glottis.draw(snap.glottis, p.voice, p.breath);
+    glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0);
     vmap.draw(formants, sounding);
     if (ui.play) { drawSpeak(); drawSing(); }
     else if (frame % 30 === 0) { drawSpeak(); drawSing(); }

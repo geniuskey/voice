@@ -3,7 +3,7 @@ import type { Keyframe } from "../../engine/core.ts";
 import { TIP_OFF, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
 import { parseText } from "../../speech/text.ts";
-import { planSpeech } from "../../speech/planner.ts";
+import { planSpeech, WHISPER } from "../../speech/planner.ts";
 import { applyVoice, playPlan, setParams, ui } from "../studio.ts";
 import { VOICES } from "../../speech/voices.ts";
 
@@ -14,11 +14,11 @@ const sh = (k: string): Shape => { const { tongueX, tongueD, round, lips } = V[k
 /** 숨을 켜고 steps를 돈 뒤 끄는 데모 */
 function demo(steps: [number, Partial<Params>, number][], dur: number, start: Partial<Params> = {}) {
   const frames: Keyframe[] = [
-    { t: 0, set: { tipDia: TIP_OFF, velum: 0, voice: ui.voice.voicing, aspiration: ui.voice.aspiration, tension: ui.voice.tension, vibrato: 0, pitch: ui.voice.pitch, ...start }, ramp: 0.05 },
+    { t: 0, set: { tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, vibrato: 0, pitch: ui.voice.pitch, ...start }, ramp: 0.05 },
     { t: 0.02, set: { breath: 0.78 }, ramp: 0.06 },
     ...steps.map(([t, set, ramp]) => ({ t: t + 0.05, set, ramp })),
     { t: dur, set: { breath: 0 }, ramp: 0.12 },
-    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: ui.voice.voicing, pitch: ui.params.pitch, ...pick(ui.params) }, ramp: 0.2 },
+    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, pitch: ui.params.pitch, ...pick(ui.params) }, ramp: 0.2 },
   ];
   // 데모가 끝나면 화면 상태가 데모의 마지막 모양을 따라가지 않도록 ui.params는 건드리지 않는다
   playPlan("speech", { frames, marks: [], syllables: [], duration: dur + 0.3 });
@@ -27,7 +27,7 @@ const pick = (p: Params): Partial<Params> => ({ tongueX: p.tongueX, tongueD: p.t
 
 function say(text: string) {
   const p = parseText(text);
-  const plan = planSpeech(p.phrases, { pitch: ui.voice.pitch, rate: 0.9, expr: ui.voice.expr, breath: 0.78, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing });
+  const plan = planSpeech(p.phrases, { pitch: ui.voice.pitch, rate: 0.9, expr: ui.voice.expr, breath: 0.78, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing, rough: ui.voice.engine.rough });
   playPlan("speech", plan);
 }
 
@@ -41,7 +41,7 @@ const LESSONS: Lesson[] = [
     actions: [
       { label: "성대만 울려 보기", run: () => demo([], 1.6, { ...sh("ə") }) },
       { label: "음높이 올렸다 내리기", run: () => demo([[0.2, { pitch: ui.voice.pitch * 2.2 }, 1], [1.4, { pitch: ui.voice.pitch * 0.8 }, 1]], 2.8, { ...sh("ə") }) },
-      { label: "속삭이기(성대 멈춤)", run: () => demo([], 1.4, { ...sh("ə"), voice: 0, aspiration: 1 }) },
+      { label: "속삭이기(성대 멈춤)", run: () => demo([], 1.4, { ...sh("ə"), ...WHISPER }) },
     ],
   },
   {
@@ -100,8 +100,8 @@ const LESSONS: Lesson[] = [
     body: "길을 완전히 막지 않고 아주 좁게 만들면 공기가 빠르게 빠져나가며 '쉬—' 하는 난류가 생겨요. ㅅ은 혀끝과 잇몸 사이, ㅎ은 성대 사이 틈에서 나요. 틈이 입술에 가까울수록 소리가 높고 날카로워요.",
     watch: "스펙트로그램 위쪽(높은 주파수)에 흐릿한 띠가 생겨요. ㅅ은 4–6 kHz, ㅎ은 모음 모양을 따라 넓게 퍼져요.",
     actions: [
-      { label: "ㅅ—", run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, tipPos: 0.89, tipDia: 0.15, fric: 1.1 }) },
-      { label: "ㅎ—", run: () => demo([], 1.2, { ...sh("a"), voice: 0, aspiration: 1 }) },
+      { label: "ㅅ—", run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, tipPos: 0.89, tipDia: 0.38 }) },
+      { label: "ㅎ—", run: () => demo([], 1.2, { ...sh("a"), voice: 0.3 }) },
       { label: "\"사, 싸, 하\"", run: () => say("사, 싸, 하.") },
     ],
   },

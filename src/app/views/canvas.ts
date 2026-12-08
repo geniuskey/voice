@@ -51,4 +51,6 @@ export function mix(a: string, b: string, t: number): string {
   return `rgb(${c[0]},${c[1]},${c[2]})`;
 }
 
-export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
+/** 움직임 줄이기 설정(매 프레임 물어도 되도록 질의를 하나만 만들어 둔다) */
+export const reducedMotion = () => !!motionQuery?.matches;

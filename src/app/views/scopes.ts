@@ -147,18 +147,23 @@ export class SpectrogramView {
 export class GlottisView {
   s: Surface;
   constructor(el: HTMLCanvasElement) { this.s = surface(el); }
-  draw(wave: ArrayLike<number>, voice: number, breath: number) {
+  /** wave: 성문을 지나는 흐름(1 = 500 cm³/s, 들숨이면 음수). vib: 성대 떨림 폭 0..1 */
+  draw(wave: ArrayLike<number>, vib: number, breath: number) {
     const { g, w, h } = this.s;
     g.clearRect(0, 0, w, h);
     const n = wave.length;
-    let max = 0.02;
-    for (let i = 0; i < n; i++) max = Math.max(max, Math.abs(wave[i]));
+    // 눈금은 조용한 소리가 부풀려 보이지 않게 바닥을 두고(0.3 = 150 cm³/s), 들숨은 0선 아래로 그린다
+    let max = 0.3, min = 0;
+    for (let i = 0; i < n; i++) { if (wave[i] > max) max = wave[i]; if (wave[i] < min) min = wave[i]; }
+    const span = h - 30; // 위쪽은 글자 자리로 비워 둔다(숨만 지나갈 때 곧은 선이 글자와 겹치지 않게)
+    const k = span / (max - min);
+    const y0 = h - 6 + min * k;
     g.strokeStyle = color("--line");
-    g.beginPath(); g.moveTo(0, h - 6); g.lineTo(w, h - 6); g.stroke();
+    g.beginPath(); g.moveTo(0, y0); g.lineTo(w, y0); g.stroke();
     g.beginPath();
     for (let i = 0; i < n; i++) {
       const x = (i / (n - 1)) * w;
-      const y = h - 6 - (wave[i] / max) * (h - 16);
+      const y = y0 - wave[i] * k;
       i ? g.lineTo(x, y) : g.moveTo(x, y);
     }
     g.strokeStyle = color("--accent");
@@ -166,6 +171,6 @@ export class GlottisView {
     g.stroke();
     g.fillStyle = color("--muted");
     g.font = "10px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif";
-    g.fillText(breath < 0.02 ? "숨 멈춤" : voice < 0.05 ? "성대 열림(무성)" : "성문 흐름", 6, 12);
+    g.fillText(breath < -0.02 ? "들숨" : breath < 0.02 ? "숨 멈춤" : vib < 0.08 ? "떨림 없음(숨만 지나감)" : "성문 흐름", 6, 12);
   }
 }

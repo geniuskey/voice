@@ -129,7 +129,7 @@ export function initSing() {
     const { notes } = build();
     const groups = lyricGroups(lyrTa.value);
     const plan = planSong(notes, groups, {
-      pitch: ui.voice.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing,
+      pitch: ui.voice.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing, rough: ui.voice.engine.rough,
       bpm: +bpm.value, vibrato: +vib.value, transpose: +tr.value + transposeFor(ui.voice.pitch),
     });
     roll.plan = plan;

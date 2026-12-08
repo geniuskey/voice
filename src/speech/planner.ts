@@ -12,9 +12,10 @@ export interface SpeakOptions {
   aspiration: number; // 모음의 기본 숨소리
   tension: number; // 모음의 기본 긴장
   voicing?: number; // 1 = 목소리, 0 = 속삭임
+  rough?: number; // 목소리의 기본 거칠기(문장 끝의 갈라짐을 여기에 더한다)
 }
 
-export const DEFAULT_SPEAK: SpeakOptions = { pitch: 118, rate: 1, expr: 1, breath: 0.78, aspiration: 0.08, tension: 0.55 };
+export const DEFAULT_SPEAK: SpeakOptions = { pitch: 118, rate: 1, expr: 1, breath: 0.78, aspiration: 0.08, tension: 0.55, rough: 0.08 };
 
 export interface Mark { t: number; dur: number; sym: string; syl: number; phrase: number; text?: string; manner: Manner }
 export interface SylTime { t: number; end: number; phrase: number; text?: string; hz: number }
@@ -33,17 +34,27 @@ interface Ctx {
   o: SpeakOptions;
   rk: number; // 시간 배율(1/빠르기)
   phrase: number;
+  held: "lips" | "tip" | null; // 터뜨리지 않고 닫아 둔 곳(받침)
+  tipUntil: number; // 혀끝 협착을 쓰고 있는 시각의 끝
 }
+
+/** 속삭임: 성대의 막 부분은 팽팽하게 붙여 떨지 못하게 하고, 뒤쪽 연골 사이 틈으로 숨만 내보낸다 */
+export const WHISPER = { tension: 0.98, aspiration: 0.9 };
 
 const at = (c: Ctx, t: number, set: Partial<Params>, ramp: number) => {
   const v = c.o.voicing ?? 1;
-  if (v < 1 && (set.voice !== undefined || set.aspiration !== undefined)) {
-    // 속삭임: 성대는 덜 떨고 숨소리가 그 자리를 채운다
+  if (v < 1 && (set.tension !== undefined || set.aspiration !== undefined)) {
     set = { ...set };
-    if (set.voice !== undefined) set.voice *= v;
-    if (set.aspiration !== undefined) set.aspiration = Math.max(set.aspiration, (1 - v) * 0.9);
+    if (set.tension !== undefined) set.tension += (WHISPER.tension - set.tension) * (1 - v);
+    if (set.aspiration !== undefined) set.aspiration = Math.max(set.aspiration, (1 - v) * WHISPER.aspiration);
   }
   c.frames.push({ t: Math.max(0, t), set, ramp });
+};
+
+/** 같은 문장은 늘 같게, 그러나 기계처럼 고르지는 않게: 순서 번호로 만든 −1..1의 값 */
+const wobble = (k: number) => {
+  const x = Math.sin(k * 12.9898 + 4.1) * 43758.5453;
+  return (x - Math.floor(x)) * 2 - 1;
 };
 
 function nextShape(segs: Seg[], k: number): VowelShape {
@@ -58,22 +69,87 @@ function nextShape(segs: Seg[], k: number): VowelShape {
   return NEUTRAL;
 }
 
-function closureFor(place: string | undefined, shape: VowelShape): Partial<Params> {
-  if (place === "bilabial") return { ...shapeSet(shape), lips: 0, tipDia: TIP_OFF };
-  return { ...shapeSet(shape), tipPos: PLACE_X[place as keyof typeof PLACE_X] ?? 0.89, tipDia: 0 };
+/** 입술이나 혀로 길을 막는다. 혀 몸통은 다음 모음 모양으로 미리 움직인다(동시조음). */
+function close(c: Ctx, t: number, place: string | undefined, sh: VowelShape, ramp: number, tEnd: number) {
+  const body: Partial<Params> = { tongueX: sh.tongueX, tongueD: sh.tongueD, round: sh.round };
+  if (place === "bilabial") {
+    at(c, t, { ...body, lips: 0 }, ramp);
+    // 앞의 받침이 혀로 막고 있었다면 입술이 닫힌 뒤에 푼다(터지는 소리가 나지 않게)
+    at(c, c.held === "tip" ? t + ramp + 0.01 : t, { tipDia: TIP_OFF }, 0.02);
+  } else {
+    const x = PLACE_X[place as keyof typeof PLACE_X] ?? 0.89;
+    // 쉬고 있던 혀끝은 제자리에서 올라오고, 쓰던 중이면 닿은 채 미끄러진다
+    if (t >= c.tipUntil) at(c, t, { tipPos: x }, 0);
+    at(c, t, { ...body, tipPos: x, tipDia: 0 }, ramp);
+    if (c.held === "lips") at(c, t + ramp + 0.01, { lips: sh.lips }, 0.02);
+    else at(c, t, { lips: sh.lips }, ramp);
+    c.tipUntil = tEnd + 0.04;
+  }
 }
 function releaseFor(place: string | undefined, shape: VowelShape): Partial<Params> {
   if (place === "bilabial") return { lips: shape.lips };
   return { tipDia: TIP_OFF };
 }
 
-const FRIC_DIA: Record<string, number> = { alveolar: 0.15, postalveolar: 0.2, alveolopalatal: 0.18, dental: 0.2, velar: 0.24, palatal: 0.2, retroflex: 0.2 };
+/** 마찰음의 틈 지름(cm). 넓이 0.1 cm² 안팎에서 분사가 생긴다 */
+const FRIC_DIA: Record<string, number> = { alveolar: 0.38, postalveolar: 0.4, alveolopalatal: 0.38, dental: 0.38, velar: 0.4, palatal: 0.42, retroflex: 0.4, uvular: 0.42 };
+/** 터질 때 틈이 열리는 데 걸리는 시간: 무거운 혀 몸통(여린입천장)은 느리게 떨어진다 */
+const RELEASE: Record<string, number> = { bilabial: 0.012, velar: 0.024, uvular: 0.026, palatal: 0.02 };
+
+interface Env { initial: boolean; coda: boolean; final: boolean; stressedNext: boolean; afterS: boolean }
+
+/**
+ * 파열음의 성대 몸짓. 닫힘 t..tr 동안과 터진 뒤에 성대를 어떻게 벌리고 모으는지 예약하고,
+ * 터진 뒤 목소리가 시작되기까지의 시간(VOT)을 돌려준다. 목소리가 언제 켜질지는 엔진의 공기역학이 정한다.
+ */
+function larynx(c: Ctx, t: number, tr: number, lar: string, env: Env): number {
+  const o = c.o, rk = c.rk, clo = tr - t;
+  switch (lar) {
+    case "voiced":
+      // 성대는 그대로 둔다: 입안 압력이 차오르는 동안 떨림이 저절로 잦아든다
+      at(c, t, { voice: 1, tension: Math.min(o.tension, 0.5) }, 0.03);
+      return 0.004;
+    case "asp":
+      // 거센소리: 터지는 순간 성대가 가장 크게 벌어져 있다
+      at(c, t - 0.008, { voice: 0, tension: o.tension }, Math.max(0.03, clo * 0.55));
+      at(c, tr + 0.042 * rk, { voice: 1 }, 0.09 * rk);
+      return 0.09 * rk;
+    case "tense":
+      // 된소리: 성대를 세게 조여 떨림을 멈추고, 살짝 벌려 입안 압력을 올린 뒤 닫는다. 터지면 곧바로 떨린다
+      at(c, t, { tension: 0.98, voice: 0.66 }, 0.025);
+      at(c, t + clo * 0.68, { voice: 1 }, 0.028);
+      at(c, tr, { tension: 0.8 }, 0.012);
+      return 0.012;
+    case "lenis": {
+      // 예사소리(어절 첫머리): 조금 벌렸다가 모은다. 숨이 살짝 섞인다
+      const init = env.initial;
+      at(c, t, { voice: init ? 0.1 : 0.3, tension: o.tension }, Math.max(0.025, clo * 0.6));
+      at(c, tr + (init ? 0.022 : 0.01) * rk, { voice: 1 }, (init ? 0.085 : 0.06) * rk);
+      return (init ? 0.06 : 0.036) * rk;
+    }
+    default:
+      // 그 밖의 무성 파열음(영어·일본어 등)
+      if (env.afterS) {
+        at(c, t, { voice: 0.6, tension: o.tension }, 0.03);
+        at(c, tr - 0.005, { voice: 1 }, 0.03);
+        return 0.014;
+      }
+      if (env.stressedNext || env.initial) {
+        at(c, t - 0.005, { voice: 0.05, tension: o.tension }, Math.max(0.03, clo * 0.6));
+        at(c, tr + 0.022 * rk, { voice: 1 }, 0.075 * rk);
+        return 0.065 * rk;
+      }
+      at(c, t + 0.005, { voice: 0.3, tension: o.tension }, Math.max(0.025, clo * 0.7));
+      at(c, tr + 0.004, { voice: 1 }, 0.045 * rk);
+      return 0.028 * rk;
+  }
+}
 
 /**
  * 자음 하나(또는 반모음)를 t에서 시작해 내보내고 길이를 돌려준다. 모음은 여기서 다루지 않는다.
- * env: 앞뒤 맥락(구 첫머리인지, 앞이 유성음인지, 받침인지)
+ * env: 앞뒤 맥락(구 첫머리인지, 받침인지 등)
  */
-function emitConsonant(c: Ctx, segs: Seg[], k: number, t: number, env: { initial: boolean; coda: boolean; final: boolean; stressedNext: boolean; afterS: boolean }): number {
+function emitConsonant(c: Ctx, segs: Seg[], k: number, t: number, env: Env): number {
   const seg = segs[k];
   const base = baseSymbol(seg.sym);
   const def = PHONES[base];
@@ -84,100 +160,167 @@ function emitConsonant(c: Ctx, segs: Seg[], k: number, t: number, env: { initial
   const o = c.o;
   let dur = 0;
   const mark = (d: number) => c.marks.push({ t, dur: d, sym: base, syl: seg.syl, phrase: c.phrase, text: seg.text, manner: def.manner });
+  const wasHeld = c.held;
   switch (def.manner) {
     case "glide": {
-      at(c, t, { ...shapeSet(def.shape!), tipDia: TIP_OFF, voice: 1, velum: 0, fric: 0 }, 0.03 * c.rk);
+      at(c, t, { ...shapeSet(def.shape!), tipDia: TIP_OFF, voice: 1, velum: 0 }, 0.03 * c.rk);
       dur = 0.045 * rk;
       break;
     }
     case "approx": {
-      at(c, t, { ...shapeSet(def.shape!), tipPos: 0.84, tipDia: 0.75, voice: 1, fric: 0 }, 0.04 * c.rk);
+      at(c, t, { ...shapeSet(def.shape!), tipPos: 0.84, tipDia: 0.75, voice: 1, velum: 0 }, 0.04 * c.rk);
       dur = 0.065 * rk;
+      c.tipUntil = t + dur + 0.04;
       break;
     }
     case "stop": {
       if (def.place === "glottal") {
-        at(c, t, { voice: 0, aspiration: 0 }, 0.01);
+        // 성문 파열음: 성대를 꽉 닫아 숨을 막았다가 푼다
+        at(c, t, { tension: 0.98, voice: 1 }, 0.02);
         dur = 0.06 * rk;
+        at(c, t + dur, { tension: Math.max(o.tension, 0.7) }, 0.012);
         break;
       }
       const lar = def.lar;
-      const voiced = lar === "voiced";
-      const closure = (unrel ? (env.final ? 0.09 : 0.075) : voiced ? 0.05 : lar === "tense" ? 0.095 : lar === "asp" ? 0.08 : lar === "lenis" ? 0.06 : 0.07) * rk;
-      const vot = unrel || voiced ? 0
-        : lar === "asp" ? 0.075
-        : lar === "tense" ? 0.01
-        : lar === "lenis" ? (env.initial ? 0.035 : 0.02)
-        : env.afterS ? 0.012 : env.stressedNext ? 0.06 : 0.028;
-      at(c, t, { ...closureFor(def.place, sh), voice: voiced ? 1 : 0, aspiration: 0, tension: lar === "tense" ? 0.98 : o.tension, fric: 0.6, velum: 0 }, (env.initial ? 0.03 : 0.018) * c.rk);
+      // 구 첫머리의 닫힘은 들리지 않지만, 숨이 차올라 터질 만큼은 막고 있어야 한다
+      const closure = Math.max(env.initial && !unrel ? 0.095 : 0, unrel ? (env.final ? 0.09 : 0.075)
+        : lar === "voiced" ? 0.055 : lar === "tense" ? 0.11 : lar === "asp" ? 0.085 : lar === "lenis" ? 0.065 : 0.07) * rk;
       const tr = t + closure;
-      if (!unrel) {
-        at(c, tr, releaseFor(def.place, sh), 0.012);
-        if (vot > 0) at(c, tr, { voice: 0, aspiration: lar === "asp" ? 1 : 0.55 }, 0.004);
+      close(c, t, def.place, sh, (env.initial ? 0.035 : 0.026) * c.rk, tr);
+      at(c, t, { velum: 0 }, 0.026 * c.rk);
+      if (unrel) {
+        // 받침: 터뜨리지 않는다. 성대도 닫아 숨을 멈춘다
+        at(c, t + 0.012, { tension: 0.98, voice: 1 }, 0.03);
+        c.held = def.place === "bilabial" ? "lips" : "tip";
+        dur = closure;
+      } else {
+        const vot = larynx(c, t, tr, lar, env);
+        at(c, tr, releaseFor(def.place, sh), RELEASE[def.place!] ?? 0.014);
+        c.held = null;
+        dur = closure + vot;
       }
-      dur = closure + vot * c.rk;
       break;
     }
     case "affricate": {
       const lar = def.lar;
       const voiced = lar === "voiced";
-      const x = PLACE_X[def.place!];
-      const closure = (lar === "tense" ? 0.075 : voiced ? 0.04 : 0.05) * rk;
-      const fr = (lar === "tense" ? 0.035 : lar === "asp" ? 0.04 : voiced ? 0.04 : lar === "lenis" ? 0.045 : 0.06) * c.rk;
-      const asp = (lar === "asp" ? 0.055 : lar === "lenis" && env.initial ? 0.02 : 0) * c.rk;
-      at(c, t, { ...shapeSet(sh), tipPos: x, tipDia: 0, voice: voiced ? 1 : 0, aspiration: 0, tension: lar === "tense" ? 0.98 : o.tension, fric: 1, velum: 0 }, 0.02 * c.rk);
-      at(c, t + closure, { tipDia: 0.19, round: Math.max(sh.round, def.place === "postalveolar" ? 0.4 : 0) }, 0.008);
-      at(c, t + closure + fr, { tipDia: TIP_OFF }, 0.015);
-      if (asp > 0) at(c, t + closure + fr, { voice: 0, aspiration: 0.95 }, 0.005);
-      dur = closure + fr + asp;
+      const closure = Math.max(env.initial ? 0.09 : 0, lar === "tense" ? 0.09 : voiced ? 0.04 : lar === "asp" ? 0.06 : 0.05) * rk;
+      const fr = (lar === "tense" ? 0.04 : lar === "asp" ? 0.05 : voiced ? 0.035 : lar === "lenis" ? 0.045 : 0.06) * c.rk;
+      const tr = t + closure, tf = tr + fr;
+      close(c, t, def.place, sh, 0.026 * c.rk, tf);
+      at(c, t, { velum: 0 }, 0.026 * c.rk);
+      // 닫힘이 마찰 틈으로 열렸다가, 마찰이 끝나면 활짝 열린다
+      at(c, tr, { tipDia: (FRIC_DIA[def.place!] ?? 0.38) - 0.02, round: Math.max(sh.round, def.place === "postalveolar" ? 0.4 : 0) }, 0.008);
+      at(c, tf, { tipDia: TIP_OFF }, 0.016);
+      let tail = 0;
+      if (voiced) {
+        at(c, t, { voice: 1, tension: Math.min(o.tension, 0.5) }, 0.03);
+        at(c, tr, { voice: 0.7 }, 0.015);
+        at(c, tf - 0.005, { voice: 1 }, 0.025);
+      } else if (lar === "tense") {
+        at(c, t, { tension: 0.98, voice: 0.72 }, 0.025);
+        at(c, tr - 0.01, { voice: 0.45 }, 0.02);
+        at(c, tf - 0.012, { voice: 1 }, 0.022);
+        at(c, tf - 0.004, { tension: 0.8 }, 0.012);
+        tail = 0.008;
+      } else if (lar === "asp") {
+        at(c, t - 0.008, { voice: 0, tension: o.tension }, Math.max(0.03, closure * 0.55));
+        at(c, tf + 0.02 * c.rk, { voice: 1 }, 0.08 * c.rk);
+        tail = 0.06 * c.rk;
+      } else {
+        at(c, t, { voice: env.initial ? 0.12 : 0.3, tension: o.tension }, Math.max(0.025, closure * 0.6));
+        at(c, tf, { voice: 1 }, (env.initial ? 0.07 : 0.05) * c.rk);
+        tail = (env.initial ? 0.035 : 0.02) * c.rk;
+      }
+      c.held = null;
+      dur = closure + fr + tail;
       break;
     }
     case "fricative": {
       const lar = def.lar;
-      const voiced = lar === "voiced";
+      const voiced = lar === "voiced", tense = lar === "tense";
+      const lipPlace = def.place === "labiodental" || def.place === "bilabial";
+      dur = (tense ? 0.135 : voiced ? 0.075 : lar === "lenis" ? 0.095 : 0.105) * rk;
+      const te = t + dur;
       let set: Partial<Params>;
-      if (def.place === "labiodental") set = { ...shapeSet(sh), lips: 0.07, tipDia: TIP_OFF };
-      else if (def.place === "bilabial") set = { ...shapeSet(sh), lips: 0.08, tipDia: TIP_OFF };
-      else set = { ...shapeSet(sh), tipPos: PLACE_X[def.place!], tipDia: FRIC_DIA[def.place!] ?? 0.2, round: def.place === "postalveolar" ? Math.max(0.45, sh.round) : sh.round };
-      const weak = def.place === "labiodental" || def.place === "dental" || def.place === "bilabial";
-      at(c, t, { ...set, voice: voiced ? 1 : 0, aspiration: 0.12, fric: (weak ? 0.7 : 1.1) * (voiced ? 0.7 : 1), tension: lar === "tense" ? 0.98 : o.tension, velum: 0 }, 0.028 * c.rk);
-      dur = (lar === "tense" ? 0.14 : voiced ? 0.08 : 0.11) * rk;
-      if (lar === "lenis") {
-        // 한국어 예사소리 ㅅ은 끝에 숨이 조금 섞인다
-        at(c, t + dur, { tipDia: TIP_OFF, lips: sh.lips, aspiration: 0.6 }, 0.012);
-        dur += 0.022 * c.rk;
+      if (def.place === "labiodental") set = { ...shapeSet(sh), lips: 0.14, tipDia: TIP_OFF };
+      else if (def.place === "bilabial") set = { ...shapeSet(sh), lips: 0.2, round: Math.max(sh.round, 0.6), tipDia: TIP_OFF };
+      else {
+        const x = PLACE_X[def.place!];
+        if (t >= c.tipUntil) at(c, t, { tipPos: x }, 0);
+        set = { ...shapeSet(sh), tipPos: x, tipDia: (FRIC_DIA[def.place!] ?? 0.38) - (voiced ? 0.04 : tense ? 0.03 : 0), round: def.place === "postalveolar" ? Math.max(0.45, sh.round) : sh.round };
+        c.tipUntil = te + 0.04;
       }
+      at(c, t, { ...set, velum: 0 }, 0.032 * c.rk);
+      let tail = 0;
+      if (voiced) {
+        // 유성 마찰음: 성대를 조금 벌려 떨림과 분사가 함께 나게 한다
+        at(c, t, { voice: 0.64, tension: Math.min(o.tension, 0.5) }, 0.03 * c.rk);
+        at(c, te - 0.01, { voice: 1 }, 0.03);
+      } else if (tense) {
+        at(c, t, { voice: 0.3, tension: 0.98 }, 0.03 * c.rk);
+        at(c, te - 0.012, { voice: 1 }, 0.025);
+        at(c, te - 0.004, { tension: 0.8 }, 0.012);
+        tail = 0.006;
+      } else if (lar === "lenis") {
+        // 한국어 ㅅ: 성대를 활짝 벌려, 마찰 뒤에 숨소리가 조금 이어진다
+        at(c, t, { voice: 0, tension: o.tension }, 0.035 * c.rk);
+        at(c, te - 0.005, { voice: 1 }, 0.065 * c.rk);
+        tail = 0.03 * c.rk;
+      } else {
+        at(c, t, { voice: 0.12, tension: o.tension }, 0.035 * c.rk);
+        at(c, te - 0.012, { voice: 1 }, 0.045 * c.rk);
+        tail = 0.012 * c.rk;
+      }
+      at(c, te, lipPlace ? { lips: sh.lips, round: sh.round } : { tipDia: TIP_OFF }, 0.02);
+      c.held = null;
+      dur += tail;
       break;
     }
     case "h": {
+      // 모음 사이의 ㅎ은 성대가 떨리는 채로 벌어지는 숨 섞인 소리다
       const between = k > 0 && !env.initial;
-      at(c, t, { ...shapeSet(sh), tipDia: TIP_OFF, voice: between ? 0.35 : 0, aspiration: 1, fric: 0.3, velum: 0 }, 0.03 * c.rk);
-      dur = (between ? 0.05 : 0.07) * rk;
+      at(c, t, { ...shapeSet(sh), tipDia: TIP_OFF, velum: 0 }, 0.03 * c.rk);
+      at(c, t, { voice: between ? 0.56 : 0.3, aspiration: Math.min(1, o.aspiration + 0.25), tension: Math.min(o.tension, 0.45) }, (between ? 0.035 : 0.02) * c.rk);
+      dur = (between ? 0.055 : 0.09) * rk;
+      at(c, t + dur - 0.01, { voice: 1 }, 0.05 * c.rk);
+      c.held = null;
       break;
     }
     case "nasal": {
       // 연구개는 조금 일찍 열린다(앞 모음이 콧소리를 띤다)
       at(c, t - 0.045 * c.rk, { velum: 0.9 }, 0.05 * c.rk);
-      at(c, t, { ...closureFor(def.place, sh), voice: 1, aspiration: 0.03, fric: 0 }, 0.022 * c.rk);
       dur = (env.final ? 0.13 : env.coda ? 0.085 : 0.07) * rk;
+      close(c, t, def.place, sh, 0.024 * c.rk, t + dur);
+      at(c, t, { voice: 1, tension: o.tension }, 0.02);
       at(c, t + dur, { ...releaseFor(def.place, sh) }, 0.02);
+      c.held = null;
       break;
     }
     case "flap": {
-      at(c, t, { tipPos: 0.88, tipDia: 0, voice: 1, fric: 0, velum: 0 }, 0.011);
+      if (t >= c.tipUntil) at(c, t, { tipPos: 0.88 }, 0);
+      at(c, t, { tipPos: 0.88, tipDia: 0, voice: 1, velum: 0, tension: o.tension }, 0.011);
       at(c, t + 0.018 * c.rk, { tipDia: TIP_OFF }, 0.014);
       dur = 0.03 * rk;
+      c.tipUntil = t + dur + 0.04;
+      c.held = null;
       break;
     }
     case "lateral": {
-      at(c, t, { ...shapeSet(sh), tipPos: 0.88, tipDia: 0.4, voice: 1, fric: 0, velum: 0 }, 0.03 * c.rk);
+      // 혀끝은 닿아 있고 숨은 혀 옆으로 지나간다: 좁지만 막히지 않은 길
+      if (t >= c.tipUntil) at(c, t, { tipPos: 0.88 }, 0);
+      at(c, t, { ...shapeSet(sh), tipPos: 0.88, tipDia: 0.55, voice: 1, velum: 0, tension: o.tension }, 0.03 * c.rk);
       dur = (env.coda ? (env.final ? 0.11 : 0.075) : 0.06) * rk;
       at(c, t + dur, { tipDia: TIP_OFF }, 0.03);
+      c.tipUntil = t + dur + 0.05;
+      c.held = null;
       break;
     }
     default:
       dur = 0.05 * rk;
   }
+  // 받침으로 닫아 두었던 성대는 다음 소리가 시작될 때 푼다
+  if (wasHeld && def.manner !== "stop" && def.manner !== "affricate" && def.manner !== "fricative" && def.manner !== "h") at(c, t, { tension: o.tension }, 0.02);
   mark(dur);
   return dur;
 }
@@ -220,24 +363,39 @@ function intonation(p: Phrase, expr: number): [number, number][] {
   return out;
 }
 
+/** 모음 고유의 음높이·길이: 혀가 높은 모음은 조금 높고 짧으며, 입을 크게 벌리는 모음은 낮고 길다 */
+const HIGH_V = new Set(["i", "u", "ɯ", "y", "ɪ", "ʊ"]);
+const LOW_V = new Set(["a", "ɑ", "æ"]);
+const OBSTRUENT = new Set<Manner>(["stop", "affricate", "fricative", "h"]);
+
 export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK): Plan {
-  const c: Ctx = { frames: [], marks: [], o: opts, rk: 1 / opts.rate, phrase: 0 };
+  const c: Ctx = { frames: [], marks: [], o: opts, rk: 1 / opts.rate, phrase: 0, held: null, tipUntil: 0 };
   const syllables: SylTime[] = [];
-  let t = 0.06;
+  const natural = opts.expr > 0.05; // 단조로운(로봇) 목소리에는 사람다운 흔들림·숨소리를 넣지 않는다
+  const rough0 = opts.rough ?? 0.08;
+  let t = 0.08;
   const hz = (st: number) => opts.pitch * Math.pow(2, st / 12);
   // 시작 자세: 숨을 멈춘 채 첫 모음 모양으로
-  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, tipDia: TIP_OFF, velum: 0, pitch: opts.pitch, vibrato: 0 }, 0);
+  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: rough0, tipDia: TIP_OFF, velum: 0, fric: 1, pitch: opts.pitch, vibrato: 0 }, 0);
   phrases.forEach((p, pi) => {
     c.phrase = pi;
     const segs = p.segs;
     if (!segs.length) return;
     const tones = intonation(p, opts.expr);
     const firstShape = nextShape(segs, -1);
-    at(c, t - 0.05, { ...shapeSet(firstShape), pitch: hz(tones[0]?.[0] ?? 0) }, 0.04);
-    at(c, t - 0.03, { breath: opts.breath }, 0.05);
+    const firstDef = PHONES[baseSymbol(segs[0].sym)];
+    // 무성 자음으로 시작하면 성대를 미리 벌려 둔다(숨이 차오르는 동안 목소리가 새지 않게)
+    const voicelessStart = !!firstDef && OBSTRUENT.has(firstDef.manner) && firstDef.lar !== "voiced";
+    at(c, t - 0.06, { ...shapeSet(firstShape), pitch: hz(tones[0]?.[0] ?? 0), rough: rough0, voice: voicelessStart ? 0.3 : 1, tension: opts.tension, tipDia: TIP_OFF, velum: 0 }, 0.05);
+    // 숨: 구 첫머리에 조금 세고 뒤로 갈수록 약해진다. 파열음으로 시작하면 입이 막힌 뒤에 숨을 민다
+    const breathAt = (syl: number, k = 1) => Math.min(1, opts.breath * (1.05 - 0.14 * (syl / Math.max(1, p.syllables - 1))) * k);
+    const stopStart = !!firstDef && (firstDef.manner === "stop" || firstDef.manner === "affricate") && firstDef.place !== "glottal";
+    at(c, stopStart ? t + 0.025 : voicelessStart ? t - 0.015 : t - 0.04, { breath: breathAt(0) }, 0.07);
     const lastSyl = segs[segs.length - 1].syl;
     const sylStart = new Map<number, number>();
     const vowelAt = new Map<number, [number, number]>();
+    const vowelSym = new Map<number, string>();
+    const onset = new Map<number, "up" | "down">();
     for (let k = 0; k < segs.length; k++) {
       const seg = segs[k];
       if (!sylStart.has(seg.syl)) sylStart.set(seg.syl, t);
@@ -256,15 +414,28 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
         const hasCoda = segs[k + 1] && segs[k + 1].syl === seg.syl && !PHONES[baseSymbol(segs[k + 1].sym)]?.shape;
         if (hasCoda && p.lang === "ko") d *= 0.85;
         if (final) d *= p.end === "," ? 1.3 : p.end ? 1.5 : 1.35;
+        if (natural) d *= (HIGH_V.has(base) ? 0.95 : LOW_V.has(base) ? 1.07 : 1) * (1 + 0.05 * wobble(pi * 97 + k));
         d *= c.rk;
         const prevDef = prev ? PHONES[baseSymbol(prev.sym)] : undefined;
         const afterC = prevDef && prevDef.manner !== "vowel" && prevDef.manner !== "glide";
         const nextNasal = segs[k + 1] && PHONES[baseSymbol(segs[k + 1].sym)]?.manner === "nasal";
-        at(c, t, { ...shapeSet(def.shape!), tipDia: TIP_OFF, voice: 1, aspiration: opts.aspiration, fric: 0.2, velum: prevDef?.manner === "nasal" ? 0.15 : 0 }, (afterC ? 0.05 : 0.075) * c.rk);
-        at(c, t + 0.03, { tension: opts.tension }, 0.12);
+        const set: Partial<Params> = { ...shapeSet(def.shape!), tipDia: TIP_OFF, aspiration: opts.aspiration, velum: prevDef?.manner === "nasal" ? 0.15 : 0 };
+        // 성대를 다시 모으는 일은 앞 자음의 몸짓이 맡는다(언제 목소리가 켜질지가 거기서 정해진다)
+        if (!prevDef || !OBSTRUENT.has(prevDef.manner) || c.held) set.voice = 1;
+        at(c, t, set, (afterC ? 0.05 : 0.075) * c.rk);
+        if (c.held) at(c, t, { tension: opts.tension }, 0.02);
+        else at(c, t + 0.03, { tension: opts.tension }, 0.12);
+        c.held = null;
         if (prevDef?.manner === "nasal" && !nextNasal) at(c, t + 0.02, { velum: 0 }, 0.06);
+        if (sylOfPhrase > 0) at(c, t - 0.04, { breath: breathAt(sylOfPhrase, info?.stress === 2 ? 1.06 : p.lang === "ko" && info?.index === 0 ? 1.03 : 1) }, 0.08);
+        if (final) {
+          // 구 끝: 숨이 빠지며 소리가 잦아든다. 평서문 끝에서는 성대가 느슨해져 소리가 살짝 갈라진다
+          at(c, t + d * 0.5, { breath: breathAt(sylOfPhrase) * (p.end === "?" ? 0.85 : p.end === "," ? 0.8 : 0.55) }, d * 0.5);
+          if (natural && (p.end === "." || p.end === "")) at(c, t + d * 0.45, { rough: Math.min(0.6, rough0 + 0.3) }, d * 0.5);
+        }
         c.marks.push({ t, dur: d, sym: base, syl: seg.syl, phrase: pi, text: seg.text, manner: "vowel" });
         vowelAt.set(sylOfPhrase, [t, d]);
+        vowelSym.set(sylOfPhrase, base);
         t += d;
       } else {
         const coda = !!prev && prev.syl === seg.syl && !!PHONES[baseSymbol(prev.sym)]?.shape;
@@ -272,7 +443,12 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
         const nextSeg = segs[k + 1];
         const stressedNext = !!nextSeg && (p.sylInfo[nextSeg.syl - segs[0].syl]?.stress ?? 0) === 2;
         const afterS = !!prev && baseSymbol(prev.sym) === "s";
-        t += emitConsonant(c, segs, k, t, { initial, coda, final: final && k === segs.length - 1, stressedNext, afterS });
+        const isFinal = final && k === segs.length - 1;
+        let d = emitConsonant(c, segs, k, t, { initial, coda, final: isFinal, stressedNext, afterS });
+        if (!coda && OBSTRUENT.has(def.manner)) onset.set(sylOfPhrase, def.lar === "voiced" ? "down" : "up");
+        // 구 끝에서 소리 나는 자음(파열·마찰)은 숨이 꺼지기 전에 끝까지 낸다
+        if (isFinal && !seg.sym.includes(UNRELEASED) && (def.manner === "stop" || def.manner === "affricate")) d += 0.05;
+        t += d;
       }
     }
     // 억양: 음절의 모음 시작에 목표 음높이를 둔다
@@ -281,19 +457,46 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
       const tone = tones[s];
       if (!v || !tone) continue;
       const [vt, vd] = v;
-      at(c, vt - 0.02, { pitch: hz(tone[0]) }, Math.max(0.06, vd * 0.7));
-      if (tone[1] !== tone[0]) at(c, vt + vd * 0.25, { pitch: hz(tone[1]) }, vd * 0.85);
+      const sym = vowelSym.get(s) ?? "";
+      const k = natural ? (HIGH_V.has(sym) ? 1.025 : LOW_V.has(sym) ? 0.985 : 1) : 1;
+      const f0 = hz(tone[0]) * k;
+      const on = natural ? onset.get(s) : undefined;
+      if (on === "up") {
+        // 무성 자음 뒤의 모음은 조금 높게 시작해 내려온다(성대가 팽팽한 채로 떨기 시작한다)
+        at(c, vt - 0.03, { pitch: f0 * 1.055 }, 0.025);
+        at(c, vt + 0.004, { pitch: f0 }, Math.max(0.07, vd * 0.6));
+      } else if (on === "down") {
+        at(c, vt - 0.05, { pitch: f0 * 0.965 }, 0.04);
+        at(c, vt, { pitch: f0 }, 0.07);
+      } else at(c, vt - 0.02, { pitch: f0 }, Math.max(0.06, vd * 0.7));
+      if (tone[1] !== tone[0]) at(c, vt + vd * 0.25, { pitch: hz(tone[1]) * k }, vd * 0.85);
       const st = sylStart.get(s + segs[0].syl) ?? vt;
       const first = segs.find((g) => g.syl === s + segs[0].syl && g.text);
       syllables.push({ t: st, end: vt + vd, phrase: pi, text: first?.text, hz: hz(tone[0]) });
     }
-    // 구 끝: 숨을 거두고 쉰다
-    at(c, t, { breath: 0 }, p.end && p.end !== "," ? 0.09 : 0.06);
-    t += 0.06;
-    t += (p.end === "," ? 0.16 : p.end ? 0.3 : 0.12) * c.rk;
+    // 구 끝: 숨을 거둔다
+    at(c, t, { breath: 0 }, p.end && p.end !== "," ? 0.11 : 0.07);
+    t += 0.07;
+    const pause = (p.end === "," ? 0.17 : p.end ? 0.42 : 0.13) * c.rk;
+    if (c.held) {
+      // 닫아 둔 받침은 소리 없이 푼다: 코로 압력을 빼고 나서 연다
+      at(c, t + 0.03, { velum: 0.5 }, 0.04);
+      at(c, t + 0.08, { tipDia: TIP_OFF, lips: NEUTRAL.lips, tension: opts.tension }, 0.05);
+      at(c, t + 0.12, { velum: 0 }, 0.05);
+      c.held = null;
+    }
+    if (natural && pi < phrases.length - 1 && p.end && p.end !== ",") {
+      // 문장 사이에 숨을 들이쉰다: 성대를 벌리고 입을 조금 연 채 폐 압력을 음수로
+      const t0 = t + 0.06, t1 = t + pause - 0.09;
+      at(c, t0, { voice: 0, tongueX: NEUTRAL.tongueX, tongueD: NEUTRAL.tongueD, round: 0, lips: 0.45, tipDia: TIP_OFF, velum: 0.35 }, 0.07);
+      at(c, t0 + 0.03, { breath: -0.22 }, 0.09);
+      at(c, t1 - 0.07, { breath: 0 }, 0.07);
+      at(c, t1, { voice: 1, velum: 0 }, 0.06);
+    }
+    t += pause;
   });
   // 끝나면 성도를 쉬는 자세로
-  at(c, t, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, aspiration: opts.aspiration, tension: opts.tension }, 0.1);
+  at(c, t, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: rough0 }, 0.1);
   c.frames.sort((a, b) => a.t - b.t);
   return { frames: c.frames, marks: c.marks, syllables, duration: t };
 }
@@ -310,11 +513,11 @@ export function midiHz(m: number) { return 440 * Math.pow(2, (m - 69) / 12); }
  * 자음은 음표 시작 앞에 미리 내보내 모음이 박자에 맞게 한다.
  */
 export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): Plan {
-  const c: Ctx = { frames: [], marks: [], o: opts, rk: 0.85, phrase: 0 };
+  const c: Ctx = { frames: [], marks: [], o: opts, rk: 0.85, phrase: 0, held: null, tipUntil: 0 };
   const syllables: SylTime[] = [];
   const beat = 60 / opts.bpm;
   let t = 0.35;
-  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, tipDia: TIP_OFF, velum: 0, vibrato: 0, vibratoRate: 5.3 }, 0);
+  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: opts.rough ?? 0.08, tipDia: TIP_OFF, velum: 0, fric: 1, vibrato: 0, vibratoRate: 5.3 }, 0);
   let li = 0;
   let sounding = false;
   let lastShape: VowelShape = NEUTRAL;
@@ -345,8 +548,10 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
     pre = onsetLens.reduce((a, b) => a + b, 0);
     let tc = t - Math.min(pre, D * 0.5);
     if (!sounding) {
-      at(c, tc - 0.08, { ...shapeSet(nextShape(segs, -1)), pitch: f }, 0.05);
-      at(c, tc - 0.04, { breath: opts.breath }, 0.06);
+      at(c, tc - 0.08, { ...shapeSet(nextShape(segs, -1)), pitch: f, voice: 1, tension: opts.tension }, 0.05);
+      // 자음으로 시작하면 입이 막힌 뒤에 숨을 민다
+      const first = onset[0] && PHONES[baseSymbol(onset[0].sym)];
+      at(c, first && OBSTRUENT.has(first.manner) ? tc + 0.02 : tc - 0.04, { breath: opts.breath }, 0.06);
     }
     for (let k = 0; k < onset.length; k++) {
       tc += emitConsonant(c, segs, k, tc, { initial: !sounding && k === 0, coda: false, final: false, stressedNext: true, afterS: false });
@@ -361,7 +566,12 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
     if (vowel) {
       const def = PHONES[baseSymbol(vowel.sym)];
       lastShape = def.shape!;
-      at(c, tv, { ...shapeSet(lastShape), tipDia: TIP_OFF, voice: 1, aspiration: opts.aspiration, fric: 0.15, velum: 0 }, 0.05);
+      const lastOnset = onset.length ? PHONES[baseSymbol(onset[onset.length - 1].sym)] : undefined;
+      const set: Partial<Params> = { ...shapeSet(lastShape), tipDia: TIP_OFF, aspiration: opts.aspiration, velum: 0 };
+      if (!lastOnset || !OBSTRUENT.has(lastOnset.manner) || glides.length || c.held) set.voice = 1;
+      at(c, tv, set, 0.05);
+      at(c, tv + 0.03, { tension: opts.tension }, 0.1);
+      c.held = null;
       c.marks.push({ t: tv, dur: vEnd - tv, sym: baseSymbol(vowel.sym), syl: ni, phrase: 0, text: vowel.text ?? segs[0]?.text, manner: "vowel" });
     }
     syllables.push({ t, end: t + D, phrase: 0, text: melisma ? "~" : segs.find((s) => s.text)?.text, hz: f });
@@ -373,10 +583,11 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
     const nx = notes[ni + 1];
     if (!nx || nx.midi === null) {
       at(c, t - 0.04, { breath: 0, vibrato: 0 }, 0.08);
+      if (c.held) { at(c, t + 0.06, { tipDia: TIP_OFF, lips: NEUTRAL.lips, tension: opts.tension }, 0.05); c.held = null; }
       sounding = false;
     }
   }
-  at(c, t + 0.1, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, vibrato: 0 }, 0.1);
+  at(c, t + 0.1, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, tension: opts.tension, vibrato: 0 }, 0.1);
   c.frames.sort((a, b) => a.t - b.t);
   return { frames: c.frames, marks: c.marks, syllables, duration: t + 0.2 };
 }

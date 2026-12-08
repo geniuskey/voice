@@ -141,6 +141,7 @@ export function initSpeak() {
     aspiration: ui.voice.aspiration,
     tension: ui.voice.tension,
     voicing: ui.voice.voicing,
+    rough: ui.voice.engine.rough,
   });
 
   const preview = () => {

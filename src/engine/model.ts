@@ -3,9 +3,9 @@
 
 export const PARAM_KEYS = [
   "pitch", // 기본 주파수 Hz
-  "voice", // 성대 진동 0..1 (0이면 무성)
-  "breath", // 폐 압력·음량 0..1
-  "aspiration", // 성문 난류(숨소리) 0..1
+  "voice", // 성대를 모으는 정도 0(벌림·무성)..1(모음). 떨림은 압력 차가 있어야 생긴다
+  "breath", // 폐 압력 −0.4(들숨)..1 (1 = 약 10 cmH2O)
+  "aspiration", // 숨소리 0..1: 성대 뒤쪽 틈과 성문 난류의 세기
   "tension", // 성대 긴장 0(느슨·숨섞임)..1(압착·밝음)
   "vibrato", // 비브라토 깊이(반음)
   "vibratoRate", // 비브라토 속도 Hz
@@ -27,6 +27,35 @@ export type Params = Record<ParamKey, number>;
 
 export const TIP_OFF = 3;
 export const SOUND_SPEED = 350; // m/s, 따뜻하고 습한 날숨
+
+// ── 공기와 조직의 물리 상수(cgs: cm·g·s, 압력 dyn/cm², 흐름 cm³/s) ──
+export const C_CM = SOUND_SPEED * 100; // 음속 cm/s
+export const RHO = 0.00114; // 공기 밀도 g/cm³
+export const RHO_C = RHO * C_CM; // 단위 면적의 특성 임피던스
+export const MU = 1.86e-4; // 공기 점성 g/(cm·s)
+export const P_UNIT = 10000; // breath 1 = 10,000 dyn/cm² ≈ 10.2 cmH2O
+/** 성도 벽(볼·인두 조직)의 단위 면적 질량·저항·탄성 (Ishizaka 등 1975의 이완된 볼 값 근처) */
+export const WALL = { mass: 2.1, res: 1050, stiff: 8e4 };
+/** 벽 전체 넓이(cm²). 입을 막았을 때의 공명이 약 190 Hz가 되는 값 */
+export const wallSurface = (lengthCm: number) => 3.9 * lengthCm;
+/** 지름(cm) → 단면적(cm²) */
+export const areaOf = (d: number) => 0.7853981633974483 * d * d;
+/** 피스톤 방사 부하(Flanagan): 저항 Rr = RAD_R·ρc/A 와 관성 Lr 의 병렬. 시정수 Lr/Rr = RAD_TAU·a/c (a는 구멍 반지름) */
+export const RAD_R = 128 / (9 * Math.PI * Math.PI);
+export const RAD_TAU = 8 / (3 * Math.PI) / RAD_R;
+/** 파동이 구간 하나를 지날 때 남는 비율(점성·열 손실). 코안은 표면적이 넓어 더 잃는다 */
+export const TRACT_LOSS = 0.9994;
+export const NOSE_LOSS = 0.992;
+/** 높은 소리일수록 더 잃게 하는 구간별 1차 저역 필터 계수 */
+export const HF_K = 0.975;
+/** 벽의 떨림을 대표하는 가지가 달리는 자리(성문=0, 입술=1) */
+export const WALL_AT = [0.1, 0.25, 0.36, 0.55, 0.72, 0.86];
+/** 코곁굴(부비동): 코안 옆에 달린 헬름홀츠 공명기(어른 남성 기준 약 510 Hz). 콧소리 특유의 골을 만든다 */
+export const SINUS = { at: 0.38, mass: 0.00684, res: 8, stiff: 69900 };
+export function sinusFor(lengthCm: number) {
+  const b = lengthCm / 17.2;
+  return { mass: SINUS.mass / b, res: SINUS.res / b, stiff: SINUS.stiff / (b * b * b) };
+}
 export const NOSE_X = 0.44; // 비강이 갈라지는 지점(성문=0, 입술=1)
 export const MAX_SECTIONS = 72;
 
@@ -54,7 +83,7 @@ export const DEFAULTS: Params = {
 export const RANGES: Record<ParamKey, [number, number]> = {
   pitch: [40, 1100],
   voice: [0, 1],
-  breath: [0, 1],
+  breath: [-0.4, 1],
   aspiration: [0, 1],
   tension: [0, 1],
   vibrato: [0, 1.5],
@@ -87,6 +116,21 @@ export function noseSectionsFor(n: number): number {
   return Math.max(10, Math.round(n * 0.62));
 }
 
+/** 벽 가지가 달리는 접합 번호(연구개 접합과 겹치지 않게) */
+export function wallJunctions(n: number): number[] {
+  const noseAt = Math.round(NOSE_X * n);
+  const out: number[] = [];
+  for (const x of WALL_AT) {
+    let j = Math.max(4, Math.min(n - 2, Math.round(x * n)));
+    while (j === noseAt || out.includes(j)) j++;
+    out.push(j);
+  }
+  return out;
+}
+
+/** 코곁굴 가지가 달리는 코안 접합 번호 */
+export const sinusJunction = (nn: number) => Math.max(2, Math.round(SINUS.at * nn));
+
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
@@ -94,11 +138,16 @@ const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 export function tractDiameters(p: Params, n: number, out: Float64Array | Float32Array): void {
   const x0 = p.tongueX, dmin = p.tongueD;
   // 혀가 한쪽을 좁히면 반대쪽은 그만큼 넓어진다(부피 보상). Stevens–House 3변수 모델을 매끄럽게 한 꼴
+  // 목 안쪽(인두)을 좁히는 낮은 모음은 턱이 내려가 입안이 더 크게 열린다
   const dfar = 1.5 + Math.max(0, 1.5 - dmin) * 0.6;
-  const W = 0.3;
+  // 낮은 모음은 혀뿌리가 목 안쪽(인두)을 길게 좁힌다
+  const W = 0.3 + 0.2 * smooth((0.45 - x0) / 0.25);
   const lipStart = 0.9;
   const roundLen = 0.04 * p.round; // 둥글린 입술은 앞으로 나와 관이 길어진 효과
-  const lipOpen = p.lips * lerp(2.4, 1.5, p.round);
+  const lipOpen = p.lips * lerp(2.9, 1.5, p.round);
+  // 입안은 이를 지나 입술 틈으로 차츰 좁아진다. 펴진 입술은 끝의 짧은 틈이고, 둥글리면 좁은 관이 길어진다
+  const lipFrom = lipStart - roundLen - 0.02;
+  const lipSpan = 0.105 - 0.6 * roundLen;
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) / n;
     let d: number;
@@ -113,10 +162,7 @@ export function tractDiameters(p: Params, n: number, out: Float64Array | Float32
       const edge = smooth((x - 0.07) / 0.08) * smooth((lipStart + 0.02 - x) / 0.06);
       d = lerp(1.5, tongue, edge);
     }
-    if (x >= lipStart - roundLen) {
-      const t = smooth((x - (lipStart - roundLen - 0.02)) / 0.04);
-      d = lerp(d, lipOpen, t);
-    }
+    if (x >= lipFrom) d = lerp(d, lipOpen, smooth((x - lipFrom) / lipSpan));
     if (p.tipDia < TIP_OFF) {
       const dist = Math.abs(x - p.tipPos) * n; // 구간 단위 거리
       const bowl = p.tipDia + 0.35 * Math.max(0, dist - 0.6) ** 2;
@@ -130,8 +176,9 @@ export function tractDiameters(p: Params, n: number, out: Float64Array | Float32
 export function noseDiameters(nn: number, velum: number, out: Float64Array | Float32Array): void {
   for (let i = 0; i < nn; i++) {
     const x = i / (nn - 1);
-    let d = x < 0.5 ? lerp(0.6, 1.4, x / 0.5) : lerp(1.4, 0.9, (x - 0.5) / 0.5);
-    if (i === 0) d = velum * 0.55;
+    // 코인두는 넓고, 코선반이 있는 가운데는 조금 좁고, 콧구멍에서 다시 좁아진다
+    let d = x < 0.18 ? lerp(1.1, 1.6, x / 0.18) : x < 0.7 ? lerp(1.6, 1.3, (x - 0.18) / 0.52) : lerp(1.3, 0.85, (x - 0.7) / 0.3);
+    if (i === 0) d = velum * 0.95; // 연구개가 내려와 열린 입구
     out[i] = d;
   }
 }

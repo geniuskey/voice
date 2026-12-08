@@ -24,9 +24,9 @@ const GROUPS: { title: string; items: Ctl[] }[] = [
     items: [
       { key: "pitch", name: "음높이", hint: "성대가 1초에 떨리는 횟수", min: 50, max: 900, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
       { key: "breathLevel", name: "숨(폐 압력)", hint: "세게 내쉴수록 소리가 커진다", min: 0.1, max: 1, step: 0.01, fmt: pct },
-      { key: "tension", name: "성대 긴장", hint: "느슨하면 부드럽고, 조이면 밝고 날카롭다", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "aspiration", name: "숨소리", hint: "성문 틈으로 새는 바람 소리", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "voice", name: "성대 진동", hint: "0이면 성대가 떨리지 않는다(속삭임·무성음)", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "tension", name: "성대 긴장", hint: "느슨하면 부드럽고, 조이면 밝고 날카롭다. 끝까지 조이면 꽉 붙어 떨림이 멈춘다(된소리·속삭임)", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "aspiration", name: "숨소리", hint: "성대 뒤쪽(연골 사이) 틈으로 새는 바람", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "voice", name: "성대 모음", hint: "성대를 붙이는 정도. 벌리면 떨림이 잦아들고 숨만 지나간다(무성음·ㅎ)", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "rough", name: "거칠기", hint: "주기마다 흔들리는 정도(지터·시머)", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "vibrato", name: "비브라토", hint: "음높이를 주기적으로 흔든다(반음)", min: 0, max: 1.2, step: 0.01, fmt: (v) => `±${v.toFixed(2)} 반음` },
       { key: "vibratoRate", name: "비브라토 빠르기", hint: "초당 흔들림 횟수", min: 3, max: 8, step: 0.1, fmt: (v) => `${v.toFixed(1)} Hz` },
@@ -109,17 +109,19 @@ export function syncSliders(p: Params) {
 }
 
 // ─── 자음 패드: 누르고 있는 동안 막거나 좁힌다 ───
-interface Cons { label: string; ipa: string; set: Partial<Params>; release?: Partial<Params>; burst?: boolean; asp?: boolean }
+// 소리는 엔진의 공기 흐름이 만든다. 여기서는 입과 성대의 자세만 정한다:
+// 막으면 입안 압력이 차오르고, 떼면 터지고, 성대를 벌려 두었으면 다시 모일 때까지 숨이 샌다
+interface Cons { label: string; ipa: string; set: Partial<Params>; burst?: boolean; asp?: boolean }
 const CONS: Cons[] = [
-  { label: "ㅁ", ipa: "m", set: { lips: 0, velum: 1 } },
-  { label: "ㄴ", ipa: "n", set: { tipPos: 0.89, tipDia: 0, velum: 1 } },
-  { label: "ㅇ", ipa: "ŋ", set: { tipPos: 0.65, tipDia: 0, velum: 1 } },
-  { label: "ㄹ", ipa: "l", set: { tipPos: 0.88, tipDia: 0.4, fric: 0 } },
-  { label: "ㅅ", ipa: "s", set: { tipPos: 0.89, tipDia: 0.15, voice: 0, fric: 1.1 } },
-  { label: "ㅎ", ipa: "h", set: { voice: 0, aspiration: 1 } },
-  { label: "ㅂ", ipa: "p", set: { lips: 0, velum: 0 }, burst: true },
-  { label: "ㄷ", ipa: "t", set: { tipPos: 0.89, tipDia: 0, velum: 0 }, burst: true },
-  { label: "ㄱ", ipa: "k", set: { tipPos: 0.65, tipDia: 0, velum: 0 }, burst: true },
+  { label: "ㅁ", ipa: "m", set: { lips: 0, velum: 0.9 } },
+  { label: "ㄴ", ipa: "n", set: { tipPos: 0.89, tipDia: 0, velum: 0.9 } },
+  { label: "ㅇ", ipa: "ŋ", set: { tipPos: 0.65, tipDia: 0, velum: 0.9 } },
+  { label: "ㄹ", ipa: "l", set: { tipPos: 0.88, tipDia: 0.55 } },
+  { label: "ㅅ", ipa: "s", set: { tipPos: 0.89, tipDia: 0.38, voice: 0 } },
+  { label: "ㅎ", ipa: "h", set: { voice: 0.3 } },
+  { label: "ㅂ", ipa: "p", set: { lips: 0, velum: 0, voice: 0.3 }, burst: true },
+  { label: "ㄷ", ipa: "t", set: { tipPos: 0.89, tipDia: 0, velum: 0, voice: 0.3 }, burst: true },
+  { label: "ㄱ", ipa: "k", set: { tipPos: 0.65, tipDia: 0, velum: 0, voice: 0.3 }, burst: true },
   { label: "ㅍ", ipa: "pʰ", set: { lips: 0, velum: 0, voice: 0 }, burst: true, asp: true },
   { label: "ㅌ", ipa: "tʰ", set: { tipPos: 0.89, tipDia: 0, velum: 0, voice: 0 }, burst: true, asp: true },
   { label: "ㅋ", ipa: "kʰ", set: { tipPos: 0.65, tipDia: 0, velum: 0, voice: 0 }, burst: true, asp: true },
@@ -148,11 +150,12 @@ function buildConsonants(root: HTMLElement) {
       b.classList.remove("on");
       const back = saved;
       saved = null;
-      if (c.asp) {
-        // 거센소리: 터진 뒤 잠깐 성대가 쉬고 숨이 나온다
-        setParams({ ...restoreShape(back), aspiration: 1, voice: 0 }, 0.01);
-        setTimeout(() => setParams({ aspiration: ui.voice.aspiration, voice: ui.voice.voicing }, 0.03), 75);
-      } else setParams(restoreShape(back), c.burst ? 0.012 : 0.04);
+      if (c.burst) {
+        // 입이 먼저 터지고 성대는 조금 뒤에 다시 모인다. 벌어져 있던 만큼 숨이 새고(VOT), 거센소리는 더 늦게 모인다
+        const { voice, ...shape } = restoreShape(back);
+        setParams(shape, 0.012);
+        setTimeout(() => setParams({ voice: voice ?? 1 }, c.asp ? 0.09 : 0.06), c.asp ? 40 : 8);
+      } else setParams(restoreShape(back), 0.04);
       if (!ui.sustain && !pointerHeld) setTimeout(() => soundOff(), c.burst ? 260 : 120);
     };
     b.addEventListener("pointerdown", down);

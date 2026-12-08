@@ -1,7 +1,17 @@
-// 성도 보기: 옆에서 본 머리 단면(성대→인두→입안→입술, 연구개와 코안)과 펼친 관.
-// 입천장·인두 뒷벽은 고정하고 혀 쪽 벽과 턱·입술·연구개·성대만 움직인다.
+// 성도 보기: 옆에서 본 머리·목의 정중 단면(해부 그림)과 펼친 관.
+// 뼈·뇌·목뼈처럼 움직이지 않는 조직은 한 번 그려 두고, 턱·혀·입술·연구개·후두덮개·성대와
+// 공기 길의 소리 압력만 매 프레임 다시 그린다. 그림 좌표는 cm이고 변환 행렬로 화면에 맞춘다.
 import { NOSE_X, TIP_OFF, type Params } from "../../engine/model.ts";
 import { alpha, color, mix, reducedMotion, surface, type Surface } from "./canvas.ts";
+import {
+  ARY_FRONT, C, F_HINGE, F_HYPO, F_PORT, GLOTTIS, HYOID, HYPO_POCKET, JAW_ARM, JAW_PIVOT, K, LAYER, LIP_X, LOWER_CROWN, LOWER_PULP,
+  LOWER_TOOTH, MANDIBLE, MENTAL_SPINE, NARIS, NASAL, NOSE, PETIOLE, SKIN_LOWER, SKIN_REST, THYROID, TRACHEA_BACK, TRACHEA_FRONT,
+  UPPER_CROWN, UPPER_PULP, UPPER_TOOTH, VIEW, WALL, boneFill, muscleFill, offset, paintCavity, paintStatic, warp,
+} from "./anatomy.ts";
+import {
+  blob, clamp01, curve, darken, ellipse, fillTex, getTiles, lerp, lighten, luma, mixHex, pattern, poly, rgba, ribbon, smooth, spline, stroke, trace,
+  type Brush, type P,
+} from "./paint.ts";
 
 export interface Snapshot {
   n: number;
@@ -9,207 +19,177 @@ export interface Snapshot {
   noseAt: number;
   diameter: ArrayLike<number>;
   nose: ArrayLike<number>;
+  /** 구간별 음압(1 ≈ 10 cmH2O). 막힌 곳 뒤에 쌓인 압력도 들어 있다 */
   pressure: ArrayLike<number>;
   nosePressure: ArrayLike<number>;
   glottis: ArrayLike<number>;
   params: Params;
   level: number;
+  /** 성대돌기 사이 틈(cm). 없으면 파라미터로 어림한다 */
+  abduct?: number;
+  /** 성대 떨림의 상대 크기 0..1 */
+  vibAmp?: number;
+  /** 성문을 지나는 평균 흐름(L/s). 음수면 들숨 */
+  flow?: number;
+  /** 성문 아래 압력과 입안 압력(1 ≈ 10 cmH2O) */
+  subP?: number;
+  oralP?: number;
 }
 
-type P = [number, number];
+interface Layers { key: string; scale: number; wcm: number; hcm: number; stat: HTMLCanvasElement; cav: HTMLCanvasElement }
 
-function catmull(pts: P[], segs = 24): P[] {
-  const out: P[] = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
-    for (let k = 0; k < segs; k++) {
-      const t = k / segs, t2 = t * t, t3 = t2 * t;
-      out.push([
-        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
-        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
-      ]);
-    }
-  }
-  out.push(pts[pts.length - 1]);
-  return out;
-}
+const SCOPE = { x: 8.05, y: 9.5, r: 1.58 }; // 위에서 본 성대 그림 자리(턱 아래 빈 곳)
+const GLOW = [255, 196, 118];
+/** 압력을 빛의 세기로: 모음은 은은하게, 막힌 곳 뒤는 환하게 */
+const glowOf = (p: number) => clamp01(Math.sqrt(Math.max(0, p) / 0.6));
+const add = (a: P, b: P, k = 1): P => [a[0] + b[0] * k, a[1] + b[1] * k];
+const mid = (a: P, b: P, t = 0.5): P => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
 
-class Path {
-  pts: P[];
-  cum: number[];
-  len: number;
-  constructor(ctrl: P[]) {
-    this.pts = catmull(ctrl);
-    this.cum = [0];
-    for (let i = 1; i < this.pts.length; i++) {
-      const [ax, ay] = this.pts[i - 1], [bx, by] = this.pts[i];
-      this.cum.push(this.cum[i - 1] + Math.hypot(bx - ax, by - ay));
-    }
-    this.len = this.cum[this.cum.length - 1];
-  }
-  /** 길이 비율 s(0..1)의 위치와 단위 법선 */
-  at(s: number): { x: number; y: number; nx: number; ny: number } {
-    const target = Math.max(0, Math.min(1, s)) * this.len;
-    let lo = 0, hi = this.cum.length - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (this.cum[m] < target) lo = m; else hi = m; }
-    const seg = this.cum[hi] - this.cum[lo] || 1;
-    const t = (target - this.cum[lo]) / seg;
-    const [ax, ay] = this.pts[lo], [bx, by] = this.pts[hi];
-    const tx = (bx - ax) / seg, ty = (by - ay) / seg;
-    return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, nx: -ty, ny: tx };
-  }
-  /** 점 (x, y)에 가장 가까운 곳의 길이 비율 */
-  nearest(x: number, y: number): number {
-    let best = 0, bd = Infinity;
-    this.pts.forEach(([px, py], i) => { const d = Math.hypot(px - x, py - y); if (d < bd) { bd = d; best = i; } });
-    return this.cum[best] / this.len;
-  }
-}
-
-// 옆에서 본 머리 단면. 단위는 cm, x는 얼굴 쪽(오른쪽), y는 아래쪽.
-// 원점은 입천장 높이의 인두 뒷벽. 어른(성도 17 cm) 기준 치수이고 체격에 따라 통째로 줄인다.
-
-/** 고정 벽: 성문 뒤쪽 → 인두 뒷벽 → 연구개 아랫면 → 입천장 → 윗잇몸 → 윗입술 */
-const WALL = new Path([
-  [1.3, 8.8], [1.05, 7.9], [0.4, 6.8], [0.1, 5.5], [0.0, 4.0], [0.05, 2.6], [0.45, 1.3], [1.3, 0.3],
-  [2.5, -0.35], [3.7, -0.65], [5.2, -0.8], [6.5, -0.5], [7.25, 0.15], [7.65, 0.8], [8.4, 1.1], [9.2, 1.3],
-]);
-const F_PORT = WALL.nearest(0.45, 1.3); // 코안이 갈라지는 곳
-const F_VEND = WALL.nearest(0.95, 0.68); // 연구개 몸통이 끝나는 곳
-const F_HINGE = WALL.nearest(3.7, -0.65); // 경구개 뒤끝(연구개가 매달린 곳)
-const F_TEETH = WALL.nearest(7.65, 0.8); // 윗앞니 뒤
-const LIP_X = 0.9; // 모델에서 입술이 시작하는 곳
-
-/** 모델의 위치(성문 0, 입술 1)를 벽 곡선의 길이 비율로 옮긴다 */
-function warp(s: number): number {
-  if (s <= NOSE_X) return (s / NOSE_X) * F_PORT;
-  if (s <= LIP_X) return F_PORT + ((s - NOSE_X) / (LIP_X - NOSE_X)) * (F_TEETH - F_PORT);
-  return F_TEETH + ((s - LIP_X) / (1 - LIP_X)) * (1 - F_TEETH);
-}
-
-/** 코안: 인두 위쪽(코인두)을 지나 입천장 위를 따라 콧구멍까지 */
-const NOSE = new Path([
-  [0.72, 1.3], [0.9, 0.35], [1.3, -0.85], [2.15, -1.7], [3.5, -2.05], [5.5, -2.1], [7.6, -1.95], [9.3, -1.65], [10.15, -1.3], [10.55, -0.85],
-]);
-
-const JAW_PIVOT: P = [1.2, -2.6]; // 턱관절
-const JAW_ARM = 7.84; // 턱관절에서 아랫앞니 끝까지
-
-// 얼굴 윤곽: 아랫입술 아래부터 시계 방향으로 한 바퀴(입술 두 점은 그릴 때 끼운다). 세 번째 값은 턱을 따라 움직이는 정도
-const SKIN_LOWER: [number, number, number][] = [
-  [8.6, 3.4, 1], [9.0, 4.9, 1], [8.35, 6.25, 1], [6.5, 6.95, 0.8], [4.9, 7.2, 0.4],
-];
-const SKIN_REST: P[] = [
-  [4.0, 7.6], [3.3, 8.55], [3.15, 9.5], [3.3, 10.6], [3.4, 12.8], [-7.8, 12.8], [-7.4, 9], [-7.2, 6.5], [-7.4, 4.6],
-  [-8.5, 2.4], [-9.6, -0.5], [-10.1, -3.5], [-9.6, -7], [-7, -10.5], [0, -12.5], [7.5, -11], [9.1, -9], [9.45, -7.6],
-  [9.55, -6.3], [9.0, -5.2], [9.75, -3.4], [11.25, -1.55], [11.2, -1.05], [9.8, -0.6], [9.5, 0.05],
-];
-const VIEW = { x0: -10.3, x1: 11.6, y0: -7.6, y1: 11.6, fadeTop: -5.8, fadeBottom: 10.2 };
-
-const VERTEBRAE: [number, number, number, number][] = [
-  [-1.25, 0.75, 1.5, 1.6], [-1.2, 2.6, 1.5, 1.3], [-1.15, 4.25, 1.5, 1.3], [-1.15, 5.9, 1.5, 1.3],
-  [-1.2, 7.55, 1.5, 1.3], [-1.3, 9.2, 1.55, 1.3], [-1.45, 10.85, 1.6, 1.3],
-];
-const PALATE_BONE: P[] = [[3.65, -1.2], [5.5, -1.4], [7.5, -1.32], [8.4, -1.02], [8.14, -0.2], [8.05, 0.55], [7.6, 0.35], [7.2, -0.1], [6.5, -0.68], [5.2, -0.98], [3.75, -0.86]];
-const UPPER_TOOTH: P[] = [[7.58, 0.3], [7.98, 0.36], [8.14, 1.1], [7.99, 1.62], [7.8, 1.22], [7.62, 0.8]];
-const LOWER_TOOTH: P[] = [[7.74, 1.72], [7.92, 2.2], [7.85, 2.95], [7.5, 2.95], [7.54, 2.25]];
-const MANDIBLE: P[] = [[7.45, 2.45], [7.95, 2.5], [8.3, 3.6], [8.45, 5.0], [8.0, 5.9], [7.25, 5.75], [6.95, 4.8], [7.15, 3.5]];
-const THYROID: P[] = [[2.08, 7.75], [2.45, 7.7], [2.78, 8.4], [2.5, 9.12], [2.12, 9.08], [2.02, 8.6]];
-const TRACHEA_BACK: P[] = [[1.3, 8.8], [1.2, 9.3], [1.25, 10.2], [1.35, 12.2]];
-const TRACHEA_FRONT: P[] = [[1.92, 8.8], [2.3, 9.25], [2.55, 9.9], [2.65, 12.2]];
-const GULLET: P[] = [[0.3, 7.0], [0.62, 8.2], [0.72, 9.5], [0.8, 12.2]];
-const SCOPE = { x: -4.75, y: 8.0, r: 1.95 }; // 위에서 본 성대 그림 자리(목덜미 쪽 빈 곳)
-
-const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const smooth = (t: number) => { const c = clamp01(t); return c * c * (3 - 2 * c); };
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-function catmullClosed(pts: P[], segs = 10): P[] {
-  const m = pts.length, out: P[] = [];
-  for (let i = 0; i < m; i++) {
-    const p0 = pts[(i + m - 1) % m], p1 = pts[i], p2 = pts[(i + 1) % m], p3 = pts[(i + 2) % m];
-    for (let k = 0; k < segs; k++) {
-      const t = k / segs, t2 = t * t, t3 = t2 * t;
-      out.push([
-        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
-        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
-      ]);
-    }
-  }
-  return out;
-}
-
-/** 두 "#rrggbb" 색을 섞어 "#rrggbb"로 */
-function blend(a: string, b: string, t: number): string {
-  const pa = a.match(/[\da-f]{2}/gi)!.map((x) => parseInt(x, 16));
-  const pb = b.match(/[\da-f]{2}/gi)!.map((x) => parseInt(x, 16));
-  return "#" + pa.map((v, i) => Math.round(v + (pb[i] - v) * t).toString(16).padStart(2, "0")).join("");
-}
-const luma = (hex: string) => { const c = hex.match(/[\da-f]{2}/gi)!.map((x) => parseInt(x, 16)); return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255; };
+// 움직이지 않는 벽(한 번만 계산)
+const WALL_H: P = (() => { const c = WALL.at(F_HYPO); return [c.x, c.y] as P; })();
+const POST_STATIC = spline([...TRACHEA_BACK.slice().reverse(), ...ARY_FRONT, ...HYPO_POCKET, WALL_H], false, 6);
+const ANT_STATIC = spline([GLOTTIS.ant, ...TRACHEA_FRONT], false, 6);
+const TIP_REST: P = [1.78, 5.36];
+// Path2D는 브라우저에만 있으므로 처음 그릴 때 만든다
+let nasalPath: Path2D | null = null, narisPath: Path2D | null = null;
+const S_HYPO = (F_HYPO / F_PORT) * NOSE_X;
 
 export class TractView {
   s: Surface;
   mode: "sagittal" | "tube" = "sagittal";
   labels = true;
-  private pmax = 0.02;
-  private abduct = 1; // 성대가 벌어진 정도(1이면 숨 쉬는 자세)
+  private layers: Layers | null = null;
+  private wantKey = "";
+  private wantSince = 0;
+  private glow = document.createElement("canvas");
+  private abduct = 0.43; // 성대돌기 사이 틈(cm)
   private cycle = 0; // 느리게 보여 주는 떨림의 위상
   private last = 0;
+  private sig = ""; // 마지막으로 그린 모습(같으면 다시 그리지 않는다)
+  private tags = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>(); // 미리 그려 둔 이름표
+  private tagKey = "";
+  private painted = 0;
   constructor(el: HTMLCanvasElement) {
     this.s = surface(el);
   }
 
   draw(snap: Snapshot) {
-    const { g, w, h } = this.s;
-    g.clearRect(0, 0, w, h);
-    // 소리 압력 색의 기준값을 천천히 따라간다
-    let pm = 0;
-    for (let i = 0; i < snap.n; i++) pm = Math.max(pm, snap.pressure[i] ?? 0);
-    this.pmax = Math.max(0.004, this.pmax * 0.97 + pm * 0.03, pm * 0.6);
-    if (this.mode === "tube") this.drawTube(snap);
-    else this.drawSagittal(snap);
+    if (this.mode === "tube") {
+      const { g, w, h } = this.s;
+      this.sig = "";
+      g.clearRect(0, 0, w, h);
+      this.drawTube(snap);
+    } else this.drawSagittal(snap);
   }
 
   private pcol(p: number) {
-    const t = Math.min(1, p / this.pmax);
-    return mix(color("--air"), color("--accent"), Math.pow(t, 0.8) * 0.85);
+    return mix(color("--air"), color("--accent"), Math.pow(glowOf(p), 0.8) * 0.85);
+  }
+
+  /** 움직이지 않는 조직을 지금 배율로 그려 둔다. 배율이 바뀌는 동안에는 있던 그림을 늘여 쓴다 */
+  private ensureLayers(scale: number): Layers {
+    const key = (Math.round(scale * 16) / 16).toFixed(3);
+    const now = performance.now();
+    if (this.layers?.key === key) return this.layers;
+    if (this.layers) {
+      if (this.wantKey !== key) { this.wantKey = key; this.wantSince = now; }
+      if (now - this.wantSince < 140) return this.layers;
+    }
+    const cmW = LAYER.x1 - LAYER.x0, cmH = LAYER.y1 - LAYER.y0;
+    const sc = Math.min(scale, Math.sqrt(14e6 / (cmW * cmH)));
+    const W = Math.ceil(cmW * sc), H = Math.ceil(cmH * sc);
+    const make = () => {
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const g = c.getContext("2d")!;
+      g.setTransform(sc, 0, 0, sc, -LAYER.x0 * sc, -LAYER.y0 * sc);
+      return { c, b: { g, px: this.s.dpr / sc, t: getTiles() } as Brush };
+    };
+    const cav = make(), stat = make();
+    paintCavity(cav.b);
+    // 살갗 밑 지방을 바탕으로 깔아 둔다(윤곽으로 잘라 쓰므로 층 전체를 덮는다)
+    const all = new Path2D();
+    all.rect(LAYER.x0, LAYER.y0, cmW, cmH);
+    fillTex(stat.b, all, C.fat, stat.b.t.fat, 1.5, 0.9);
+    paintStatic(stat.b, cav.c);
+    this.layers = { key, scale: sc, wcm: W / sc, hcm: H / sc, stat: stat.c, cav: cav.c };
+    return this.layers;
   }
 
   private drawSagittal(snap: Snapshot) {
-    const { g, w, h } = this.s;
+    const { g, w, h, dpr } = this.s;
     const params = snap.params;
     const n = snap.n, nn = snap.nn;
     // 체격(성도 길이)에 따라 머리 크기도 바뀐다
     const body = Math.max(0.62, Math.min(1.12, params.length / 17.2));
-    const u = Math.min(w / (VIEW.x1 - VIEW.x0 + 0.4), h / (VIEW.y1 - VIEW.y0 + 0.2)) * body; // 그림 1 cm의 픽셀 수
-    const ox = w / 2 - ((VIEW.x0 + VIEW.x1) / 2) * u, oy = h / 2 - ((VIEW.y0 + VIEW.y1) / 2) * u;
+    // 가장 큰 체격이 화면에 꽉 차도록 맞춘다(어른은 조금 여유를 두고, 아이는 눈에 띄게 작게)
+    const vis = body < 1 ? lerp(0.62, 0.94, (body - 0.62) / 0.38) : lerp(0.94, 1, (body - 1) / 0.12);
+    const u = Math.min(w / (VIEW.x1 - VIEW.x0 + 0.4), h / (VIEW.y1 - VIEW.y0 + 0.2)) * vis; // 그림 1 cm의 픽셀 수
+    // 미리 그린 층이 화면 픽셀에 딱 맞게 놓이도록 원점을 반올림한다
+    const snapTo = (o: number, edge: number) => Math.round((o + edge * u) * dpr) / dpr - edge * u;
+    const ox = snapTo(w / 2 - ((VIEW.x0 + VIEW.x1) / 2) * u, LAYER.x0), oy = snapTo(h / 2 - ((VIEW.y0 + VIEW.y1) / 2) * u, LAYER.y0);
     const X = (x: number) => ox + x * u, Y = (y: number) => oy + y * u;
-    const T = (p: P): P => [X(p[0]), Y(p[1])];
-    const pxPerCm = (WALL.len * u) / params.length; // 모델 지름 1 cm의 픽셀 수
+    const px = 1 / u;
+    const layers = this.ensureLayers(u * dpr);
+    const exact = Math.abs(layers.scale - u * dpr) < 1e-6;
+    const blit = (img: HTMLCanvasElement) => {
+      if (!exact) { g.drawImage(img, LAYER.x0, LAYER.y0, layers.wcm, layers.hcm); return; }
+      g.save();
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(img, Math.round((ox + LAYER.x0 * u) * dpr), Math.round((oy + LAYER.y0 * u) * dpr));
+      g.restore();
+    };
+    const b: Brush = { g, px, t: getTiles() };
+    const NASAL_PATH = (nasalPath ??= blob(NASAL, 6)), NARIS_PATH = (narisPath ??= blob(NARIS, 5));
+    const dark = luma(color("--bg")) < 0.5;
 
-    const tissue = color("--tissue"), tooth = color("--tooth"), tongue = color("--tongue"), ink = color("--ink-hex");
-    const bg = color("--bg");
-    const dark = luma(bg) < 0.5;
-    const bone = blend(tissue, tooth, dark ? 0.12 : 0.32);
-    const cartilage = blend(tissue, tooth, dark ? 0.36 : 0.85);
-    const soft = alpha(ink, 0.22);
+    // ─── 시간: 성대 벌림과 느린 떨림 ───
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const breath = Math.max(0, params.breath);
+    const voicing = params.voice * smooth(breath / 0.06);
+    const inhaling = (snap.flow ?? 0) < -0.02 || params.breath < -0.02;
+    const target = snap.abduct ?? (inhaling ? 0.7 : lerp(0.43, 0.008 + 0.03 * params.aspiration, voicing));
+    this.abduct += (target - this.abduct) * Math.min(1, dt * (snap.abduct === undefined ? 9 : 30));
+    let amp = snap.vibAmp;
+    if (amp === undefined) {
+      let peak = 0;
+      for (let i = 0; i < snap.glottis.length; i++) peak = Math.max(peak, snap.glottis[i]);
+      amp = clamp01(peak / Math.max(0.05, breath * Math.max(params.voice, 0.15))) * voicing;
+    }
+    amp = clamp01(amp);
+    // 실제 떨림은 너무 빨라서 스트로보처럼 느리게 보여 준다(음이 높을수록 빠르게)
+    this.cycle = (this.cycle + dt * Math.max(1, Math.min(7, params.pitch / 75))) % 1;
+    const oq = 0.78 - 0.36 * params.tension;
+    const wave = reducedMotion() ? 0.5 : this.cycle < oq ? Math.sin((Math.PI * this.cycle) / oq) ** 1.3 : 0;
+    const vib = wave * amp;
 
-    // 턱: 입술을 벌릴수록 턱관절을 축으로 아래로 돈다
+    // 달라진 것이 없으면 그대로 둔다(가만히 있을 때 배터리를 쓰지 않도록)
+    let hash = n * 31 + nn;
+    const eat = (v: number) => { hash = (Math.imul(hash, 16777619) ^ Math.round(v)) | 0; };
+    for (let i = 0; i < n; i++) { eat(snap.diameter[i] * 500); eat(glowOf(snap.pressure[i] ?? 0) * 48); }
+    if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
+    eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
+    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60);
+    const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
+    // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
+    if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
+    this.sig = sig;
+    this.painted = now;
+    this.s.dirty = false;
+    g.clearRect(0, 0, w, h);
+
+    // ─── 움직이는 벽 ───
     const lipD = snap.diameter[n - 1] ?? 0;
-    const jawPx = Math.max(0, Math.min(0.9, 0.36 * lipD - 0.12)) * pxPerCm;
-    const jawAng = jawPx / (JAW_ARM * u);
+    const jawDrop = Math.max(0, Math.min(0.9, 0.36 * lipD - 0.12)) * K;
+    const jawAng = jawDrop / JAW_ARM;
     const jaw = (x: number, y: number, wt = 1): P => {
       const a = jawAng * wt, dx = x - JAW_PIVOT[0], dy = y - JAW_PIVOT[1];
-      return [X(JAW_PIVOT[0] + dx * Math.cos(a) - dy * Math.sin(a)), Y(JAW_PIVOT[1] + dx * Math.sin(a) + dy * Math.cos(a))];
+      return [JAW_PIVOT[0] + dx * Math.cos(a) - dy * Math.sin(a), JAW_PIVOT[1] + dx * Math.sin(a) + dy * Math.cos(a)];
     };
-    const poly = (pts: P[]) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); };
-    const blob = (pts: P[], fill: string, stroke = soft, lw = 1) => {
-      poly(catmullClosed(pts)); g.closePath();
-      g.fillStyle = fill; g.fill();
-      g.strokeStyle = stroke; g.lineWidth = lw; g.stroke();
-    };
-
-    // 공기 길의 두 벽: back은 뒷벽·입천장(고정), front는 혀·입안 바닥(움직임)
+    const jw = (p: P, wt = 1) => jaw(p[0], p[1], wt);
+    // back은 뒷벽·입천장(고정), front는 혀·입안 바닥(움직임)
     const back: P[] = [], front: P[] = [], norm: P[] = [];
     for (let i = 0; i <= n; i++) {
       const s = i / n;
@@ -219,259 +199,428 @@ export class TractView {
       const c = WALL.at(f);
       // 입안에서는 벽에 수직이 아니라 거의 아래쪽으로 잰다(잇몸처럼 급히 꺾이는 곳에서 선이 꼬이지 않게)
       const flat = smooth((f - F_HINGE) / 0.12);
-      const nl = Math.hypot(lerp(c.nx, -0.1, flat), lerp(c.ny, 1, flat));
-      c.nx = lerp(c.nx, -0.1, flat) / nl; c.ny = lerp(c.ny, 1, flat) / nl;
+      let nx = lerp(c.nx, -0.1, flat), ny = lerp(c.ny, 1, flat);
+      const nl = Math.hypot(nx, ny);
+      nx /= nl; ny /= nl;
       // 입술(마지막 10%)은 윗입술도 조금 움직이고, 둥글리면 앞으로 나온다
       const lip = clamp01((s - LIP_X) / 0.05);
-      const gap = d * lerp(1, 0.55, lip) * pxPerCm;
-      const lift = 0.3 * (d * 0.55 - 0.33) * lip * pxPerCm;
+      const gap = d * lerp(1, 0.55, lip) * K;
+      const lift = 0.3 * (d * 0.55 - 0.33) * lip * K;
       // 턱이 내려가면 입안 앞쪽 바닥도 같이 내려간다(막힌 곳은 그대로 막혀 있다)
-      const drop = jawPx * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(d / 1.2);
-      const bx = X(c.x) - c.nx * lift + params.round * 0.45 * lip * u, by = Y(c.y) - c.ny * lift;
+      const drop = jawDrop * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(d / 1.2);
+      const bx = c.x - nx * lift + params.round * 0.45 * lip, by = c.y - ny * lift;
       back.push([bx, by]);
-      front.push([bx + c.nx * (gap + drop), by + c.ny * (gap + drop)]);
-      norm.push([c.nx, c.ny]);
+      front.push([bx + nx * (gap + drop), by + ny * (gap + drop)]);
+      norm.push([nx, ny]);
     }
-    const B = back[n], F = front[n];
-    const frontAt = (s: number): { p: P; n: P } => {
-      const f = clamp01(s) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
-      return { p: [lerp(front[i][0], front[i + 1][0], t), lerp(front[i][1], front[i + 1][1], t)], n: norm[i] };
-    };
-
-    // 얼굴·목 윤곽: 아랫입술에서 턱, 목, 뒤통수, 이마, 코를 돌아 윗입술까지
-    const skin: P[] = [
-      F, [F[0] + 0.45 * u, F[1] + 0.58 * u],
-      ...SKIN_LOWER.map(([x, y, wt]) => jaw(x, y, wt)),
-      ...SKIN_REST.map(T),
-      [B[0] + 0.55 * u, B[1] - 0.52 * u], B,
-    ];
-    poly(catmull(skin, 12));
-    g.fillStyle = tissue;
-    g.fill();
-    // 입술(붉은 살)은 윤곽 안쪽에만 칠한다
-    g.save();
-    g.clip();
-    g.fillStyle = alpha(tongue, 0.75);
-    for (const [o, dir] of [[B, -1], [F, 1]] as [P, number][]) {
-      g.beginPath();
-      g.ellipse(o[0] + 0.1 * u, o[1] + dir * 0.46 * u, 0.52 * u, 0.54 * u, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.restore();
-    poly(catmull(skin, 12));
-    g.strokeStyle = color("--line-strong");
-    g.lineWidth = 1.4;
-    g.lineJoin = "round";
-    g.stroke();
-    // 감은 눈, 눈썹, 콧방울
-    g.lineCap = "round";
-    g.strokeStyle = alpha(ink, 0.28);
-    g.lineWidth = Math.max(1, 0.07 * u);
-    g.beginPath();
-    g.moveTo(X(7.5), Y(-4.3)); g.quadraticCurveTo(X(8.15), Y(-3.85), X(8.75), Y(-4.4));
-    g.moveTo(X(7.4), Y(-5.5)); g.quadraticCurveTo(X(8.3), Y(-6.05), X(9.0), Y(-5.7));
-    g.moveTo(X(9.95), Y(-1.5)); g.quadraticCurveTo(X(9.55), Y(-1.0), X(10.05), Y(-0.72));
-    g.stroke();
-
-    // 뼈와 연골: 목뼈, 입천장뼈, 아래턱, 목뿔뼈, 방패연골, 기관 고리
-    g.lineWidth = 1;
-    for (const [cx, cy, bw, bh] of VERTEBRAE) {
-      g.beginPath();
-      g.roundRect(X(cx - bw / 2), Y(cy - bh / 2), bw * u, bh * u, 0.28 * u);
-      g.fillStyle = bone; g.fill();
-      g.strokeStyle = soft; g.stroke();
-    }
-    blob(PALATE_BONE.map(T), bone);
-    blob(MANDIBLE.map(([x, y]) => jaw(x, y)), bone);
-    blob(THYROID.map(T), cartilage);
-    for (const [cx, cy, rx, ry] of [[3.0, 6.9, 0.42, 0.2], [2.6, 9.5, 0.2, 0.24], [2.78, 10.15, 0.13, 0.2], [2.84, 10.75, 0.13, 0.2], [2.88, 11.35, 0.13, 0.2]]) {
-      g.beginPath();
-      g.ellipse(X(cx), Y(cy), rx * u, ry * u, 0, 0, Math.PI * 2);
-      g.fillStyle = cx === 3.0 ? bone : cartilage; g.fill();
-      g.strokeStyle = soft; g.stroke();
-    }
-
-    // 기관(성대 아래)과 식도
-    const tb = catmull(TRACHEA_BACK.map(T), 8), tf = catmull(TRACHEA_FRONT.map(T), 8);
-    poly([...tb, ...tf.reverse()]);
-    g.closePath();
-    g.fillStyle = color("--air");
-    g.fill();
-    g.strokeStyle = alpha(ink, 0.7);
-    g.lineWidth = 1.2;
-    poly(tb); g.stroke();
-    poly(tf); g.stroke();
-    g.strokeStyle = soft;
-    g.setLineDash([3, 3]);
-    poly(catmull(GULLET.map(T), 8)); g.stroke();
-    g.setLineDash([]);
-
-    // 코안
-    const nb: P[] = [], nf: P[] = [];
-    for (let i = 0; i <= nn; i++) {
-      const c = NOSE.at(i / nn);
-      const d = (snap.nose[Math.max(1, Math.min(nn - 1, i))] ?? 0.8) * pxPerCm * 0.9;
-      nb.push([X(c.x) - (c.nx * d) / 2, Y(c.y) - (c.ny * d) / 2]);
-      nf.push([X(c.x) + (c.nx * d) / 2, Y(c.y) + (c.ny * d) / 2]);
-    }
-    const nasal = params.velum > 0.03;
-    const strip = (a: P[], b: P[], m: number, fill: (i: number) => string) => {
-      for (let i = 0; i < m; i++) {
-        g.beginPath();
-        g.moveTo(a[i][0], a[i][1]); g.lineTo(a[i + 1][0], a[i + 1][1]);
-        g.lineTo(b[i + 1][0], b[i + 1][1]); g.lineTo(b[i][0], b[i][1]);
-        g.closePath();
-        g.fillStyle = fill(i);
-        g.fill();
-        g.strokeStyle = g.fillStyle;
-        g.lineWidth = 0.6;
-        g.stroke();
-      }
-    };
-    strip(nb, nf, nn, (i) => (nasal ? this.pcol(snap.nosePressure[i] ?? 0) : color("--air")));
-    // 코선반(코안 옆벽의 주름)
-    g.strokeStyle = alpha(tongue, 0.5);
-    g.lineWidth = Math.max(1.5, 0.16 * u);
-    for (const [a, b, off] of [[0.42, 0.8, -0.2], [0.5, 0.86, 0.22]]) {
-      g.beginPath();
-      for (let k = 0; k <= 12; k++) {
-        const c = NOSE.at(lerp(a, b, k / 12));
-        const o = off * u * Math.sin((Math.PI * k) / 12) ** 0.5;
-        (k ? g.lineTo : g.moveTo).call(g, X(c.x) + c.nx * o, Y(c.y) + c.ny * o);
-      }
-      g.stroke();
-    }
-    const line = (pts: P[], a = 0, b = pts.length - 1) => {
-      g.beginPath();
-      for (let i = a; i <= b; i++) (i === a ? g.moveTo : g.lineTo).call(g, pts[i][0], pts[i][1]);
-      g.stroke();
-    };
-    g.lineWidth = 1.2;
-    g.strokeStyle = alpha(ink, 0.7);
-    line(nb, 1);
-    line(nf, 1);
-
-    // 공기 길(압력 색)
-    strip(back, front, n, (i) => this.pcol(snap.pressure[i] ?? 0));
-
-    // 혀: 윗면은 공기 길의 앞벽, 아래는 턱 안쪽과 목뿔뼈로 이어진다
-    const t0 = Math.round(n * 0.13), t1 = Math.round(n * 0.885);
-    const under = catmull([front[t1], jaw(7.4, 3.05), jaw(6.75, 4.7), jaw(5.0, 6.05, 0.6), T([3.2, 6.55]), front[t0]], 10);
-    g.beginPath();
-    for (let i = t0; i <= t1; i++) (i === t0 ? g.moveTo : g.lineTo).call(g, front[i][0], front[i][1]);
-    for (const p of under) g.lineTo(p[0], p[1]);
-    g.closePath();
-    const mid = front[Math.round(n * 0.6)], low = jaw(6.0, 5.6, 0.8);
-    const tg = g.createLinearGradient(mid[0], mid[1], low[0], low[1]);
-    tg.addColorStop(0, tongue);
-    tg.addColorStop(1, alpha(tongue, 0.4));
-    g.fillStyle = tg;
-    g.fill();
-    g.strokeStyle = alpha(ink, 0.16);
-    g.lineWidth = 1;
-    poly(under); g.stroke();
-
-    // 벽 윤곽. 연구개 자리는 연구개가 따로 그린다
-    const vEnd = Math.floor(NOSE_X * n), vHinge = Math.ceil(n * (NOSE_X + ((F_HINGE - F_PORT) / (F_TEETH - F_PORT)) * (LIP_X - NOSE_X)));
-    g.strokeStyle = color("--ink");
-    g.lineWidth = 1.6;
-    line(back, 0, vEnd);
-    line(back, vHinge);
-    line(front);
-
-    // 연구개와 목젖: 닫히면 인두 뒷벽에 붙고, 열리면 앞·아래로 처져 코로 가는 길이 트인다
-    const velum: P[] = [], top: P[] = [];
-    const VN = 14;
-    for (let k = 0; k <= VN; k++) {
-      const t = k / VN;
-      const c = WALL.at(lerp(F_HINGE, F_VEND, t));
-      const th = lerp(0.42, 0.78, Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 0.6) + 0.1 * t;
-      velum.push([c.x, c.y]);
-      top.push([c.x - c.nx * th, c.y - c.ny * th]);
-    }
-    const tipC = WALL.at(F_PORT + 0.004);
-    const closed: P[] = [...velum, [tipC.x + 0.05, tipC.y], [0.55, 0.9], ...top.reverse()];
+    // 연구개가 처지면 그 아랫면(입안의 천장)도 함께 내려온다. 혀는 닿을 때만 밀려난다
     const hinge: P = [3.72, -0.9];
-    const vang = -Math.min(1, params.velum) * 0.3;
+    const vang = -Math.min(1, Math.max(0, params.velum)) * 0.3;
     const swing = ([x, y]: P): P => {
       const dx = x - hinge[0], dy = y - hinge[1];
       const wt = clamp01(Math.hypot(dx, dy) / 1.2); // 뿌리 쪽은 덜 움직인다
       const a = vang * wt;
-      return T([hinge[0] + dx * Math.cos(a) - dy * Math.sin(a), hinge[1] + dx * Math.sin(a) + dy * Math.cos(a)]);
+      return [hinge[0] + dx * Math.cos(a) - dy * Math.sin(a), hinge[1] + dx * Math.sin(a) + dy * Math.cos(a)];
     };
+    let iP = 0, iHinge = 0;
+    const wall0 = back.slice(); // 연구개가 닫혀 있을 때의 벽
+    for (let i = 0; i <= n; i++) {
+      const f = warp(i / n);
+      if (f <= F_PORT) { iP = i; continue; }
+      if (f > F_HINGE) break;
+      iHinge = i;
+      const sw = swing(back[i]);
+      const [nx, ny] = norm[i];
+      const t = (sw[0] - back[i][0]) * nx + (sw[1] - back[i][1]) * ny;
+      const G = (front[i][0] - back[i][0]) * nx + (front[i][1] - back[i][1]) * ny;
+      const gq = Math.max(G - t, Math.min(G, 0.22));
+      back[i] = sw;
+      front[i] = [sw[0] + nx * gq, sw[1] + ny * gq];
+    }
+    const B = back[n], F = front[n];
+    const frontAt = (s: number): { p: P; n: P } => {
+      const f = clamp01(s) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
+      return { p: mid(front[i], front[i + 1], t), n: norm[i] };
+    };
+    const iH = Math.min(n - 1, Math.ceil(S_HYPO * n + 0.5));
+    const iR = Math.ceil(0.27 * n), iT = Math.round(0.885 * n);
+
+    // 후두덮개: 줄기는 방패연골에 붙어 있고 끝은 혀뿌리를 따라간다
+    const tipF = frontAt(0.2);
+    const tip = tipF.p, tn = tipF.n;
+    const shift: P = [tip[0] - TIP_REST[0], tip[1] - TIP_REST[1]];
+    const epiL = spline([GLOTTIS.ant, [3.14, 8.5], [3.02, 8.0], add([2.68, 7.15], shift, 0.32), add([2.24, 6.25], shift, 0.74), tip], false, 7);
+    const epiA = offset(epiL, (t) => (t < 0.1 ? t * 1.4 : lerp(0.14, 0.25, Math.sin(Math.PI * Math.min(1, (t - 0.1) / 0.8)) ** 0.7) * (t > 0.86 ? (1 - t) / 0.14 : 1)));
+    const mE = epiL.length - 1;
+    const iV = Math.round(mE * 0.68); // 후두덮개계곡 바닥
+    const Vb = epiA[iV];
+    const R0 = front[iR];
+    const rootPts = spline([Vb, add(epiA[Math.round(mE * 0.82)], tn, 0.3), add(tip, tn, 0.46), add(frontAt(0.235).p, tn, 0.2), R0], false, 6);
+
+    // 공기 길의 두 벽(아래에서 위로, 위에서 아래로)
+    // 뒷벽은 코로 가는 문에서 끊긴다: 인두 뒷벽까지, 그리고 연구개 아랫면부터
+    const postA: P[] = [...POST_STATIC, ...back.slice(iH, iP + 1)];
+    const postB: P[] = back.slice(iP + 1);
+    const antLine: P[] = [...front.slice(iR).reverse(), ...rootPts.slice(0, -1).reverse(), ...epiA.slice(iV, mE).reverse(), ...epiL.slice().reverse(), ...ANT_STATIC.slice(1)];
+    const nasal = params.velum > 0.03;
+    const lumen = new Path2D();
+    trace(lumen, postA);
+    // 연구개가 비켜난 자리(닫혔을 때의 벽과 지금 아랫면 사이)도 빈 곳이다: 코인두로 이어져 보인다
     if (nasal) {
-      poly(closed.map(T)); g.closePath();
-      g.fillStyle = this.pcol(snap.nosePressure[0] ?? 0);
-      g.fill();
+      trace(lumen, wall0.slice(iP + 1, iHinge + 1), false, false);
+      trace(lumen, back.slice(iP + 1, iHinge + 1).reverse(), false, false);
     }
-    poly(catmullClosed(closed.map(swing), 4)); g.closePath();
-    g.fillStyle = blend(tongue, tissue, 0.3);
-    g.fill();
-    g.strokeStyle = color("--ink");
-    g.lineWidth = 1.3;
-    g.stroke();
+    trace(lumen, postB, false, false);
+    // 입술 사이: 저쪽 입꼬리가 보이도록 안으로 조금 휜다
+    const mouth = Math.hypot(F[0] - B[0], F[1] - B[1]);
+    lumen.quadraticCurveTo((B[0] + F[0]) / 2 - mouth * 0.22, (B[1] + F[1]) / 2, F[0], F[1]);
+    trace(lumen, antLine, true, false);
+    const walls = new Path2D();
+    walls.addPath(poly(postA, false));
+    walls.addPath(poly(postB, false));
+    walls.addPath(poly(antLine, false));
 
-    // 후두덮개: 혀뿌리 뒤에 선 잎 모양 연골
-    const ea: P[] = [], eb: P[] = [];
-    for (let k = 0; k <= 8; k++) {
-      const t = k / 8;
-      const f = frontAt(lerp(0.045, 0.2, t));
-      const room = (snap.diameter[Math.min(n - 1, Math.round(lerp(0.045, 0.2, t) * n))] ?? 1) * pxPerCm;
-      const off = Math.min(0.32 * u * t * t, room * 0.55);
-      const th = lerp(0.3, 0.1, t) * u;
-      ea.push([f.p[0] - f.n[0] * off, f.p[1] - f.n[1] * off]);
-      eb.push([f.p[0] - f.n[0] * (off - th), f.p[1] - f.n[1] * (off - th)]);
+    // 얼굴·목 윤곽: 아랫입술에서 턱, 목, 뒤통수, 이마, 코를 돌아 윗입술까지
+    const skinLine = spline([
+      F, add(F, [0.5, 0.24]), add(F, [0.5, 0.7]),
+      ...SKIN_LOWER.map(([x, y, wt]) => jaw(x, y, wt)),
+      ...SKIN_REST,
+      add(B, [0.62, -0.62]), add(B, [0.54, -0.2]), B,
+    ], false, 10);
+    const skinPath = poly(skinLine, false);
+    const head = new Path2D();
+    trace(head, skinLine);
+    head.quadraticCurveTo((B[0] + F[0]) / 2 - mouth * 0.22, (B[1] + F[1]) / 2, F[0], F[1]);
+    head.closePath();
+
+    g.save();
+    g.setTransform(dpr * u, 0, 0, dpr * u, dpr * ox, dpr * oy);
+    g.lineJoin = "round";
+    g.lineCap = "round";
+
+    // ─── 1·2. 살갗 밑 지방과 움직이지 않는 조직(미리 그려 둔 층) ───
+    g.save();
+    g.clip(head);
+    blit(layers.stat);
+
+    // ─── 3. 턱과 함께 움직이는 깊은 조직 ───
+    const hy = HYOID;
+    // 입안 바닥: 턱끝목뿔근, 턱목뿔근
+    const genio = poly(ribbon(spline([jw(add(MENTAL_SPINE, [0.14, 0.34])), mid(jw(add(MENTAL_SPINE, [0, 0.4])), hy, 0.5), add(hy, [0.3, -0.12])], false, 6), (t) => lerp(0.3, 0.24, t)));
+    muscleFill(b, genio, 160);
+    const mylo = poly(ribbon(spline([jaw(7.0, 5.56), add(mid(jaw(7.0, 5.56), hy, 0.5), [0, 0.5]), add(hy, [0.26, 0.32])], false, 6), (t) => lerp(0.1, 0.08, t)));
+    muscleFill(b, mylo, 165, darken(C.muscle, 0.1));
+    // 후두덮개앞 지방과 방패목뿔막
+    const preEpi = poly([...epiA.slice(1, iV + 1), [hy[0] - 0.22, hy[1] - 0.36], [hy[0] + 0.02, hy[1] + 0.46], [THYROID[0][0] + 0.1, THYROID[0][1]], [3.3, 8.1], PETIOLE]);
+    fillTex(b, preEpi, lighten(C.fat, 0.12), b.t.fat, 1.1, 1);
+    stroke(b, preEpi, rgba(C.fatEdge, 0.7), px);
+    stroke(b, curve([[hy[0] + 0.02, hy[1] + 0.46], [3.62, 7.2], [THYROID[0][0] + 0.14, THYROID[0][1] + 0.02]], 4), C.ligament, 0.08);
+    stroke(b, curve([[hy[0] - 0.2, hy[1] - 0.3], mid([hy[0] - 0.2, hy[1] - 0.3], Vb, 0.5), Vb], 4), C.ligament, 0.07);
+
+    // 혀: 윗면은 공기 길의 앞벽, 뿌리는 후두덮개계곡, 아래는 턱 안쪽과 목뿔뼈
+    const tipP = front[iT];
+    const spine = jw(MENTAL_SPINE);
+    const under = spline([tipP, add(tipP, [0.14, 0.22]), add(tipP, [-0.08, 0.5]), jaw(7.24, 3.04), jaw(6.98, 3.8), spine, mid(spine, hy, 0.55), [hy[0] - 0.16, hy[1] - 0.42], Vb], false, 6);
+    const tongue = new Path2D();
+    trace(tongue, rootPts);
+    for (let i = iR + 1; i <= iT; i++) tongue.lineTo(front[i][0], front[i][1]);
+    trace(tongue, under, true, false);
+    const tMid = front[Math.round(n * 0.6)];
+    const tg = g.createLinearGradient(tMid[0], tMid[1], spine[0] - 1.2, spine[1] + 0.6);
+    tg.addColorStop(0, C.tongueTop);
+    tg.addColorStop(0.35, C.tongue);
+    tg.addColorStop(1, darken(C.tongue, 0.22));
+    fillTex(b, tongue, tg, b.t.dots, 0.55, 0.45);
+    g.save();
+    g.clip(tongue);
+    // 턱끝혀근: 턱끝가시에서 혀등으로 부채꼴로 퍼진다
+    const FAN = 30;
+    const fanA = new Path2D(), fanB = new Path2D();
+    for (let k = 0; k <= FAN; k++) {
+      const f = lerp(0.2 + 0.02, 0.875, k / FAN);
+      const q = frontAt(f);
+      const end = add(q.p, q.n, 0.34);
+      const o: P = [spine[0] - 0.1 + 0.3 * (k / FAN), spine[1] - 0.1 * (k / FAN)];
+      const bow = lerp(-0.28, 0.2, k / FAN);
+      const cx = (o[0] + end[0]) / 2 + (end[1] - o[1]) * bow * 0.3, cy = (o[1] + end[1]) / 2 - (end[0] - o[0]) * bow * 0.3;
+      const fan = k % 2 ? fanA : fanB;
+      fan.moveTo(o[0], o[1]);
+      fan.quadraticCurveTo(cx, cy, end[0], end[1]);
     }
-    poly([...ea, ...eb.reverse()]); g.closePath();
-    g.fillStyle = cartilage; g.fill();
-    g.strokeStyle = alpha(ink, 0.55); g.lineWidth = 1; g.stroke();
+    stroke(b, fanA, rgba(C.muscleDark, 0.34), Math.max(px, 0.03));
+    stroke(b, fanB, rgba(C.muscleLight, 0.3), Math.max(px, 0.03));
+    // 위세로근: 혀등 바로 아래를 따라 달린다
+    const dorsum = poly([...rootPts.slice(Math.round(rootPts.length * 0.4)), ...front.slice(iR + 1, iT + 1), under[1], under[2]], false);
+    stroke(b, dorsum, rgba(C.muscleDark, 0.26), 0.62);
+    stroke(b, dorsum, rgba(C.muscleLight, 0.3), 0.3);
+    // 혀 아래 샘과 혀밑 주름 쪽 지방
+    g.fillStyle = rgba(C.fat, 0.55);
+    g.fill(ellipse(jaw(7.0, 3.86)[0], jaw(7.0, 3.86)[1], 0.2, 0.42, 0.25));
+    g.restore();
+    stroke(b, poly(under, false), rgba(C.muscleDark, 0.55), px);
 
-    // 이
-    blob(UPPER_TOOTH.map(T), tooth, alpha(ink, 0.45));
-    blob(LOWER_TOOTH.map(([x, y]) => jaw(x, y)), tooth, alpha(ink, 0.45));
+    // 아래턱(턱관절을 축으로 통째로 돈다)
+    g.save();
+    g.translate(JAW_PIVOT[0], JAW_PIVOT[1]);
+    g.rotate(jawAng);
+    g.translate(-JAW_PIVOT[0], -JAW_PIVOT[1]);
+    // 턱끝근
+    const mentalis = blob([[8.5, 4.0], [8.72, 4.2], [8.94, 4.8], [8.84, 5.4], [8.5, 5.5], [8.42, 4.7]], 5);
+    muscleFill(b, mentalis, 62);
+    // 잇몸과 아랫입술 안쪽의 맞붙은 틈(입안뜰)
+    stroke(b, curve([[6.9, 3.72], [7.3, 2.96], [7.7, 2.72], [8.12, 2.84], [8.18, 3.5], [8.3, 4.2]], 5), C.mucosa, 0.24);
+    const vest = curve([[8.1, 2.62], [8.24, 3.1], [8.34, 3.6], [8.38, 3.95]], 5);
+    stroke(b, vest, C.mucosa, 0.2);
+    stroke(b, vest, rgba(C.cavityDeep, 0.85), 0.035);
+    boneFill(b, blob(MANDIBLE, 6), 0.1, 0.8);
+    stroke(b, blob(LOWER_TOOTH.slice(2, 7), 5), rgba(C.line, 0.55), 0.05);
+    g.restore();
+    // 목뿔뼈 몸통
+    boneFill(b, ellipse(hy[0], hy[1], 0.22, 0.44, 0.2), 0.07, 0.6);
 
-    // 성대: 숨 쉴 때는 벌어져 있고, 소리를 낼 때는 모여서 떤다
-    const gl = snap.glottis;
-    let peak = 0;
-    for (let i = 0; i < gl.length; i++) peak = Math.max(peak, gl[i]);
-    const now = performance.now();
-    const dt = Math.min(0.1, (now - this.last) / 1000);
-    this.last = now;
-    const voicing = params.voice * smooth(params.breath / 0.06);
-    this.abduct += (1 - voicing - this.abduct) * Math.min(1, dt * 9);
-    const amp = clamp01(peak / Math.max(0.05, params.breath * Math.max(params.voice, 0.15))) * voicing;
-    // 실제 떨림은 너무 빨라서 스트로보처럼 느리게 보여 준다(음이 높을수록 빠르게)
-    this.cycle = (this.cycle + dt * Math.max(1, Math.min(7, params.pitch / 75))) % 1;
-    const oq = 0.78 - 0.36 * params.tension;
-    const wave = reducedMotion() ? 0.5 : this.cycle < oq ? Math.sin((Math.PI * this.cycle) / oq) ** 1.3 : 0;
-    const vib = wave * amp;
+    // 입술 속 입둘레근: 입술 안쪽을 따라 내려와 붉은 가장자리에서 밖으로 말린다
+    const lipFiber = (pts: P[]) => {
+      const m = blob(ribbon(spline(pts, false, 6), (t) => lerp(0.07, 0.2, smooth(t * 1.25))), 4);
+      fillTex(b, m, C.muscle, b.t.dots, 0.42, 0.95);
+      stroke(b, m, rgba(C.muscleDark, 0.6), px);
+    };
+    const upTop: P = [9.0, -0.35], upEnd = add(B, [0.14, -0.52]);
+    lipFiber([upTop, add(mid(upTop, upEnd, 0.55), [0.08, 0]), upEnd, add(B, [0.42, -0.4])]);
+    const loTop = jaw(8.62, 3.52), loEnd = add(F, [0.1, 0.56]);
+    lipFiber([loTop, add(mid(loTop, loEnd, 0.5), [0.1, 0]), loEnd, add(F, [0.38, 0.42])]);
 
-    const gb = back[0], gf = front[0];
-    const gx = (gb[0] + gf[0]) / 2, gy = (gb[1] + gf[1]) / 2;
-    const foldCol = blend(tooth, tongue, 0.2);
-    const ft = (0.13 + 0.05 * vib) * u;
-    g.beginPath();
-    g.moveTo(gf[0] + 0.1 * u, gf[1]);
-    g.quadraticCurveTo(gx, gy - ft * 1.6, gb[0] - 0.12 * u, gb[1] - 0.06 * u);
-    g.quadraticCurveTo(gx, gy + ft * 1.6, gf[0] + 0.1 * u, gf[1]);
-    g.closePath();
-    g.fillStyle = foldCol; g.fill();
-    g.strokeStyle = color("--accent"); g.lineWidth = 1.4; g.stroke();
-    // 모뿔연골(성대 뒤끝)
-    g.beginPath();
-    g.ellipse(gb[0] - 0.2 * u, gb[1] - 0.32 * u, 0.17 * u, 0.26 * u, 0.3, 0, Math.PI * 2);
-    g.fillStyle = cartilage; g.fill();
-    g.strokeStyle = soft; g.lineWidth = 1; g.stroke();
+    // ─── 4. 살갗 ───
+    stroke(b, skinPath, rgba(C.skinDeep, 0.95), 0.34);
+    stroke(b, skinPath, C.skin, 0.26);
+    // 입술의 붉은 가장자리: 살갗이 얇아 피가 비친다
+    const lipRed = new Path2D();
+    lipRed.addPath(poly(skinLine.slice(0, 19), false));
+    lipRed.addPath(poly(skinLine.slice(-19), false));
+    stroke(b, lipRed, rgba(darken(C.lip, 0.12), 0.95), 0.56);
+    stroke(b, lipRed, C.lip, 0.44);
+    stroke(b, lipRed, rgba(lighten(C.lip, 0.3), 0.55), 0.12);
+    g.restore(); // 머리 윤곽 자르기 끝
+
+    // ─── 5. 공기 길: 점막 테두리 → 어두운 속(먼 벽) → 그늘 → 소리 압력의 빛 ───
+    g.save();
+    g.clip(head);
+    stroke(b, walls, C.mucosa, 0.2);
+    g.restore();
+    g.save();
+    g.clip(lumen);
+    blit(layers.cav);
+    // 저쪽 성대: 모일수록 단면에 가까이 와서 밝게 보인다
+    const open = clamp01(this.abduct / 0.5);
+    const foldTh = lerp(0.12, 0.07, open) + 0.05 * vib;
+    const fold = poly(ribbon(spline([GLOTTIS.post, GLOTTIS.proc, mid(GLOTTIS.proc, GLOTTIS.ant, 0.5), GLOTTIS.ant], false, 6), (t) => foldTh * (0.75 + 0.5 * Math.sin(Math.PI * clamp01(t)))));
+    g.fillStyle = rgba(C.cavityDeep, 0.5);
+    g.save(); g.translate(0, 0.07); g.fill(fold); g.restore();
+    const fg = g.createLinearGradient(0, GLOTTIS.ant[1] - foldTh, 0, GLOTTIS.ant[1] + foldTh + 0.06);
+    const pearl = mixHex("#f7efe2", C.mucosa, lerp(0.1, 0.5, open));
+    fg.addColorStop(0, lighten(pearl, 0.3));
+    fg.addColorStop(0.5, pearl);
+    fg.addColorStop(1, darken(pearl, 0.35));
+    g.fillStyle = fg;
+    g.fill(fold);
+    // 성대돌기 뒤쪽(연골 부분)은 분홍 점막
+    g.fillStyle = rgba(C.mucosa, 0.75);
+    g.fill(ellipse(mid(GLOTTIS.post, GLOTTIS.proc)[0], GLOTTIS.post[1], 0.33, foldTh * 0.95, 0));
+    if (vib > 0.01) {
+      g.strokeStyle = `rgba(255,250,240,${0.55 * vib})`;
+      g.lineWidth = 0.04;
+      g.stroke(curve([add(GLOTTIS.proc, [0, -foldTh * 0.5]), add(mid(GLOTTIS.proc, GLOTTIS.ant), [0, -foldTh * 0.9]), add(GLOTTIS.ant, [-0.1, -foldTh * 0.4])], 5));
+    }
+    // 입으로 드는 바깥 빛
+    if (mouth > 0.02) {
+      const mc = mid(B, F);
+      const day = g.createRadialGradient(mc[0], mc[1], 0, mc[0], mc[1], 1.1 + mouth * 1.6);
+      day.addColorStop(0, `rgba(255,236,220,${0.5 * clamp01(mouth / 0.5)})`);
+      day.addColorStop(1, "rgba(255,236,220,0)");
+      g.fillStyle = day;
+      const dr = 1.1 + mouth * 1.6;
+      g.fillRect(mc[0] - dr, mc[1] - dr, dr * 2, dr * 2);
+    }
+    // 가장자리 그늘(깊이감)
+    g.lineJoin = "round";
+    for (const [k, a] of [[1, 0.17], [0.52, 0.23], [0.2, 0.33]] as const) {
+      g.strokeStyle = rgba(C.cavityDeep, a);
+      g.lineWidth = 0.52 * 2 * k;
+      g.stroke(walls);
+    }
+    g.restore();
+
+    // 소리 압력: 작은 그림에 칠한 뒤 늘여서 부드러운 빛으로 얹는다
+    const gw = Math.max(8, Math.ceil((w * dpr) / 4)), gh = Math.max(8, Math.ceil((h * dpr) / 4));
+    if (this.glow.width !== gw || this.glow.height !== gh) { this.glow.width = gw; this.glow.height = gh; }
+    const gg = this.glow.getContext("2d")!;
+    gg.setTransform(1, 0, 0, 1, 0, 0);
+    gg.clearRect(0, 0, gw, gh);
+    const gs = (dpr * u) / 4;
+    gg.setTransform(gs, 0, 0, gs, (dpr * ox) / 4, (dpr * oy) / 4);
+    let lit = false;
+    const quad = (a: P, bq: P, cq: P, d: P, t: number) => {
+      if (t < 0.02) return;
+      lit = true;
+      gg.fillStyle = gg.strokeStyle = `rgb(${Math.round(GLOW[0] * t)},${Math.round(GLOW[1] * t)},${Math.round(GLOW[2] * t)})`;
+      gg.beginPath();
+      gg.moveTo(a[0], a[1]); gg.lineTo(bq[0], bq[1]); gg.lineTo(cq[0], cq[1]); gg.lineTo(d[0], d[1]);
+      gg.closePath();
+      gg.fill();
+      gg.lineWidth = 0.08;
+      gg.stroke();
+    };
+    // 코안 먼저(겹치는 곳은 입 쪽 값이 덮는다)
+    if (nasal) {
+      const k = clamp01(params.velum * 4) * 0.7;
+      let pa: P | null = null, pb: P | null = null;
+      for (let i = 0; i <= nn; i++) {
+        const c = NOSE.at(i / nn);
+        const half = lerp(0.8, 1.05, Math.sin((Math.PI * i) / nn));
+        const a: P = [c.x - c.nx * half, c.y - c.ny * half], bq: P = [c.x + c.nx * half, c.y + c.ny * half];
+        if (pa && pb) quad(pa, a, bq, pb, glowOf(snap.nosePressure[i - 1] ?? 0) * k);
+        pa = a; pb = bq;
+      }
+    }
+    // 후두 구간은 그려 둔 벽을 따라, 그 위는 모델 벽을 따라
+    const iE = Math.ceil(0.2 * n);
+    const larB = (t: number): P => { const f = t * (ARY_FRONT.length - 1), i = Math.min(ARY_FRONT.length - 2, Math.floor(f)); return t >= 1 ? back[iE] : mid(mid(ARY_FRONT[i], ARY_FRONT[i + 1], f - i), back[iE], t * t); };
+    const larF = (t: number): P => (t >= 1 ? front[iE] : epiL[Math.min(mE, Math.round(t * mE))]);
+    for (let i = 0; i < n; i++) {
+      const t = glowOf(snap.pressure[i] ?? 0) * 0.7;
+      if (i < iE) quad(larB(i / iE), larB((i + 1) / iE), larF((i + 1) / iE), larF(i / iE), t);
+      else quad(back[i], back[i + 1], front[i + 1], front[i], t);
+    }
+    // 성문 아래에 고인 압력
+    const subT = glowOf(snap.subP ?? 0) * 0.42;
+    if (subT > 0.02) quad([0.9, 8.95], [0.9, 12.9], [3.2, 12.9], [3.2, 8.95], subT);
+    if (lit) {
+      // 입 쪽과 코 쪽을 한 경로로 묶어 자른다(따로 자르면 맞닿는 곳에 실금이 생긴다)
+      const air = new Path2D(lumen);
+      if (nasal) air.addPath(NASAL_PATH);
+      g.save();
+      g.clip(air);
+      g.globalCompositeOperation = "lighter";
+      g.drawImage(this.glow, -ox / u, -oy / u, (gw * 4) / (dpr * u), (gh * 4) / (dpr * u));
+      g.restore();
+    }
+    // 젖은 점막의 가장자리 선
+    stroke(b, walls, rgba(C.line, 0.85), px * 1.2);
+
+    // 콧구멍
+    g.save();
+    g.clip(head);
+    g.clip(NARIS_PATH);
+    blit(layers.cav);
+    g.restore();
+
+    // ─── 6. 공기 길 위로 나온 것들 ───
+    // 혀편도(혀뿌리의 오돌토돌한 림프 조직)와 혀등의 유두
+    const bump = lighten(C.tongueTop, 0.1);
+    for (let k = 0; k < 7; k++) {
+      const q = frontAt(lerp(0.285, 0.4, k / 6));
+      const c = add(q.p, q.n, 0.05);
+      const m = ellipse(c[0], c[1], 0.1 + 0.02 * (k % 2), 0.085, 0);
+      g.fillStyle = bump;
+      g.fill(m);
+      stroke(b, m, rgba(C.muscleDark, 0.5), px * 0.8);
+    }
+    g.save();
+    g.setLineDash([0.035, 0.06]);
+    stroke(b, poly(front.slice(Math.round(0.42 * n), iT + 1), false), rgba(lighten(C.tongueTop, 0.25), 0.9), 0.07);
+    g.restore();
+
+    // 연구개와 목젖: 닫히면 인두 뒷벽에 붙고, 열리면 앞·아래로 처져 코로 가는 길이 트인다
+    const VN = 16;
+    const vUnder: P[] = [], vTop: P[] = [], vCoreA: P[] = [], vCoreB: P[] = [];
+    for (let k = 0; k <= VN; k++) {
+      const t = k / VN;
+      const c = WALL.at(lerp(F_HINGE, F_PORT, t));
+      const th = lerp(0.3, 0.84, Math.sin(Math.PI * Math.min(1, t * 1.08)) ** 0.7) * (t > 0.86 ? lerp(1, 0.72, (t - 0.86) / 0.14) : 1);
+      const un: P = [c.x, c.y], tp: P = [c.x - c.nx * th, c.y - c.ny * th];
+      vUnder.push(swing(un));
+      vTop.push(swing(tp));
+      if (t > 0.1 && t < 0.88) { vCoreA.push(swing(mid(un, tp, 0.34))); vCoreB.push(swing(mid(un, tp, 0.76))); }
+    }
+    const uv = WALL.at(F_PORT);
+    const uvula = swing([uv.x + 0.06, uv.y + 0.36]);
+    const velum = blob([...vUnder, uvula, ...vTop.reverse()], 4);
+    const velG = g.createLinearGradient(vTop[VN >> 1][0], vTop[VN >> 1][1], vUnder[VN >> 1][0], vUnder[VN >> 1][1]);
+    velG.addColorStop(0, lighten(C.mucosa, 0.08));
+    velG.addColorStop(1, mixHex(C.mucosa, C.fat, 0.3));
+    fillTex(b, velum, velG, b.t.dots, 0.4, 0.4);
+    const core = blob([...vCoreA, ...vCoreB.reverse()], 4);
+    const ang = (Math.atan2(vUnder[VN][1] - vUnder[0][1], vUnder[VN][0] - vUnder[0][0]) * 180) / Math.PI;
+    fillTex(b, core, C.muscle, b.t.fiber, 0.9, 0.9, ang);
+    stroke(b, core, rgba(C.muscleDark, 0.5), px * 0.8);
+    stroke(b, velum, rgba(C.line, 0.85), px * 1.2);
+
+    // 후두덮개(탄력연골 잎)
+    const epi = poly([...epiL.slice(2), ...epiA.slice(2).reverse()]);
+    const eg = g.createLinearGradient(PETIOLE[0], PETIOLE[1], tip[0], tip[1]);
+    eg.addColorStop(0, C.elastic);
+    eg.addColorStop(1, lighten(C.elastic, 0.2));
+    fillTex(b, epi, eg, b.t.dots, 0.4, 0.3);
+    g.save();
+    g.clip(epi);
+    stroke(b, epi, rgba(C.mucosa, 0.95), 0.1);
+    g.restore();
+    stroke(b, epi, rgba(C.line, 0.8), px * 1.1);
+
+    // 이: 사기질 · 상아질 · 치수
+    const tooth = (outline: P[], crown: P[], pulp: P[]) => {
+      const t = blob(outline, 6);
+      g.fillStyle = C.dentin;
+      g.fill(t);
+      g.save();
+      g.clip(blob(crown, 6));
+      stroke(b, t, C.enamel, 0.24);
+      g.restore();
+      g.fillStyle = C.pulp;
+      g.fill(blob(pulp, 5));
+      stroke(b, t, rgba(C.line, 0.75), px * 1.1);
+    };
+    const gum = (pts: P[]) => {
+      const p = blob(pts, 5);
+      g.fillStyle = C.mucosa;
+      g.fill(p);
+      stroke(b, p, rgba(C.line, 0.55), px);
+    };
+    tooth(UPPER_TOOTH, UPPER_CROWN, UPPER_PULP);
+    gum([[8.36, 0.1], [8.47, 0.36], [8.45, 0.62], [8.38, 0.5]]);
+    gum([[7.66, 0.36], [7.74, 0.62], [7.68, 0.86], [7.6, 0.6]]);
+    g.save();
+    g.translate(JAW_PIVOT[0], JAW_PIVOT[1]);
+    g.rotate(jawAng);
+    g.translate(-JAW_PIVOT[0], -JAW_PIVOT[1]);
+    tooth(LOWER_TOOTH, LOWER_CROWN, LOWER_PULP);
+    gum([[8.02, 2.66], [8.1, 2.86], [8.06, 3.1], [7.98, 2.9]]);
+    gum([[7.46, 2.7], [7.4, 2.9], [7.42, 3.12], [7.5, 2.9]]);
+    g.restore();
 
     // 자음 협착 표시
     if (params.tipDia < TIP_OFF * 0.98) {
       const ci = Math.min(n - 1, Math.round(params.tipPos * n));
-      const p = front[ci];
+      const c = front[ci];
       g.beginPath();
-      g.arc(p[0], p[1], 4, 0, Math.PI * 2);
+      g.arc(c[0], c[1], 4 * px, 0, Math.PI * 2);
       g.fillStyle = color("--accent");
       g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.85)";
+      g.lineWidth = 1.2 * px;
+      g.stroke();
     }
+
+    // 살갗 윤곽선(콧구멍 자리는 비운다)
+    stroke(b, skinPath, C.skinLine, px * 1.3);
+
+    // 어두운 테마에서는 표본 전체를 한 톤 낮춘다
+    if (dark) {
+      g.globalCompositeOperation = "source-atop";
+      g.fillStyle = "rgba(14,10,6,0.2)";
+      g.fillRect(LAYER.x0 - 2, LAYER.y0 - 6, 30, 30);
+      g.globalCompositeOperation = "source-over";
+    }
+    g.restore(); // cm 좌표 끝
 
     // 이마 위와 목 아래는 흐리게 지운다
     g.save();
@@ -486,88 +635,263 @@ export class TractView {
     g.fillRect(0, Y(VIEW.fadeBottom), w, Math.max(0, h - Y(VIEW.fadeBottom)));
     g.restore();
 
-    // 위에서 내려다본 성대(앞이 오른쪽)
-    const sx = X(SCOPE.x), sy = Y(SCOPE.y), R = SCOPE.r * u;
-    g.strokeStyle = alpha(ink, 0.35);
-    g.lineWidth = 1;
-    g.setLineDash([2, 4]);
-    g.beginPath();
-    const la = Math.atan2(gy - sy, gx - sx);
-    g.moveTo(sx + Math.cos(la) * R, sy + Math.sin(la) * R);
-    g.lineTo(gb[0] - 0.5 * u, gy);
-    g.stroke();
-    g.setLineDash([]);
+    const fs = Math.max(10, Math.min(13, u * 0.42));
+    const scopeR = SCOPE.r * u;
+    const scopeY = Math.min(Y(SCOPE.y), h - scopeR - (this.labels ? fs + 9 : 4));
+    this.drawScope(X(SCOPE.x), scopeY, scopeR, [X(2.55), Y(8.77)], vib, dark);
+
+    if (this.labels) {
+      const halo = dark ? "rgba(20,16,12,0.8)" : "rgba(255,252,246,0.86)";
+      const ink = dark ? "#f3ece0" : "#2a211b";
+      const roomy = u >= 22; // 좁은 화면에서는 이름표를 줄인다
+      // 글자는 테두리까지 한 번만 그려 두고 찍는다(매 프레임 글자 테두리를 긋는 값이 크다)
+      const tagKey = `${fs}|${dpr}|${dark}|${document.fonts?.status ?? ""}`;
+      if (tagKey !== this.tagKey) { this.tagKey = tagKey; this.tags.clear(); }
+      const tag = (text: string) => {
+        let t = this.tags.get(text);
+        if (!t) {
+          const font = `600 ${fs}px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
+          g.font = font;
+          const tw = Math.ceil(g.measureText(text).width) + 8, th = Math.ceil(fs * 1.7);
+          const c = document.createElement("canvas");
+          c.width = Math.ceil(tw * dpr); c.height = Math.ceil(th * dpr);
+          const tg = c.getContext("2d")!;
+          tg.scale(dpr, dpr);
+          tg.font = font;
+          tg.lineJoin = "round";
+          tg.textBaseline = "alphabetic";
+          tg.strokeStyle = halo; tg.lineWidth = 3.5;
+          tg.strokeText(text, 4, fs * 1.2);
+          tg.fillStyle = ink;
+          tg.fillText(text, 4, fs * 1.2);
+          t = { c, w: tw, h: th };
+          this.tags.set(text, t);
+        }
+        return t;
+      };
+      const lab = (text: string, at: P, align: CanvasTextAlign = "center", to?: P, yPx?: number) => {
+        const x = X(at[0]), y = yPx ?? Y(at[1]);
+        if (to) {
+          g.strokeStyle = halo; g.lineWidth = 3;
+          g.beginPath(); g.moveTo(x, y - fs * 0.3); g.lineTo(X(to[0]), Y(to[1])); g.stroke();
+          g.strokeStyle = ink; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(x, y - fs * 0.3); g.lineTo(X(to[0]), Y(to[1])); g.stroke();
+          g.fillStyle = ink;
+          g.beginPath(); g.arc(X(to[0]), Y(to[1]), 1.8, 0, Math.PI * 2); g.fill();
+        }
+        const t = tag(text);
+        const left = align === "left" ? x - 4 : align === "right" ? x - t.w + 4 : x - t.w / 2;
+        g.drawImage(t.c, Math.round(left * dpr) / dpr, Math.round((y - fs * 1.2) * dpr) / dpr, t.w, t.h);
+      };
+      const tC = mid(front[Math.round(n * 0.62)], jaw(6.2, 4.4), 0.45);
+      lab("코안", [6.4, -3.05]);
+      lab("경구개", [5.6, -1.12]);
+      lab("연구개", add(mid(vUnder[VN >> 1], vTop[0] ?? vUnder[0]), [-0.2, 0.2]));
+      lab("혀", tC);
+      lab("입술", [Math.max(B[0], F[0]) + 1.0, (B[1] + F[1]) / 2 + 0.15], "left");
+      lab("인두", [-2.4, 4.3], "right", [mid(back[Math.round(n * 0.3)], front[Math.round(n * 0.3)])[0], 4.2]);
+      const rootQ = frontAt(0.31);
+      if (roomy) lab("혀뿌리", add(rootQ.p, rootQ.n, 1.05));
+      // 넓으면 턱 아래 빈 곳에, 좁으면 목 뒤쪽에 적는다
+      if (roomy) lab("후두덮개", [5.0, 8.3], "left", epiL[Math.round(mE * 0.6)]);
+      else lab("후두덮개", [-2.4, 7.0], "right", epiL[Math.round(mE * 0.8)]);
+      lab("기관", [4.75, 10.75], "left", [2.2, 10.6]);
+      lab("식도", [-2.4, 10.1], "right", [0.22, 10.0]);
+      lab("목뼈", [-1.25, 5.42]);
+      if (roomy) lab("소뇌", [-5.4, -3.2]);
+      lab("위에서 본 성대", [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
+    }
+  }
+
+  /** 위에서 내려다본 성대(후두 내시경으로 본 모습, 앞이 오른쪽) */
+  private drawScope(sx: number, sy: number, R: number, from: P, vib: number, dark: boolean) {
+    const { g } = this.s;
+    // 단면의 성대에서 이어지는 안내선
     g.save();
+    const la = Math.atan2(from[1] - sy, from[0] - sx);
+    const line = () => { g.beginPath(); g.moveTo(sx + Math.cos(la) * (R + 3), sy + Math.sin(la) * (R + 3)); g.lineTo(from[0], from[1]); g.stroke(); };
+    g.lineCap = "round";
+    g.strokeStyle = dark ? "rgba(20,16,12,0.55)" : "rgba(255,252,246,0.6)";
+    g.lineWidth = 3;
+    line();
+    g.strokeStyle = dark ? "#f3ece0" : "#2a211b";
+    g.lineWidth = 1.1;
+    g.setLineDash([1, 4]);
+    line();
+    g.setLineDash([]);
+    g.fillStyle = g.strokeStyle;
     g.beginPath();
-    g.arc(sx, sy, R, 0, Math.PI * 2);
+    g.arc(from[0], from[1], 2, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+
+    g.save();
+    g.translate(sx, sy);
+    g.scale(R, R);
+    const lw = 1 / R;
+    const tiles = getTiles();
+    g.lineJoin = "round";
+    g.lineCap = "round";
+    g.beginPath();
+    g.arc(0, 0, 1, 0, Math.PI * 2);
     g.clip();
-    g.fillStyle = blend(tongue, tissue, 0.25);
-    g.fillRect(sx - R, sy - R, 2 * R, 2 * R);
-    // 후두덮개(앞)와 둘레 주름
-    g.beginPath();
-    g.moveTo(sx + 0.42 * R, sy - 0.62 * R);
-    g.quadraticCurveTo(sx + 1.12 * R, sy, sx + 0.42 * R, sy + 0.62 * R);
-    g.quadraticCurveTo(sx + 0.78 * R, sy, sx + 0.42 * R, sy - 0.62 * R);
-    g.fillStyle = cartilage; g.fill();
-    g.strokeStyle = soft; g.stroke();
-    g.beginPath();
-    g.ellipse(sx - 0.02 * R, sy, 0.74 * R, 0.6 * R, 0, 0, Math.PI * 2);
-    g.fillStyle = blend(tongue, tissue, 0.05); g.fill();
-    g.strokeStyle = alpha(ink, 0.22); g.stroke();
-    const ax = 0.5 * R, px0 = -0.42 * R;
-    const wv = R * (0.02 + 0.3 * this.abduct); // 뒤끝(모뿔연골)이 벌어진 정도
-    const wm = R * 0.1 * vib; // 떨릴 때 가운데가 벌어진 정도
-    const edge = (t: number, side: number, extra = 0): P => [sx + lerp(ax, px0, t), sy + side * (wv * t + wm * Math.sin(Math.PI * t) + extra)];
+    const fillG = (path: Path2D, x0: number, y0: number, x1: number, y1: number, stops: [number, string][], edge = "rgba(84,26,22,0.55)") => {
+      const gr = g.createLinearGradient(x0, y0, x1, y1);
+      for (const [o, c] of stops) gr.addColorStop(o, c);
+      g.fillStyle = gr;
+      g.fill(path);
+      if (edge) { g.strokeStyle = edge; g.lineWidth = lw; g.stroke(path); }
+    };
+    const glint = (pts: P[], wd: number, a: number) => { g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = wd; g.stroke(curve(pts, 6)); };
+
+    // 인두 점막과 뒤쪽의 식도 입구
+    const bgd = g.createRadialGradient(0.1, 0, 0.1, 0, 0, 1.05);
+    bgd.addColorStop(0, "#c8655c");
+    bgd.addColorStop(0.65, "#a9483f");
+    bgd.addColorStop(1, "#5a1d1a");
+    g.fillStyle = bgd;
+    g.fillRect(-1, -1, 2, 2);
+    g.fillStyle = "rgba(36,8,8,0.6)";
+    g.fill(ellipse(-0.96, 0, 0.1, 0.4, 0));
+
+    const ab = clamp01(this.abduct / 0.72);
+    const wv = 0.012 + 0.34 * ab; // 성대돌기에서 반쪽 틈
+    const wm = 0.07 * vib; // 떨릴 때 막 부분 가운데가 벌어지는 정도
+    const ax = 0.46, pv = -0.3; // 앞맞교차와 성대돌기의 앞뒤 위치
+    const bow = (t: number) => Math.sin(Math.PI * t) ** 0.8;
+    const edge = (t: number, side: number, extra = 0): P => [lerp(ax, pv, t), side * (wv * t + wm * bow(t) + extra)];
     const M = 16;
+    const run = (f: (t: number) => P, rev = false): P[] => Array.from({ length: M + 1 }, (_, k) => f((rev ? M - k : k) / M));
+
+    // 조롱박오목(후두 양옆의 어두운 골)
     for (const side of [-1, 1]) {
-      // 거짓성대(바깥)와 성대(안)
-      for (const [lat, fill] of [[0.36, blend(tongue, tooth, 0.12)], [0.2, foldCol]] as [number, string][]) {
-        g.beginPath();
-        for (let k = 0; k <= M; k++) { const p = edge(k / M, side); (k ? g.lineTo : g.moveTo).call(g, p[0], p[1]); }
-        for (let k = M; k >= 0; k--) { const t = k / M; const p = edge(t, side, R * (0.03 + lat * t ** 0.7) - wm * Math.sin(Math.PI * t)); g.lineTo(p[0], p[1]); }
-        g.closePath();
-        g.fillStyle = fill; g.fill();
-        g.strokeStyle = alpha(ink, 0.3); g.lineWidth = 1; g.stroke();
+      g.fillStyle = "rgba(48,12,10,0.55)";
+      g.fill(ellipse(-0.2, side * 0.93, 0.62, 0.15, side * 0.12));
+    }
+    // 후두덮개(앞): 초승달 모양으로 말린 창백한 연골, 가운데 아래에 결절
+    const epi = blob([
+      [0.4, -0.78], [0.74, -0.62], [0.95, -0.32], [1.02, 0], [0.95, 0.32], [0.74, 0.62], [0.4, 0.78],
+      [0.54, 0.5], [0.66, 0.27], [0.63, 0.11], [0.55, 0], [0.63, -0.11], [0.66, -0.27], [0.54, -0.5],
+    ], 6);
+    fillG(epi, 0.5, 0, 1.02, 0, [[0, "#f2d5bd"], [0.45, "#e9bba4"], [1, "#c88574"]]);
+    glint([[0.62, -0.52], [0.8, -0.3], [0.86, -0.05]], 0.03, 0.4);
+    // 모뿔덮개주름: 후두덮개 양 끝에서 모뿔연골 둔덕으로 이어지는 점막 주름
+    for (const side of [-1, 1]) {
+      const fold = curve([[0.44, side * 0.72], [0.08, side * 0.8], [-0.36, side * (0.6 + wv * 0.5)], [-0.6, side * (wv + 0.26)]], 6);
+      g.strokeStyle = "#93392f"; g.lineWidth = 0.23; g.stroke(fold);
+      g.strokeStyle = "#d67c70"; g.lineWidth = 0.17; g.stroke(fold);
+      g.strokeStyle = "rgba(255,226,214,0.4)"; g.lineWidth = 0.04; g.stroke(fold);
+    }
+    // 후두 안뜰
+    const vest = blob([
+      [0.6, 0], [0.5, -0.42], [0.08, -0.66], [-0.36, -(0.46 + wv * 0.5)], [-0.56, -(wv + 0.12)],
+      [-0.56, wv + 0.12], [-0.36, 0.46 + wv * 0.5], [0.08, 0.66], [0.5, 0.42],
+    ], 6);
+    const vg = g.createRadialGradient(0.05, 0, 0.05, 0.05, 0, 0.72);
+    vg.addColorStop(0, "#7d2f2a");
+    vg.addColorStop(1, "#b9554c");
+    g.fillStyle = vg;
+    g.fill(vest);
+
+    // 성문(성대 사이 틈)
+    const glottis = poly([
+      ...run((t) => edge(t, -1)),
+      [pv - 0.13, -wv * 0.92], [pv - 0.19, -wv * 0.5], [pv - 0.2, 0], [pv - 0.19, wv * 0.5], [pv - 0.13, wv * 0.92],
+      ...run((t) => edge(t, 1), true),
+    ]);
+    for (const side of [-1, 1]) {
+      // 가성대(안뜰주름): 성대 바깥 위쪽을 덮는 도톰한 분홍 주름
+      const fIn = (t: number) => edge(t, side, 0.065 + 0.13 * t ** 0.8 - wm * bow(t));
+      const falseFold = blob([
+        ...run(fIn).filter((_, k) => k % 4 === 0),
+        [pv - 0.04, side * (wv + 0.37)], [-0.06, side * (wv * 0.7 + 0.45)], [0.26, side * (wv * 0.3 + 0.35)], [0.49, side * 0.13],
+      ], 6);
+      fillG(falseFold, 0, side * (wv * 0.5 + 0.1), 0, side * (wv * 0.5 + 0.5), [[0, "#b24d44"], [0.3, "#e3948a"], [0.62, "#d57b70"], [1, "#a8463e"]]);
+      glint([edge(0.2, side, 0.17), edge(0.55, side, 0.27), edge(0.9, side, 0.3)], 0.022, 0.32);
+      // 후두실: 가성대와 성대 사이의 어두운 틈
+      g.strokeStyle = "rgba(40,8,8,0.75)";
+      g.lineWidth = 0.022;
+      g.stroke(poly(run(fIn), false));
+      // 성대: 진주빛 인대와 그 위의 얇은 점막
+      const fOut = (t: number) => edge(t, side, 0.04 + 0.125 * t ** 0.8 - wm * bow(t) * 0.9);
+      const trueFold = poly([...run((t) => edge(t, side)), ...run(fOut, true)]);
+      fillG(trueFold, 0, 0, 0, side * (wv + 0.2), [[0, "#fffdf6"], [0.55, "#f3e6d6"], [1, "#dfc3b2"]], "rgba(120,58,46,0.5)");
+      // 실핏줄
+      g.strokeStyle = "rgba(200,84,72,0.32)";
+      g.lineWidth = 0.011;
+      g.stroke(curve([edge(0.12, side, 0.035), edge(0.5, side, 0.07), edge(0.92, side, 0.1)], 5));
+      // 점막 물결: 떨릴 때 성대 윗면을 바깥으로 지나가는 빛
+      if (vib > 0.02) glint(run((t) => edge(t, side, 0.015 + 0.075 * (1 - vib) * bow(t))).slice(2, -2), 0.02, 0.65 * vib);
+      else glint([edge(0.2, side, 0.02), edge(0.6, side, 0.03), edge(0.88, side, 0.035)], 0.014, 0.5);
+    }
+    // 성문 아래: 벌어지면 기관 고리가 내려다보인다
+    g.save();
+    g.clip(glottis);
+    const tr = g.createRadialGradient(0.0, 0, 0.02, 0.0, 0, 0.46);
+    tr.addColorStop(0, "#120404");
+    tr.addColorStop(0.45, "#5a211e");
+    tr.addColorStop(1, "#a65148");
+    g.fillStyle = tr;
+    g.fillRect(-1, -1, 2, 2);
+    for (const rr of [0.12, 0.2, 0.29, 0.39]) {
+      g.strokeStyle = `rgba(244,200,186,${0.62 - rr})`;
+      g.lineWidth = 0.034;
+      g.beginPath();
+      g.ellipse(-0.02, 0, rr * 1.2, rr, 0, -Math.PI * 0.62, Math.PI * 0.62);
+      g.stroke();
+    }
+    // 성대 그늘
+    g.strokeStyle = "rgba(10,2,2,0.5)";
+    g.lineWidth = 0.07;
+    g.stroke(glottis);
+    g.restore();
+    g.strokeStyle = "rgba(50,12,10,0.75)";
+    g.lineWidth = lw * 1.2;
+    g.stroke(glottis);
+
+    // 모뿔연골 사이 주름과 둔덕(잔뿔·쐐기 결절)
+    const inter = curve([[pv - 0.2, -(wv * 0.9 + 0.05)], [pv - 0.3, 0], [pv - 0.2, wv * 0.9 + 0.05]], 6);
+    g.strokeStyle = "#9c3f36"; g.lineWidth = 0.16; g.stroke(inter);
+    g.strokeStyle = "#d57a6e"; g.lineWidth = 0.11; g.stroke(inter);
+    for (const side of [-1, 1]) {
+      for (const [cx, cy, rx, ry] of [[pv - 0.16, wv + 0.13, 0.2, 0.165], [pv + 0.06, wv + 0.33, 0.1, 0.085]]) {
+        const y = side * cy;
+        const ag = g.createRadialGradient(cx - rx * 0.3, y - ry * 0.4, 0.01, cx, y, rx * 1.15);
+        ag.addColorStop(0, "#f6beb1");
+        ag.addColorStop(0.55, "#da8275");
+        ag.addColorStop(1, "#a2443c");
+        const m = ellipse(cx, y, rx, ry, side * 0.3);
+        g.fillStyle = ag;
+        g.fill(m);
+        g.strokeStyle = "rgba(84,26,22,0.5)";
+        g.lineWidth = lw;
+        g.stroke(m);
+        g.fillStyle = "rgba(255,255,255,0.55)";
+        g.fill(ellipse(cx - rx * 0.3, y - ry * 0.42, rx * 0.26, ry * 0.14, -0.5));
       }
     }
-    // 성문(성대 사이 틈)
-    g.beginPath();
-    for (let k = 0; k <= M; k++) { const p = edge(k / M, -1); (k ? g.lineTo : g.moveTo).call(g, p[0], p[1]); }
-    g.quadraticCurveTo(sx + px0 - wv * 0.9, sy, sx + px0, sy + wv);
-    for (let k = M; k >= 0; k--) { const p = edge(k / M, 1); g.lineTo(p[0], p[1]); }
-    g.closePath();
-    g.fillStyle = blend(tongue, dark ? bg : ink, 0.82);
-    g.fill();
-    g.strokeStyle = alpha(color("--accent"), 0.9); g.lineWidth = 1.2; g.stroke();
-    for (const side of [-1, 1]) {
-      g.beginPath();
-      g.ellipse(sx + px0 - 0.1 * R, sy + side * (wv + 0.13 * R), 0.15 * R, 0.13 * R, 0, 0, Math.PI * 2);
-      g.fillStyle = cartilage; g.fill();
-      g.strokeStyle = soft; g.stroke();
-    }
+    // 점막의 얼룩과 내시경 가장자리의 어두움
+    g.globalAlpha = 0.3;
+    g.fillStyle = pattern(g, tiles.mottle, 0.9);
+    g.fillRect(-1, -1, 2, 2);
+    g.globalAlpha = 1;
+    const vig = g.createRadialGradient(0, 0, 0.5, 0, 0, 1);
+    vig.addColorStop(0, "rgba(0,0,0,0)");
+    vig.addColorStop(0.75, "rgba(12,3,3,0.3)");
+    vig.addColorStop(1, "rgba(8,2,2,0.78)");
+    g.fillStyle = vig;
+    g.fillRect(-1, -1, 2, 2);
     g.restore();
     g.beginPath();
     g.arc(sx, sy, R, 0, Math.PI * 2);
-    g.strokeStyle = alpha(ink, 0.55);
-    g.lineWidth = 1.4;
+    g.strokeStyle = dark ? "#0c0a08" : "#2b2320";
+    g.lineWidth = 2.5;
     g.stroke();
-
-    if (this.labels) {
-      g.font = `600 ${Math.max(10, Math.min(13, u * 0.42))}px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
-      g.fillStyle = color("--muted");
-      const lab = (text: string, p: P, dx: number, dy: number, align: CanvasTextAlign = "left") => {
-        g.textAlign = align;
-        g.fillText(text, p[0] + dx, p[1] + dy);
-      };
-      lab("성대", [X(3.4), gy], 8, 4);
-      lab("위에서 본 성대", [sx, sy + R], 0, 16, "center");
-      lab("인두", T([-2.1, 3.45]), 0, 4, "right");
-      lab("연구개", T([-0.15, -0.75]), 0, 0, "right");
-      lab("혀", jaw(5.6, 3.7, 0.6), 0, 0, "center");
-      lab("입술", [Math.max(B[0], F[0]) + 0.75 * u, (B[1] + F[1]) / 2], 0, 4);
-      lab("코안", T([5.6, -3.05]), 0, 0, "center");
-      lab("후두덮개", frontAt(0.13).p, 0.55 * u, 4);
-    }
+    g.beginPath();
+    g.arc(sx, sy, R + 2, 0, Math.PI * 2);
+    g.strokeStyle = dark ? "rgba(243,236,224,0.35)" : "rgba(43,35,32,0.3)";
+    g.lineWidth = 1;
+    g.stroke();
   }
 
   private drawTube(snap: Snapshot) {

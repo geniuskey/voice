@@ -1,6 +1,11 @@
 // 성도의 주파수 응답(필터)을 전송선 연쇄 행렬(ABCD)로 계산한다.
-// 성문은 이상적 체적 속도원, 입술·콧구멍은 피스톤 방사 임피던스로 끝맺는다.
-import { NOSE_X, SOUND_SPEED, noseDiameters, noseSectionsFor, tractDiameters, type Params } from "./model.ts";
+// 시간 영역 엔진(core.ts)과 같은 물리를 쓴다: 구간마다의 손실, 말랑한 벽, 코곁굴, 구멍 크기에 따른 방사 부하.
+// 성문은 이상적 체적 속도원(닫힌 성대)으로 둔다. 흐름에 따라 달라지는 분사 손실은 들어가지 않는다.
+import {
+  C_CM, HF_K, NOSE_LOSS, NOSE_X, RAD_R, RAD_TAU, RHO_C, TRACT_LOSS, WALL, WALL_AT,
+  areaOf, noseDiameters, noseSectionsFor, sinusFor, sinusJunction, tractDiameters, wallJunctions, wallSurface,
+  type Params,
+} from "./model.ts";
 
 type C = [number, number];
 const mul = (a: C, b: C): C => [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]];
@@ -11,33 +16,56 @@ const div = (a: C, b: C): C => {
 };
 const abs2 = (a: C) => a[0] * a[0] + a[1] * a[1];
 
-type M = [C, C, C, C]; // [A, B, C, D]
-const I: M = [[1, 0], [0, 0], [0, 0], [1, 0]];
-const mm = (x: M, y: M): M => [
-  add(mul(x[0], y[0]), mul(x[1], y[2])),
-  add(mul(x[0], y[1]), mul(x[1], y[3])),
-  add(mul(x[2], y[0]), mul(x[3], y[2])),
-  add(mul(x[2], y[1]), mul(x[3], y[3])),
-];
-
-function section(areaM2: number, len: number, w: number, sigma: number): M {
-  // k = (ω - jσ)/c 로 손실을 흉내 낸다(대역폭 ≈ σ/π Hz)
-  const a = (w * len) / SOUND_SPEED;
-  const b = (sigma * len) / SOUND_SPEED;
-  const ch = Math.cosh(b), sh = Math.sinh(b);
-  const cos: C = [Math.cos(a) * ch, Math.sin(a) * sh];
-  const sin: C = [Math.sin(a) * ch, -Math.cos(a) * sh];
-  const A = Math.max(areaM2, 1e-9);
-  const Z = 1 / A; // ρc = 1로 정규화
-  return [cos, mul([0, Z], sin), mul([0, 1 / Z], sin), cos];
+/** 연쇄 행렬 [A, B, C, D]를 제자리에서 다룬다(할당 없이) */
+class Chain {
+  ar = 1; ai = 0; br = 0; bi = 0; cr = 0; ci = 0; dr = 1; di = 0;
+  reset() { this.ar = 1; this.ai = 0; this.br = 0; this.bi = 0; this.cr = 0; this.ci = 0; this.dr = 1; this.di = 0; }
+  /** 오른쪽에 관 구간 [ch, Z·sh; sh/Z, ch]를 곱한다 */
+  tube(chr: number, chi: number, shr: number, shi: number, Z: number) {
+    const { ar, ai, br, bi, cr, ci, dr, di } = this;
+    const zr = shr * Z, zi = shi * Z, yr = shr / Z, yi = shi / Z;
+    this.ar = ar * chr - ai * chi + br * yr - bi * yi;
+    this.ai = ar * chi + ai * chr + br * yi + bi * yr;
+    this.br = ar * zr - ai * zi + br * chr - bi * chi;
+    this.bi = ar * zi + ai * zr + br * chi + bi * chr;
+    this.cr = cr * chr - ci * chi + dr * yr - di * yi;
+    this.ci = cr * chi + ci * chr + dr * yi + di * yr;
+    this.dr = cr * zr - ci * zi + dr * chr - di * chi;
+    this.di = cr * zi + ci * zr + dr * chi + di * chr;
+  }
+  /** 오른쪽에 옆가지(어드미턴스 Y) [1, 0; Y, 1]을 곱한다 */
+  shunt(yr: number, yi: number) {
+    const { br, bi, dr, di } = this;
+    this.ar += br * yr - bi * yi; this.ai += br * yi + bi * yr;
+    this.cr += dr * yr - di * yi; this.ci += dr * yi + di * yr;
+  }
 }
 
-function radiation(areaM2: number, w: number): C {
-  const A = Math.max(areaM2, 1e-9);
-  const r = Math.sqrt(A / Math.PI);
-  const k = w / SOUND_SPEED;
-  const Z = 1 / A;
-  return [Z * (k * r) ** 2 * 0.5, Z * k * 0.8 * r];
+/** 질량·저항·탄성이 직렬인 가지의 어드미턴스 */
+function branch(w: number, mass: number, res: number, stiff: number): C {
+  const x = w * mass - stiff / w;
+  const d = res * res + x * x;
+  return [res / d, -x / d];
+}
+
+/** 구멍의 방사 임피던스: 저항과 관성의 병렬(Flanagan) */
+function radiation(area: number, w: number): C {
+  const A = Math.max(area, 1e-7);
+  const R = (RAD_R * RHO_C) / A;
+  const X = (w * R * RAD_TAU * Math.sqrt(A / Math.PI)) / C_CM;
+  const d = R * R + X * X;
+  return [(X * X * R) / d, (X * R * R) / d];
+}
+
+/** 구간 하나를 지나는 전달 e^{−γΔ} = 손실 · 고역 필터 · e^{−jωT} 에서 cosh, sinh를 얻는다 */
+function hyper(wT: number, loss: number, hf: number, out: Float64Array) {
+  const c = Math.cos(wT), s = Math.sin(wT);
+  const qr = 1 - (1 - hf) * c, qi = (1 - hf) * s, qq = qr * qr + qi * qi;
+  const hr = (hf * qr) / qq, hi = (-hf * qi) / qq;
+  const er = loss * (hr * c + hi * s), ei = loss * (hi * c - hr * s);
+  const ee = er * er + ei * ei;
+  const ir = er / ee, ii = -ei / ee;
+  out[0] = (ir + er) / 2; out[1] = (ii + ei) / 2; out[2] = (ir - er) / 2; out[3] = (ii - ei) / 2;
 }
 
 export interface ResponseScratch {
@@ -49,6 +77,9 @@ export function makeScratch(): ResponseScratch {
   return { d: new Float64Array(80), nd: new Float64Array(60) };
 }
 
+const M1 = new Chain(), M2 = new Chain(), Mn = new Chain();
+const hy = new Float64Array(4), hyN = new Float64Array(4);
+
 /**
  * freqs의 각 주파수에서 |입술+콧구멍 체적 속도 / 성문 체적 속도|를 dB로 outDb에 쓴다.
  * 방사(미분) 효과는 넣지 않는다: 순수한 성도 필터 응답.
@@ -59,40 +90,52 @@ export function tractResponse(
   freqs: ArrayLike<number>,
   outDb: Float64Array | Float32Array,
   scratch: ResponseScratch = makeScratch(),
-  sigmaBase = 140,
 ): void {
   const d = scratch.d.length >= n ? scratch.d : (scratch.d = new Float64Array(n));
   tractDiameters(p, n, d);
   const nn = noseSectionsFor(n);
   const nd = scratch.nd.length >= nn ? scratch.nd : (scratch.nd = new Float64Array(nn));
   noseDiameters(nn, p.velum, nd);
-  const len = p.length / 100 / n;
-  const j = Math.round(NOSE_X * n);
-  const area = (dcm: number) => Math.PI * (dcm / 200) ** 2;
+  const T = p.length / n / C_CM; // 구간 하나를 지나는 시간
+  const J = Math.round(NOSE_X * n);
+  const walls = wallJunctions(n);
+  const Sb = wallSurface(p.length) / WALL_AT.length;
+  const wm = WALL.mass / Sb, wr = WALL.res / Sb, wk = WALL.stiff / Sb;
+  const sinus = sinusFor(p.length), sj = sinusJunction(nn);
+  const port = areaOf(nd[0]);
+  const lipA = Math.max(areaOf(d[n - 1]), 1e-7);
   for (let fi = 0; fi < freqs.length; fi++) {
-    const f = freqs[fi];
-    const w = 2 * Math.PI * f;
-    const sigma = sigmaBase + f * 0.025; // 높은 주파수일수록 손실이 조금 크다
-    let M1 = I, M2 = I, Mn = I;
-    for (let i = 0; i < j; i++) M1 = mm(M1, section(area(d[i]), len, w, sigma));
-    for (let i = j; i < n; i++) M2 = mm(M2, section(area(d[i]), len, w, sigma));
-    const Zl = radiation(area(d[n - 1]), w);
-    const PJ = add(mul(M2[0], Zl), M2[1]); // 입술 체적 속도 1당 접합부 압력
-    const UO = add(mul(M2[2], Zl), M2[3]);
+    const w = 2 * Math.PI * Math.max(1, freqs[fi]);
+    hyper(w * T, TRACT_LOSS, HF_K, hy);
+    const [yr, yi] = branch(w, wm, wr, wk);
+    M1.reset(); M2.reset();
+    for (let i = 0; i < n; i++) {
+      const m = i < J ? M1 : M2;
+      if (walls.includes(i)) m.shunt(yr, yi);
+      m.tube(hy[0], hy[1], hy[2], hy[3], RHO_C / Math.max(areaOf(d[i]), 1e-7));
+    }
+    const Zl = radiation(lipA, w);
+    const PJ = add(mul([M2.ar, M2.ai], Zl), [M2.br, M2.bi]); // 입술 체적 속도 1당 접합부 압력
+    const UO = add(mul([M2.cr, M2.ci], Zl), [M2.dr, M2.di]);
     let UJ = UO;
     let UN: C = [0, 0];
-    const port = area(nd[0]);
-    if (port > 1e-7) {
-      for (let i = 0; i < nn; i++) Mn = mm(Mn, section(area(nd[i]), len, w, sigma * 2.2));
-      const Zn = radiation(area(nd[nn - 1]), w);
-      const Yn = div(add(mul(Mn[2], Zn), Mn[3]), add(mul(Mn[0], Zn), Mn[1]));
+    if (port > 1e-6) {
+      hyper(w * T, NOSE_LOSS, 1, hyN);
+      const [sr, si] = branch(w, sinus.mass, sinus.res, sinus.stiff);
+      Mn.reset();
+      for (let i = 0; i < nn; i++) {
+        if (i === sj) Mn.shunt(sr, si);
+        Mn.tube(hyN[0], hyN[1], hyN[2], hyN[3], RHO_C / Math.max(areaOf(nd[i]), 1e-7));
+      }
+      const Zn = radiation(areaOf(nd[nn - 1]), w);
+      const un = add(mul([Mn.cr, Mn.ci], Zn), [Mn.dr, Mn.di]);
+      const Yn = div(un, add(mul([Mn.ar, Mn.ai], Zn), [Mn.br, Mn.bi]));
       const UNin = mul(Yn, PJ);
       UJ = add(UO, UNin);
-      UN = div(UNin, add(mul(Mn[2], Zn), Mn[3])); // 콧구멍 체적 속도
+      UN = div(UNin, un); // 콧구멍 체적 속도
     }
-    const UG = add(mul(M1[2], PJ), mul(M1[3], UJ));
-    const out = add([1, 0], UN);
-    outDb[fi] = 10 * Math.log10(abs2(div(out, UG)) + 1e-30);
+    const UG = add(mul([M1.cr, M1.ci], PJ), mul([M1.dr, M1.di], UJ));
+    outDb[fi] = 10 * Math.log10(abs2(div(add([1, 0], UN), UG)) + 1e-30);
   }
 }
 
@@ -110,4 +153,16 @@ export function findPeaks(freqs: ArrayLike<number>, db: ArrayLike<number>, maxCo
     }
   }
   return peaks;
+}
+
+/** 봉우리 fHz의 −3 dB 대역폭(Hz). 응답 곡선의 봉우리 양옆에서 3 dB 떨어지는 곳 사이의 폭 */
+export function bandwidthAt(freqs: ArrayLike<number>, db: ArrayLike<number>, fHz: number): number {
+  let i = 0;
+  for (let k = 1; k < db.length; k++) if (Math.abs(freqs[k] - fHz) < Math.abs(freqs[i] - fHz)) i = k;
+  const top = db[i] - 3;
+  let lo = i, hi = i;
+  while (lo > 0 && db[lo] > top) lo--;
+  while (hi < db.length - 1 && db[hi] > top) hi++;
+  const edge = (a: number, b: number) => freqs[a] + ((top - db[a]) / (db[b] - db[a] || 1)) * (freqs[b] - freqs[a]);
+  return edge(hi, hi - 1) - edge(lo, lo + 1);
 }
