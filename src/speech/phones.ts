@@ -107,6 +107,7 @@ export interface Seg {
   word: number;
   stress?: 0 | 1 | 2;
   text?: string; // 이 음절의 원래 글자(첫 분절에만)
+  say?: string; // 발음 규칙을 거친 뒤 실제로 소리 나는 한글 음절(첫 분절에만)
 }
 
 export interface Phrase {

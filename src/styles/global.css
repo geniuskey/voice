@@ -200,6 +200,10 @@ main:focus { outline: none; }
 .chip:hover { border-color: var(--line-strong); color: var(--ink); background: var(--surface-2); }
 .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-text); background: var(--accent-soft); }
 .chip small { font: 500 11px var(--font-sans); color: var(--muted); }
+.chip.silly { border-style: dashed; border-color: var(--accent); color: var(--accent-text); }
+.chip.silly:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.chip.silly:active .ic { transform: rotate(90deg) scale(1.15); }
+.chip.silly .ic { transition: transform 0.2s; }
 .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
 .seg button {
   border: 0; background: transparent; color: var(--muted); font: 650 12.5px/1 var(--font-sans); height: 26px; padding: 0 10px;

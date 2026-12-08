@@ -26,12 +26,12 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
     icon: "lungs",
     items: [
       { key: "pitch", name: "음높이", hint: "성대가 1초에 떨리는 횟수", min: 50, max: 900, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
-      { key: "breathLevel", name: "숨(폐 압력)", hint: "세게 내쉴수록 소리가 커져요", min: 0.1, max: 1, step: 0.01, fmt: pct },
+      { key: "breathLevel", name: "숨(폐 압력)", hint: "세게 내쉴수록 소리가 커져요. 폐활량 걱정은 없어요", min: 0.1, max: 1, step: 0.01, fmt: pct },
       { key: "tension", name: "성대 긴장", hint: "느슨하면 부드럽고, 조이면 밝고 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요(된소리·속삭임)", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "aspiration", name: "숨소리", hint: "성대 뒤쪽(연골 사이) 틈으로 새는 바람", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "voice", name: "성대 모음", hint: "성대를 붙이는 정도. 벌리면 떨림이 잦아들고 숨만 지나가요(무성음·ㅎ)", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "rough", name: "거칠기", hint: "주기마다 흔들리는 정도(지터·시머)", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "vibrato", name: "비브라토", hint: "음높이를 주기적으로 흔들어요(반음 단위)", min: 0, max: 1.2, step: 0.01, fmt: (v) => `±${v.toFixed(2)} 반음` },
+      { key: "rough", name: "거칠기", hint: "주기마다 흔들리는 정도(지터·시머). 올리면 노래방 세 시간 뒤 목소리", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "vibrato", name: "비브라토", hint: "음높이를 주기적으로 흔들어요(반음 단위). 조금이면 성악가, 많으면 염소", min: 0, max: 1.2, step: 0.01, fmt: (v) => `±${v.toFixed(2)} 반음` },
       { key: "vibratoRate", name: "비브라토 빠르기", hint: "초당 흔들림 횟수", min: 3, max: 8, step: 0.1, fmt: (v) => `${v.toFixed(1)} Hz` },
     ],
   },
@@ -43,7 +43,7 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
       { key: "tongueD", name: "혀 틈", hint: "좁힌 곳의 지름. 작을수록 혀가 높이 붙어요", min: 0.25, max: 2.2, step: 0.01, fmt: (v) => `${v.toFixed(2)} cm` },
       { key: "lips", name: "입술 벌림", hint: "0이면 입술이 닫혀요", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "round", name: "입술 둥글림", hint: "내밀고 오므려요(ㅗ·ㅜ)", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "velum", name: "연구개(코)", hint: "열면 소리가 코로도 나가요", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "velum", name: "연구개(코)", hint: "열면 소리가 코로도 나가요(콧소리 애교 모드)", min: 0, max: 1, step: 0.01, fmt: pct },
     ],
   },
   {
@@ -149,7 +149,7 @@ function buildSliders(root: HTMLElement) {
   });
   document.getElementById("reset-all")?.addEventListener("click", () => {
     resetRows(rows);
-    toast(`${ui.voice.name} 기본값으로 되돌렸어요`);
+    toast(`${ui.voice.name} 기본값으로 되돌렸어요. 혀도 제자리로`);
   });
 }
 

@@ -46,7 +46,7 @@ class Roll {
       g.fillStyle = color("--muted");
       g.font = `500 12.5px ${FONT}`;
       g.textAlign = "center";
-      g.fillText("음표를 적으면 여기에 그려져요", w / 2, h / 2);
+      g.fillText("음표를 적으면 여기에 그려져요. 음치는 없어요", w / 2, h / 2);
       return;
     }
     const end = this.notes[this.notes.length - 1].t + this.notes[this.notes.length - 1].d;

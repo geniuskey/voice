@@ -5,12 +5,16 @@ import { PHONES, PLACE_KO } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { color, alpha, surface, FONT, type Surface } from "../views/canvas.ts";
 import { toast } from "../ui.ts";
+import { icon } from "../icons.ts";
+import { pickSilly } from "../../speech/silly.ts";
 
 const EXAMPLES: { text: string; mode?: InputMode; tag: string }[] = [
   { tag: "인사", text: "안녕하세요. 저는 공기로 만든 목소리예요." },
   { tag: "질문", text: "밥 먹었어? 응, 밥 먹었어." },
   { tag: "발음 규칙", text: "감사합니다. 국물이 끓는다. 신라의 달밤." },
   { tag: "잰말", text: "간장 공장 공장장은 강 공장장이고, 된장 공장 공장장은 장 공장장이다." },
+  { tag: "아재 개그", text: "왕이 넘어지면? 킹콩. 소가 계단을 오르면? 소오름." },
+  { tag: "퇴근", text: "퇴근하겠습니다. 말리지 마세요." },
   { tag: "예사·된·거센", text: "불, 뿔, 풀. 달, 딸, 탈. 자다, 짜다, 차다." },
   { tag: "숫자", text: "오늘은 2026년 12월 8일입니다." },
   { tag: "English", text: "Hello. Can you hear me? I am a voice made of air." },
@@ -41,7 +45,7 @@ class Timeline {
       g.fillStyle = color("--muted");
       g.font = `500 12.5px ${FONT}`;
       g.textAlign = "center";
-      g.fillText("말하기를 누르면 음소 시간표와 억양이 여기에 그려져요", w / 2, h / 2 + 4);
+      g.fillText("아직 조용해요. 말하기를 누르면 음소 시간표와 억양이 그려져요", w / 2, h / 2 + 4);
       return;
     }
     const D = plan.duration;
@@ -149,6 +153,19 @@ export function initSpeak() {
     });
     ex.append(b);
   }
+  // 아무 말: 웃긴 문장 하나를 뽑아 바로 말한다
+  const silly = document.createElement("button");
+  silly.type = "button";
+  silly.className = "chip silly";
+  silly.innerHTML = `${icon("sparkle", 14)}아무 말`;
+  silly.dataset.tip = "잰말, 아재 개그, 폐 없는 목소리의 고백 중 하나를 뽑아요";
+  silly.addEventListener("click", () => {
+    ta.value = pickSilly();
+    modeIpa.checked = false;
+    preview();
+    speak();
+  });
+  ex.prepend(silly);
 
   const opts = () => ({
     pitch: ui.voice.pitch,
@@ -214,7 +231,7 @@ export function initSpeak() {
     if (modeIpa.checked) u.searchParams.set("ipa", "1"); else u.searchParams.delete("ipa");
     try {
       await navigator.clipboard.writeText(u.toString());
-      toast("문장과 목소리를 담은 링크를 복사했어요");
+      toast("링크를 복사했어요. 이제 남의 스피커 차례예요");
     } catch {
       prompt("이 링크를 복사하세요", u.toString());
     }

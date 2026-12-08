@@ -228,7 +228,7 @@ export function syllablesToSegs(s: KoSyl[], sylBase = 0): { segs: Seg[]; strong:
     strong.push(STRONG.has(x.on));
     let firstSeg = true;
     const push = (sym: string) => {
-      segs.push({ sym, syl, word: x.word, text: firstSeg ? x.text : undefined });
+      segs.push({ sym, syl, word: x.word, text: firstSeg ? x.text : undefined, say: firstSeg ? compose(x.on, x.nu, x.co) : undefined });
       firstSeg = false;
     };
     if (on) push(on);

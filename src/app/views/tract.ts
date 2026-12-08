@@ -13,6 +13,9 @@ import {
   type Brush, type P,
 } from "./paint.ts";
 
+/** 입 밖으로 나온 소리 한 조각: 글자, 나온 뒤 지난 시간과 소리 길이(초). 오래된 것부터 */
+export interface Spoken { text: string; age: number; dur: number; key: number }
+
 export interface Snapshot {
   n: number;
   nn: number;
@@ -84,6 +87,8 @@ export class TractView {
   hover: HandleId | null = null;
   active: HandleId | null = null;
   dragText = "";
+  /** 말하기·노래 중에 입 앞에 띄울 글자(오래된 것부터) */
+  spoken: Spoken[] = [];
   private spots: { id: HandleId; x: number; y: number }[] = [];
   private geo: Geo | null = null;
   constructor(el: HTMLCanvasElement) {
@@ -197,7 +202,7 @@ export class TractView {
     if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
     eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
     eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(ly * 300);
-    const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${this.handles}|${this.hover}|${this.active}|${this.dragText}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
+    const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${this.handles}|${this.hover}|${this.active}|${this.dragText}|${this.spoken.map((s) => `${s.key}:${s.text}:${Math.round(s.age * 120)}`).join(",")}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
     // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
     if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
     this.sig = sig;
@@ -739,7 +744,7 @@ export class TractView {
       lab("경구개", [5.6, -1.12]);
       lab("연구개", add(mid(vUnder[VN >> 1], vTop[0] ?? vUnder[0]), [-0.2, 0.2]));
       lab("혀", tC);
-      lab("입술", [Math.max(B[0], F[0]) + 1.0, (B[1] + F[1]) / 2 + 0.15], "left");
+      if (!this.spoken.length) lab("입술", [Math.max(B[0], F[0]) + 1.0, (B[1] + F[1]) / 2 + 0.15], "left");
       lab("인두", [-2.4, 4.3], "right", [mid(back[Math.round(n * 0.3)], front[Math.round(n * 0.3)])[0], 4.2]);
       const rootQ = frontAt(0.31);
       if (roomy) lab("혀뿌리", add(rootQ.p, rootQ.n, 1.05));
@@ -753,6 +758,8 @@ export class TractView {
       if (roomy) lab("소뇌", [-5.4, -3.2]);
       lab("위에서 본 성대", [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
     }
+
+    this.drawSpoken(X(Math.max(B[0], F[0]) + 0.25), Y((B[1] + F[1]) / 2), u, w - 6, dark);
 
     // ─── 손잡이: 혀 몸통(가장 좁히는 곳)·혀끝(자음 협착)·아랫입술 ───
     this.spots = [];
@@ -1060,6 +1067,50 @@ export class TractView {
     g.stroke();
   }
 
+  /**
+   * 입 앞의 글자: 새 소리는 입술 사이(x, y)에서 작게 나와 자리를 잡고, 먼저 나온 소리는 그만큼 밀려나며 흐려진다.
+   * u는 1 cm의 픽셀 수, right는 글자가 넘지 않을 오른쪽 끝.
+   */
+  private drawSpoken(x: number, y: number, u: number, right: number, dark: boolean) {
+    const list = this.spoken;
+    if (!list.length) return;
+    const { g } = this.s;
+    const big = Math.max(20, Math.min(46, u * 1.35)), small = big * 0.58;
+    const still = reducedMotion();
+    const ease = (v: number) => { const k = clamp01(v); return 1 - (1 - k) ** 3; };
+    const halo = dark ? "rgba(20,16,12,0.85)" : "rgba(255,252,246,0.92)";
+    const ink = dark ? "#f3ece0" : "#2a211b";
+    g.save();
+    g.lineJoin = "round";
+    g.textBaseline = "middle";
+    g.textAlign = "left";
+    let cursor = x + u * 0.55; // 가장 새 글자의 왼쪽 끝
+    let rank = 0; // 뒤에 나온 소리가 몇 개인지(새 글자가 자리를 잡는 동안에는 소수)
+    for (let i = list.length - 1; i >= 0; i--) {
+      const s = list[i];
+      const e = still ? 1 : ease(s.age / 0.11);
+      const newest = i === list.length - 1;
+      const size = lerp(big, small, Math.min(1, rank)) * (newest ? lerp(0.45, 1, e) : 1);
+      g.font = `750 ${size.toFixed(1)}px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
+      const tw = g.measureText(s.text).width;
+      // 소리가 끝난 뒤에는 잠깐 머물다 사라진다. 밀려난 글자는 순서대로 흐려진다
+      const fade = clamp01(1 - (s.age - s.dur - 0.3) / 0.55) * clamp01(1 - rank / 3.4);
+      const gx = newest ? lerp(x - tw * 0.2, cursor, e) : cursor;
+      const gy = y - rank * u * 0.16;
+      if (fade > 0.02 && gx + tw <= right + tw * 0.35) {
+        g.globalAlpha = fade * (newest ? Math.min(1, 0.35 + e) : 1);
+        g.strokeStyle = halo;
+        g.lineWidth = Math.max(3.5, size * 0.2);
+        g.strokeText(s.text, gx, gy);
+        g.fillStyle = rank < 0.5 ? color("--accent") : ink;
+        g.fillText(s.text, gx, gy);
+      }
+      cursor += (tw + size * 0.22) * e;
+      rank += e;
+    }
+    g.restore();
+  }
+
   private drawTube(snap: Snapshot) {
     const { g, w, h } = this.s;
     this.spots = [];
@@ -1131,5 +1182,13 @@ export class TractView {
     g.font = `600 11px ${FONT}`;
     g.textAlign = "left";
     g.fillText(`코안 — 연구개 ${Math.round(snap.params.velum * 100)}% 열림`, xJ, ny - scale - 6);
+    // 지금 나오는 소리: 입술 끝 아래에(펼친 관은 오른쪽에 자리가 없다)
+    const cur = this.spoken[this.spoken.length - 1];
+    if (cur && cur.age < cur.dur + 0.5) {
+      g.font = `750 ${Math.min(34, h * 0.13).toFixed(1)}px ${FONT}`;
+      g.textAlign = "right";
+      g.fillStyle = color("--accent");
+      g.fillText(cur.text, x1, cy + 1.6 * scale + Math.min(34, h * 0.13) + 14);
+    }
   }
 }

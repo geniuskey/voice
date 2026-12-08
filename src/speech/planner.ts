@@ -18,7 +18,8 @@ export interface SpeakOptions {
 export const DEFAULT_SPEAK: SpeakOptions = { pitch: 118, rate: 1, expr: 1, breath: 0.78, aspiration: 0.08, tension: 0.55, rough: 0.08 };
 
 export interface Mark { t: number; dur: number; sym: string; syl: number; phrase: number; text?: string; manner: Manner }
-export interface SylTime { t: number; end: number; phrase: number; text?: string; hz: number }
+/** say: 그 음절에서 실제로 나는 소리(한국어는 발음된 한글 한 글자, 그 밖은 단어의 글자) */
+export interface SylTime { t: number; end: number; phrase: number; text?: string; say?: string; hz: number }
 export interface Plan {
   frames: Keyframe[];
   marks: Mark[];
@@ -472,7 +473,7 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
       if (tone[1] !== tone[0]) at(c, vt + vd * 0.25, { pitch: hz(tone[1]) * k }, vd * 0.85);
       const st = sylStart.get(s + segs[0].syl) ?? vt;
       const first = segs.find((g) => g.syl === s + segs[0].syl && g.text);
-      syllables.push({ t: st, end: vt + vd, phrase: pi, text: first?.text, hz: hz(tone[0]) });
+      syllables.push({ t: st, end: vt + vd, phrase: pi, text: first?.text, say: first?.say ?? first?.text, hz: hz(tone[0]) });
     }
     // 구 끝: 숨을 거둔다
     at(c, t, { breath: 0 }, p.end && p.end !== "," ? 0.11 : 0.07);
@@ -574,7 +575,7 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
       c.held = null;
       c.marks.push({ t: tv, dur: vEnd - tv, sym: baseSymbol(vowel.sym), syl: ni, phrase: 0, text: vowel.text ?? segs[0]?.text, manner: "vowel" });
     }
-    syllables.push({ t, end: t + D, phrase: 0, text: melisma ? "~" : segs.find((s) => s.text)?.text, hz: f });
+    syllables.push({ t, end: t + D, phrase: 0, text: melisma ? "~" : segs.find((s) => s.text)?.text, say: melisma ? "~" : (segs.find((s) => s.say)?.say ?? segs.find((s) => s.text)?.text), hz: f });
     let tk = vEnd;
     for (let k = 0; k < coda.length; k++) tk += emitConsonant(c, segs, v + 1 + k, tk, { initial: false, coda: true, final: false, stressedNext: false, afterS: false });
     sounding = true;

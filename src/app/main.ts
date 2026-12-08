@@ -2,8 +2,9 @@
 import { NOSE_X, larynxTarget, noseDiameters, noseSectionsFor, sectionsFor, tractDiameters, type Params } from "../engine/model.ts";
 import { tractResponse, findPeaks, makeScratch } from "../engine/response.ts";
 import { audio } from "./audio.ts";
-import { applyVoice, initVoiceFromStorage, on, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
-import { TractView, type Snapshot } from "./views/tract.ts";
+import { applyVoice, initVoiceFromStorage, on, playTime, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
+import { TractView, type Snapshot, type Spoken } from "./views/tract.ts";
+import type { Plan } from "../speech/planner.ts";
 import { SpectrumView, SpectrogramView, GlottisView, FMAX } from "./views/scopes.ts";
 import { VowelMap } from "./views/vowelmap.ts";
 import { initPlay, syncSliders, stopSustain } from "./tabs/play.ts";
@@ -11,6 +12,7 @@ import { initSpeak, drawSpeak, speakText } from "./tabs/speak.ts";
 import { initSing, drawSing } from "./tabs/sing.ts";
 import { initLearn } from "./tabs/learn.ts";
 import { VOICES } from "../speech/voices.ts";
+import { pickSilly } from "../speech/silly.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
 import { isTyping, modKey, toast } from "./ui.ts";
@@ -20,6 +22,49 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 
 // ─── 소리가 꺼져 있을 때도 화면 값으로 성도를 그린다 ───
 const local = { d: new Float32Array(80), nd: new Float32Array(60), zeros: new Float32Array(80), glot: new Float32Array(64), larynx: 0 };
+/**
+ * 말하기·노래 중에 지금 입 밖으로 나오는 소리와 방금 나온 소리 몇 개.
+ * 한국어는 발음된 한글 한 글자씩, 영어·가나는 단어, 글자가 없으면(IPA) 그 음절의 음성 기호.
+ */
+const SPOKEN_KEEP = 4, SPOKEN_LINGER = 0.9;
+function spokenNow(): Spoken[] {
+  const pl = ui.play;
+  if (!pl) return [];
+  const t = playTime();
+  if (t < 0) return [];
+  const out: Spoken[] = [];
+  const syl = pl.plan.syllables;
+  for (let i = syl.length - 1; i >= 0 && out.length < SPOKEN_KEEP; i--) {
+    const s = syl[i];
+    if (t < s.t) continue;
+    const dur = Math.max(0.08, s.end - s.t);
+    if (t - s.t > dur + SPOKEN_LINGER) break;
+    let text = s.say;
+    if (!text && pl.kind === "speech") {
+      // 글자가 없는 음절: 처음 한 번만 그 구의 음소 표를 음절별로 모아 둔다
+      text = sylSyms(pl.plan).get(i);
+    }
+    if (text) out.push({ text, age: t - s.t, dur, key: i });
+  }
+  return out.reverse();
+}
+const symCache = new WeakMap<Plan, Map<number, string>>();
+function sylSyms(plan: Plan): Map<number, string> {
+  let m = symCache.get(plan);
+  if (m) return m;
+  m = new Map();
+  // 글자가 하나도 없는 계획(IPA 입력)에서만 음성 기호를 보여 준다. 영어 단어의 둘째 음절부터는 비워 둔다
+  if (!plan.syllables.some((s) => s.say)) {
+    plan.syllables.forEach((s, i) => {
+      const next = plan.syllables[i + 1]?.t ?? s.end + 0.3;
+      const syms = plan.marks.filter((k) => k.t >= s.t - 1e-3 && k.t < next - 1e-3).map((k) => k.sym).join("");
+      if (syms) m!.set(i, syms);
+    });
+  }
+  symCache.set(plan, m);
+  return m;
+}
+
 function localSnapshot(p: Params): Snapshot {
   const n = sectionsFor(p.length, 48000);
   const nn = noseSectionsFor(n);
@@ -233,6 +278,10 @@ export function boot() {
     e.preventDefault();
     quickSpeak(heroSay.value.trim());
   });
+  $("hero-silly").addEventListener("click", () => {
+    heroSay.value = pickSilly();
+    quickSpeak(heroSay.value);
+  });
   document.querySelectorAll<HTMLButtonElement>(".quick-chips [data-say]").forEach((b) => b.addEventListener("click", () => {
     heroSay.value = b.dataset.say!;
     quickSpeak(b.dataset.say!);
@@ -271,6 +320,7 @@ export function boot() {
     const live = audio.running && !!audio.last;
     const snap: Snapshot = live ? (audio.last as Snapshot) : localSnapshot(ui.params);
     const p = snap.params;
+    tract.spoken = spokenNow();
     tract.draw(snap);
     updateResponse(p, snap.n, Math.round((snap.larynx ?? 0) * 200) / 200);
     const sounding = live && p.breath > 0.02;
