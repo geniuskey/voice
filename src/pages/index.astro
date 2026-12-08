@@ -80,7 +80,7 @@ const features = [
         <figure class="mod m-tract" id="m-tract">
           <header class="mod-head">
             <h2>성도 단면</h2>
-            <button class="icon-btn xs tip-btn" type="button" aria-label="성도 단면 설명" data-tip="머리와 목을 한가운데서 자른 단면이에요. 공기는 아래 성대에서 올라와 오른쪽 입술로 나가고, 공기 길이 환하게 빛날수록 소리 압력이 커요. 펼친 관은 같은 성도를 곧게 편 모양이에요."><Icon name="info" size={15} /></button>
+            <button class="icon-btn xs tip-btn" type="button" aria-label="성도 단면 설명" data-tip="머리와 목을 한가운데서 자른 단면이에요. 동그란 손잡이로 혀 몸통·혀끝·입술을 끌어 움직일 수 있어요. 공기 길이 환하게 빛날수록 소리 압력이 커요. 펼친 관은 같은 성도를 곧게 편 모양이에요."><Icon name="info" size={15} /></button>
             <div class="mod-actions">
               <div class="seg" role="group" aria-label="보기 방식">
                 <button type="button" data-view="sagittal" aria-pressed="true">단면</button>
@@ -90,10 +90,10 @@ const features = [
               <button id="tract-fs" class="icon-btn sm" type="button" aria-label="전체 화면" data-tip="전체 화면"><Icon name="expand" size={17} /></button>
             </div>
           </header>
-          <div class="mod-body"><canvas id="tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력"></canvas></div>
+          <div class="mod-body"><canvas id="tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력. 혀와 입술의 손잡이를 끌어 움직일 수 있고, 같은 값은 조음 값 슬라이더로도 바꿀 수 있어요"></canvas></div>
           <figcaption class="mod-foot">
             <span class="press-scale"><i aria-hidden="true"></i>소리 압력 낮음 → 높음</span>
-            <span class="foot-note">환하게(펼친 관은 붉게) 빛날수록 압력이 커요</span>
+            <span class="foot-note"><b>손잡이</b>를 끌어 혀·입술을 움직여 보세요 · 혀끝을 입천장에 붙였다 떼면 터져요</span>
           </figcaption>
         </figure>
 

@@ -358,6 +358,8 @@ canvas { display: block; }
 .m-tract .mod-body > canvas, .m-glottis canvas, .m-spectrum canvas, .m-spectro canvas { border-radius: 8px; }
 .m-spectro canvas { background: var(--surface-2); }
 .m-vowel canvas { cursor: crosshair; touch-action: none; }
+.m-tract canvas { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.m-tract .foot-note b { color: var(--accent-text); font-weight: 700; }
 .m-vowel canvas:focus-visible { outline-offset: -2px; }
 .m-tract:fullscreen { background: var(--surface); }
 .m-tract:fullscreen .mod-body { aspect-ratio: auto; max-height: none; }

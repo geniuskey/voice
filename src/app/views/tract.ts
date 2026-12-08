@@ -40,6 +40,12 @@ export interface Snapshot {
   lengthNow?: number;
 }
 
+/** 단면도에서 끌 수 있는 손잡이 */
+export type HandleId = "tongue" | "tip" | "lips";
+const HANDLE_NAME: Record<HandleId, string> = { tongue: "혀 몸통", tip: "혀끝(자음)", lips: "입술" };
+/** 마지막으로 그린 벽: 손잡이를 끌 때 화면 좌표를 조음 값으로 거꾸로 풀 때 쓴다 */
+interface Geo { ox: number; oy: number; u: number; n: number; back: P[]; norm: P[]; drop: number[]; lipF: number[] }
+
 interface Layers { key: string; scale: number; wcm: number; hcm: number; stat: HTMLCanvasElement; cav: HTMLCanvasElement; lar: HTMLCanvasElement }
 
 const SCOPE = { x: 8.05, y: 9.5, r: 1.58 }; // 위에서 본 성대 그림 자리(턱 아래 빈 곳)
@@ -73,6 +79,13 @@ export class TractView {
   private tags = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>(); // 미리 그려 둔 이름표
   private tagKey = "";
   private painted = 0;
+  /** 손잡이: 보이기, 마우스가 올라간 것, 끄는 것, 끄는 동안 보여 줄 값 */
+  handles = true;
+  hover: HandleId | null = null;
+  active: HandleId | null = null;
+  dragText = "";
+  private spots: { id: HandleId; x: number; y: number }[] = [];
+  private geo: Geo | null = null;
   constructor(el: HTMLCanvasElement) {
     this.s = surface(el);
   }
@@ -184,7 +197,7 @@ export class TractView {
     if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
     eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
     eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(ly * 300);
-    const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
+    const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${this.handles}|${this.hover}|${this.active}|${this.dragText}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
     // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
     if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
     this.sig = sig;
@@ -202,7 +215,7 @@ export class TractView {
     };
     const jw = (p: P, wt = 1) => jaw(p[0], p[1], wt);
     // back은 뒷벽·입천장(고정), front는 혀·입안 바닥(움직임)
-    const back: P[] = [], front: P[] = [], norm: P[] = [];
+    const back: P[] = [], front: P[] = [], norm: P[] = [], dropA: number[] = [], lipA: number[] = [];
     for (let i = 0; i <= n; i++) {
       const s = i / n;
       const dIdx = Math.min(n - 1, i);
@@ -224,6 +237,8 @@ export class TractView {
       back.push([bx, by]);
       front.push([bx + nx * (gap + drop), by + ny * (gap + drop)]);
       norm.push([nx, ny]);
+      dropA.push(drop);
+      lipA.push(lerp(1, 0.55, lip));
     }
     // 연구개가 처지면 그 아랫면(입안의 천장)도 함께 내려온다. 혀는 닿을 때만 밀려난다
     const hinge: P = [3.72, -0.9];
@@ -250,6 +265,7 @@ export class TractView {
       front[i] = [sw[0] + nx * gq, sw[1] + ny * gq];
     }
     const B = back[n], F = front[n];
+    this.geo = { ox, oy, u, n, back, norm, drop: dropA, lipF: lipA };
     const frontAt = (s: number): { p: P; n: P } => {
       const f = clamp01(s) * n, i = Math.min(n - 1, Math.floor(f)), t = f - i;
       return { p: mid(front[i], front[i + 1], t), n: norm[i] };
@@ -614,8 +630,8 @@ export class TractView {
     gum([[7.46, 2.7], [7.4, 2.9], [7.42, 3.12], [7.5, 2.9]]);
     g.restore();
 
-    // 자음 협착 표시
-    if (params.tipDia < TIP_OFF * 0.98) {
+    // 자음 협착 표시(손잡이가 있으면 혀끝 손잡이가 대신한다)
+    if (params.tipDia < TIP_OFF * 0.98 && !this.handles) {
       const ci = Math.min(n - 1, Math.round(params.tipPos * n));
       const c = front[ci];
       g.beginPath();
@@ -719,6 +735,120 @@ export class TractView {
       if (roomy) lab("소뇌", [-5.4, -3.2]);
       lab("위에서 본 성대", [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
     }
+
+    // ─── 손잡이: 혀 몸통(가장 좁히는 곳)·혀끝(자음 협착)·아랫입술 ───
+    this.spots = [];
+    if (this.handles) {
+      const tipOn = params.tipDia < TIP_OFF * 0.98;
+      const at = (s: number) => front[Math.max(0, Math.min(n, Math.round(s * n)))];
+      const pts: [HandleId, P][] = [
+        ["tongue", at(params.tongueX)],
+        ["tip", tipOn ? at(params.tipPos) : front[iT]],
+        ["lips", add(F, [0.16, 0.14])],
+      ];
+      const acc = color("--accent-hex");
+      for (const [id, q] of pts) {
+        const x = X(q[0]), y = Y(q[1]);
+        this.spots.push({ id, x, y });
+        const on = this.active === id, hov = this.hover === id;
+        const r = on ? 8.5 : hov ? 8 : 6.5;
+        g.beginPath();
+        g.arc(x, y, r + 4, 0, Math.PI * 2);
+        g.fillStyle = on || hov ? alpha(acc, 0.28) : "rgba(255,255,255,0.42)";
+        g.fill();
+        g.beginPath();
+        g.arc(x, y, r, 0, Math.PI * 2);
+        g.fillStyle = on ? acc : "#fffefb";
+        g.fill();
+        g.lineWidth = 2;
+        g.strokeStyle = acc;
+        g.stroke();
+        if (!on) {
+          g.beginPath();
+          g.arc(x, y, 2.3, 0, Math.PI * 2);
+          g.fillStyle = acc;
+          g.fill();
+        }
+      }
+      // 끄는 동안 바뀌는 값, 마우스를 올리면 이름
+      const show = this.active ?? this.hover;
+      const spot = this.spots.find((p) => p.id === show);
+      if (show && spot) {
+        const text = this.active && this.dragText ? this.dragText : `${HANDLE_NAME[show]} · 끌어서 움직이기`;
+        g.font = `650 12px ${FONT}`;
+        const tw = g.measureText(text).width + 18;
+        let bx = spot.x + 14, by = spot.y - 34;
+        if (bx + tw > w - 6) bx = spot.x - 14 - tw;
+        if (by < 6) by = spot.y + 14;
+        g.fillStyle = dark ? "rgba(242,237,228,0.96)" : "rgba(29,26,22,0.92)";
+        g.beginPath();
+        g.roundRect(bx, by, tw, 24, 12);
+        g.fill();
+        g.fillStyle = dark ? "#1d1a16" : "#f6f1e8";
+        g.textAlign = "left";
+        g.textBaseline = "middle";
+        g.fillText(text, bx + 9, by + 12.5);
+        g.textBaseline = "alphabetic";
+      }
+    }
+  }
+
+  /** (x, y) CSS 픽셀에 있는 손잡이. 손가락은 더 넓게 잡는다 */
+  hit(x: number, y: number, coarse = false): HandleId | null {
+    if (this.mode !== "sagittal") return null;
+    const R = coarse ? 28 : 16;
+    let best: HandleId | null = null, bd = R * R;
+    for (const p of this.spots) {
+      const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+      if (d < bd) { bd = d; best = p.id; }
+    }
+    return best;
+  }
+
+  /** 손잡이 자리(CSS 픽셀) */
+  spot(id: HandleId): { x: number; y: number } | null {
+    return this.spots.find((p) => p.id === id) ?? null;
+  }
+
+  /** CSS 픽셀 → 그림 cm */
+  toCm(x: number, y: number): P | null {
+    const g = this.geo;
+    return g ? [(x - g.ox) / g.u, (y - g.oy) / g.u] : null;
+  }
+
+  /**
+   * 그림 cm의 점 q를 지나는 벽의 법선을 찾아 그 자리(성문 0 → 입술 1)와 벽에서의 거리(모델 지름 cm)를 돌려준다.
+   * 혀의 윗면은 벽에서 법선 방향으로 지름만큼 떨어져 그려지므로, 이 둘을 바꾸면 그 점에 혀가 닿는다.
+   */
+  wallAt(q: P, sLo: number, sHi: number): { s: number; d: number } | null {
+    const g = this.geo;
+    if (!g) return null;
+    const { n, back, norm } = g;
+    const i0 = Math.max(1, Math.ceil(sLo * n)), i1 = Math.min(n - 1, Math.floor(sHi * n));
+    const cross = (i: number) => (q[0] - back[i][0]) * norm[i][1] - (q[1] - back[i][1]) * norm[i][0];
+    const along = (i: number) => (q[0] - back[i][0]) * norm[i][0] + (q[1] - back[i][1]) * norm[i][1];
+    let bi = -1, bf = 0, br = 1e9;
+    for (let i = i0; i < i1; i++) {
+      const a = cross(i), b = cross(i + 1);
+      // 법선이 그 점을 지나는 곳(부호가 바뀌는 곳) 가운데 점이 벽 안쪽에 있는 곳
+      if ((a <= 0 && b >= 0) || (a >= 0 && b <= 0)) {
+        const f = a === b ? 0 : a / (a - b);
+        const t = along(i) + (along(i + 1) - along(i)) * f;
+        if (t > -0.5 && Math.abs(t) < br) { br = Math.abs(t); bi = i; bf = f; }
+      }
+    }
+    if (bi < 0) {
+      // 법선이 닿지 않으면(곡선 밖) 가장 가까운 벽 점
+      for (let i = i0; i <= i1; i++) {
+        const r = Math.hypot(q[0] - back[i][0], q[1] - back[i][1]);
+        if (r < br) { br = r; bi = i; bf = 0; }
+      }
+    }
+    const j = Math.min(n, bi + 1);
+    const t = along(bi) + (along(j) - along(bi)) * bf;
+    const drop = g.drop[bi] + (g.drop[j] - g.drop[bi]) * bf;
+    const lf = g.lipF[bi] + (g.lipF[j] - g.lipF[bi]) * bf;
+    return { s: (bi + bf) / n, d: Math.max(0, t - drop) / (K * lf) };
   }
 
   /** 위에서 내려다본 성대(후두 내시경으로 본 모습, 앞이 오른쪽) */
@@ -914,6 +1044,7 @@ export class TractView {
 
   private drawTube(snap: Snapshot) {
     const { g, w, h } = this.s;
+    this.spots = [];
     const n = snap.n, nn = snap.nn, J = snap.noseAt;
     // 늘었다 줄었다 하는 아래 인두 관은 지금 길이만큼 넓게 그린다(후두를 내리면 관이 길어진다)
     const k0 = extRest(n), ext = snap.ext ?? Math.max(1, k0 - (snap.larynx ?? 0) / (snap.params.length / n));

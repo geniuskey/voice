@@ -14,6 +14,7 @@ import { VOICES } from "../speech/voices.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
 import { isTyping, modKey, toast } from "./ui.ts";
+import { initTractDrag } from "./tract-drag.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -238,6 +239,14 @@ export function boot() {
   }));
 
   initViewControls(tract);
+  // 단면도의 혀·입술 손잡이: 끌면 조음 값이 바뀌고 슬라이더도 따라온다(모음 지도의 겨냥 표시는 지운다)
+  let syncT = 0;
+  initTractDrag(tract, () => {
+    const now = performance.now();
+    if (now - syncT > 50) { syncT = now; syncSliders(ui.params); }
+  }, () => { vmap.target = null; });
+  // 개발 서버에서만: 브라우저 자동 점검이 손잡이 자리를 알 수 있게(배포 빌드에서는 빠진다)
+  if (import.meta.env.DEV) (window as unknown as { __tract: TractView }).__tract = tract;
   initVoices();
   initPower();
   initPlay(vmap);
