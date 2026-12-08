@@ -7,7 +7,7 @@ import { TractView, type Snapshot, type Spoken } from "./views/tract.ts";
 import type { Plan } from "../speech/planner.ts";
 import { SpectrumView, SpectrogramView, GlottisView, FMAX } from "./views/scopes.ts";
 import { VowelMap } from "./views/vowelmap.ts";
-import { initPlay, syncSliders, stopSustain } from "./tabs/play.ts";
+import { initPlay, syncSliders, stopSustain, tickRegister } from "./tabs/play.ts";
 import { initSpeak, drawSpeak, speakText } from "./tabs/speak.ts";
 import { initSing, drawSing } from "./tabs/sing.ts";
 import { initLearn } from "./tabs/learn.ts";
@@ -393,6 +393,7 @@ export function boot() {
       ro.c.textContent = `${Math.round(gasOf(p.gas).c / 100)}`;
       ro.load.textContent = audio.load ? `${Math.round(audio.load * 100)}%` : "—";
       if ((ui.play && live) || mic.on) syncSliders(p);
+      tickRegister(p, snap.register, sounding && vib > 0.08);
     }
     requestAnimationFrame(loop);
   };

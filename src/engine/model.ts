@@ -22,6 +22,7 @@ export const PARAM_KEYS = [
   "gain", // 출력 음량 0..1
   "larynx", // 후두 높이를 손으로 더하는 값 cm(+는 올림). 음높이·모음·긴장을 따른 움직임은 저절로 더해진다
   "gas", // 들이쉰 기체: 0 = 공기, +는 헬륨이 섞인 비율, −는 육불화황(SF6)이 섞인 비율
+  "register", // 성구: 0이면 음높이를 따라 저절로 흉성↔두성, +는 두성으로 넘어가는 음을 낮추고 −는 높인다(±1 = 두 옥타브)
 ] as const;
 
 export type ParamKey = (typeof PARAM_KEYS)[number];
@@ -102,6 +103,7 @@ export const DEFAULTS: Params = {
   gain: 0.8,
   larynx: 0,
   gas: 0,
+  register: 0,
 };
 
 export const RANGES: Record<ParamKey, [number, number]> = {
@@ -125,6 +127,7 @@ export const RANGES: Record<ParamKey, [number, number]> = {
   gain: [0, 1],
   larynx: [-2, 2],
   gas: [-0.8, 0.75],
+  register: [-1, 1],
 };
 
 export function clampParam(k: ParamKey, v: number): number {
@@ -177,6 +180,19 @@ export function noseJunction(nFull: number): number {
 export function neutralPitch(lengthCm: number): number {
   const lg = Math.max(0.5, Math.min(2.4, 1.6 * Math.pow(lengthCm / 17.2, 2.2)));
   return (120 * 1.6) / lg;
+}
+
+// ── 성구(성대가 떠는 방식) ──
+// 흉성(M1): 갑상피열근이 성대를 두껍게 뭉쳐 몸통까지 떤다. 아래 가장자리가 먼저 닫혀 길게, 세게 닫힌다.
+// 두성·가성(M2): 그 근육을 풀고 윤상갑상근으로 얇게 늘인다. 가장자리(덮개)만 떨어 살짝 닿거나 닿지 못한다.
+// 음을 올리다 보면 어느 높이에서 M1이 M2로 넘어가고, 내려올 때는 그보다 낮은 음에서 돌아온다(Roubeau 외 2009, Švec 외 1999).
+/** register ±1이 넘어가는 음을 옮기는 폭(옥타브) */
+export const REG_SHIFT = 2;
+/** 내려올 때 흉성으로 돌아오는 음 = 올라갈 때 넘어가는 음 × 이 값(약 네 반음 아래) */
+export const REG_BACK = 0.8;
+/** 올라가며 흉성이 두성으로 넘어가는 음높이(Hz). 성대가 짧을수록 높다(어른 남성 E4, 어른 여성 G♯4 언저리). 엔진과 화면이 같은 식을 쓴다 */
+export function passaggio(lengthCm: number, register = 0): number {
+  return 330 * Math.pow(neutralPitch(lengthCm) / 120, 0.6) * Math.pow(2, -REG_SHIFT * register);
 }
 
 /** 후두 높이의 목표(cm, +는 올림). 엔진과 화면이 같은 식을 쓴다 */

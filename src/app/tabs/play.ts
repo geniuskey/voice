@@ -1,5 +1,5 @@
 // 연주 탭: 슬라이더, 모음 지도, 자음 표, 건반(화면·컴퓨터 키보드·MIDI)
-import { DEFAULTS, TIP_OFF, type ParamKey, type Params } from "../../engine/model.ts";
+import { DEFAULTS, REG_BACK, TIP_OFF, passaggio, type ParamKey, type Params } from "../../engine/model.ts";
 import { noteName, solfa, hzToMidi } from "../../speech/songs.ts";
 import { midiHz } from "../../speech/planner.ts";
 import { audio } from "../audio.ts";
@@ -20,14 +20,22 @@ interface Ctl {
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
+/** 성구 값 → 지금 몸집에서 두성으로 넘어가는 음 */
+function regLabel(v: number) {
+  const hz = passaggio(ui.params.length, v);
+  if (hz > 1100) return "늘 흉성";
+  const at = `${noteName(Math.round(hzToMidi(hz)))}부터 두성`;
+  return Math.abs(v) < 0.005 ? `저절로 · ${at}` : at;
+}
 const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
   {
     title: "성대 · 숨",
     icon: "lungs",
     items: [
-      { key: "pitch", name: "음높이", hint: "성대가 1초에 떨리는 횟수", min: 50, max: 900, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
+      { key: "pitch", name: "음높이", hint: "성대가 1초에 떨리는 횟수", min: 50, max: 1100, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
       { key: "breathLevel", name: "숨(폐 압력)", hint: "세게 내쉴수록 소리가 커져요. 폐활량 걱정은 없어요", min: 0.1, max: 1, step: 0.01, fmt: pct },
       { key: "tension", name: "성대 긴장", hint: "느슨하면 부드럽고, 조이면 밝고 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요(된소리·속삭임)", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "register", name: "성구(흉성·두성)", hint: "성대가 떠는 방식. 음을 올리면 두껍게 떠는 흉성에서 얇게 늘여 가장자리만 떠는 두성으로 저절로 넘어가요. 오른쪽으로 밀면 더 낮은 음부터 두성, 왼쪽으로 밀면 높은 음까지 흉성으로 버텨요. 긴장을 올리면 단단한 두성, 내리면 숨 섞인 가성", min: -1, max: 1, step: 0.01, fmt: regLabel },
       { key: "aspiration", name: "숨소리", hint: "성대 뒤쪽(연골 사이) 틈으로 새는 바람", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "voice", name: "성대 모음", hint: "성대를 붙이는 정도. 벌리면 떨림이 잦아들고 숨만 지나가요(무성음·ㅎ)", min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "rough", name: "거칠기", hint: "주기마다 흔들리는 정도(지터·시머). 올리면 노래방 세 시간 뒤 목소리", min: 0, max: 1, step: 0.01, fmt: pct },
@@ -271,12 +279,15 @@ let pointerHeld = false;
 
 // ─── 건반 ───
 const KEYMAP = "awsedftgyhujkolp;'";
-const BASE = 48; // 화면 건반의 시작(C3)
-let octave = 0;
+const LOW = 36, HIGH = 84; // 건반이 옮겨 다니는 범위: C2–C6(높은 두성까지)
+const noHover = matchMedia("(hover: none)").matches; // 손가락으로만 치는 기기: 컴퓨터 키 자리는 따로 없다
+let kb = 48; // 컴퓨터 키보드 a가 내는 음. 화면 건반은 이 음이 보이는 자리로 따라간다
+let octs = 2; // 화면 건반에 보이는 옥타브 수(폭이 넓으면 늘어난다)
 const held = new Map<string, number>(); // 원천(키·포인터·MIDI) → midi
 let bend = 0;
-/** 컴퓨터 키보드 a가 내는 음 */
-const keyBase = () => 48 + octave * 12;
+/** 화면 건반의 가장 낮은 음 */
+const winBase = () => Math.min(kb, HIGH - 12 * octs);
+const kbMax = () => (noHover ? HIGH - 12 * octs : HIGH - 12);
 
 function noteOn(src: string, midi: number, vel = 1) {
   held.set(src, midi);
@@ -293,6 +304,7 @@ function noteOff(src: string) {
   highlight();
 }
 let pianoEl: HTMLElement | null = null;
+let octOut: HTMLElement | null = null;
 function highlight() {
   const on = new Set(held.values());
   pianoEl?.querySelectorAll<HTMLElement>("[data-midi]").forEach((k) => k.classList.toggle("on", on.has(+k.dataset.midi!)));
@@ -300,22 +312,39 @@ function highlight() {
 /** 건반 위에 컴퓨터 키 글자를 적는다(옥타브를 바꾸면 따라 옮긴다) */
 function labelKeys() {
   if (!pianoEl) return;
-  const base = keyBase();
   pianoEl.querySelectorAll<HTMLElement>("[data-midi]").forEach((k) => {
-    const i = +k.dataset.midi! - base;
+    const i = +k.dataset.midi! - kb;
     const kbd = k.querySelector("kbd");
     if (i >= 0 && i < KEYMAP.length) {
-      const ch = KEYMAP[i] === ";" ? ";" : KEYMAP[i] === "'" ? "'" : KEYMAP[i].toUpperCase();
+      const ch = KEYMAP[i].toUpperCase();
       if (kbd) kbd.textContent = ch;
       else k.insertAdjacentHTML("afterbegin", `<kbd>${ch}</kbd>`);
     } else kbd?.remove();
   });
 }
+const isBlack = (m: number) => [1, 3, 6, 8, 10].includes(m % 12);
 
-function buildPiano(root: HTMLElement) {
-  pianoEl = root;
+/** 건반 위 띠: 지금 목소리가 올라가다 두성으로 넘어가는 음부터 색이 바뀐다(엔진과 같은 식) */
+function tintRegister() {
+  if (!pianoEl) return;
+  const pass = passaggio(ui.params.length, ui.params.register);
+  const base = winBase(), top = base + 12 * octs;
+  let whites = 0, before = 0, found = false;
+  for (let m = base; m <= top; m++) {
+    if (!found && midiHz(m) >= pass) { found = true; before = whites - (isBlack(m) ? 0.3 : 0); }
+    if (!isBlack(m)) whites++;
+  }
+  pianoEl.style.setProperty("--pass", (found ? Math.max(0, before) / whites : 1).toFixed(4));
+}
+
+/** 지금 창(winBase부터 octs 옥타브)의 건반을 다시 놓는다 */
+function renderKeys() {
+  const root = pianoEl;
+  if (!root) return;
+  const base = winBase(), top = base + 12 * octs;
+  root.replaceChildren();
   const whites: number[] = [];
-  for (let m = BASE; m <= BASE + 24; m++) if (![1, 3, 6, 8, 10].includes(m % 12)) whites.push(m);
+  for (let m = base; m <= top; m++) if (!isBlack(m)) whites.push(m);
   root.style.setProperty("--whites", String(whites.length));
   whites.forEach((m, i) => {
     const k = document.createElement("button");
@@ -327,7 +356,7 @@ function buildPiano(root: HTMLElement) {
     k.setAttribute("aria-label", `${noteName(m)} (${solfa(m)})`);
     if (m % 12 === 0) k.innerHTML = `<span>${noteName(m)}</span>`;
     root.append(k);
-    if ([0, 2, 5, 7, 9].includes(m % 12) && m + 1 <= BASE + 24) {
+    if ([0, 2, 5, 7, 9].includes(m % 12) && m + 1 <= top) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "key black";
@@ -339,6 +368,25 @@ function buildPiano(root: HTMLElement) {
     }
   });
   labelKeys();
+  highlight();
+  tintRegister();
+  if (octOut) octOut.textContent = `${noteName(base)}–${noteName(top)}`;
+  (document.getElementById("oct-down") as HTMLButtonElement).disabled = kb <= LOW;
+  (document.getElementById("oct-up") as HTMLButtonElement).disabled = kb >= kbMax();
+}
+
+function buildPiano(root: HTMLElement) {
+  pianoEl = root;
+  renderKeys();
+  // 자리가 넓으면 옥타브를 더 보여 준다
+  new ResizeObserver(() => {
+    const w = root.clientWidth;
+    const n = w >= 900 ? 4 : w >= 600 ? 3 : 2;
+    if (n === octs || !w) return;
+    octs = n;
+    kb = Math.min(kb, kbMax());
+    renderKeys();
+  }).observe(root);
   root.addEventListener("pointerdown", (e) => {
     const k = (e.target as HTMLElement).closest<HTMLElement>("[data-midi]");
     if (!k) return;
@@ -358,34 +406,48 @@ function buildPiano(root: HTMLElement) {
   root.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
-function setOctave(o: number, out: HTMLElement) {
-  octave = Math.max(-2, Math.min(2, o));
-  out.textContent = `A = ${noteName(keyBase())}`;
-  (document.getElementById("oct-down") as HTMLButtonElement).disabled = octave <= -2;
-  (document.getElementById("oct-up") as HTMLButtonElement).disabled = octave >= 2;
-  labelKeys();
+/** 건반을 옥타브씩 옮긴다(화면 건반과 컴퓨터 키가 함께 간다) */
+function shiftOctave(d: number) {
+  const to = Math.max(LOW, Math.min(kbMax(), kb + 12 * d));
+  if (to === kb) return;
+  kb = to;
+  renderKeys();
 }
 
-function bindComputerKeys(octOut: HTMLElement) {
+function bindComputerKeys() {
   const active = () => !document.getElementById("pane-play")?.hidden;
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || !active()) return;
     if (document.querySelector("dialog[open]")) return;
     const k = e.key.toLowerCase();
-    if (k === "z" || k === "x") { setOctave(octave + (k === "z" ? -1 : 1), octOut); return; }
+    if (k === "z" || k === "x") { shiftOctave(k === "z" ? -1 : 1); return; }
     const i = KEYMAP.indexOf(k);
-    if (i < 0) return;
+    if (i < 0 || kb + i > HIGH) return;
     e.preventDefault();
-    noteOn(`k${k}`, keyBase() + i);
+    noteOn(`k${k}`, kb + i);
   });
   window.addEventListener("keyup", (e) => {
     const k = e.key.toLowerCase();
     if (held.has(`k${k}`)) noteOff(`k${k}`);
   });
   window.addEventListener("blur", () => { for (const s of [...held.keys()]) noteOff(s); });
-  document.getElementById("oct-down")!.addEventListener("click", () => setOctave(octave - 1, octOut));
-  document.getElementById("oct-up")!.addEventListener("click", () => setOctave(octave + 1, octOut));
-  setOctave(0, octOut);
+  document.getElementById("oct-down")!.addEventListener("click", () => shiftOctave(-1));
+  document.getElementById("oct-up")!.addEventListener("click", () => shiftOctave(1));
+}
+
+// ─── 성구 표시: 지금 흉성으로 떠는지 두성으로 떠는지 ───
+let regEl: HTMLElement | null = null;
+let regShown = "";
+/** 화면 루프에서 부른다. 소리가 나는 동안은 엔진의 실제 상태를, 아니면 지금 음높이에서 날 성구를 보여 준다 */
+export function tickRegister(p: Params, register: number | undefined, voiced: boolean) {
+  if (!regEl) return;
+  const head = voiced && register !== undefined ? register >= 0.5 : p.pitch > passaggio(p.length, p.register) * Math.sqrt(REG_BACK);
+  const key = `${head ? "h" : "c"}${voiced ? 1 : 0}`;
+  if (key === regShown) return;
+  regShown = key;
+  regEl.textContent = head ? "두성" : "흉성";
+  regEl.classList.toggle("head", head);
+  regEl.classList.toggle("live", voiced);
 }
 
 async function connectMidi(btn: HTMLButtonElement, status: HTMLElement) {
@@ -436,7 +498,10 @@ export function initPlay(map: VowelMap) {
   buildSliders(document.getElementById("sliders")!);
   buildConsonants(document.getElementById("cons")!);
   buildPiano(document.getElementById("piano")!);
-  bindComputerKeys(document.getElementById("octave")!);
+  octOut = document.getElementById("octave");
+  regEl = document.getElementById("reg-now");
+  bindComputerKeys();
+  renderKeys();
   const midiBtn = document.getElementById("midi") as HTMLButtonElement;
   midiBtn.addEventListener("click", () => connectMidi(midiBtn, document.getElementById("midi-status")!));
   const sustain = (sustainBox = document.getElementById("sustain") as HTMLInputElement);
@@ -457,6 +522,13 @@ export function initPlay(map: VowelMap) {
   const allV = document.getElementById("vowels-all") as HTMLInputElement;
   allV.addEventListener("change", () => { map.showAll = allV.checked; });
   on.voice(() => syncSliders(ui.params));
+  // 몸집이나 성구가 바뀌면 두성으로 넘어가는 음도 옮겨 간다: 건반 위 띠와 성구 값의 글을 고친다
+  on.params((p) => {
+    if (!("length" in p) && !("register" in p)) return;
+    tintRegister();
+    const r = rows.find((x) => x.c.key === "register");
+    if (r) r.out.textContent = r.c.fmt(ui.params.register);
+  });
   // 소리가 켜져 있는지 화면에 알린다
   audio.onState((s) => document.body.classList.toggle("audio-on", s === "running"));
 }

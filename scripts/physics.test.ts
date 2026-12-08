@@ -126,3 +126,69 @@ test("문장을 말해도 딸깍 튀는 표본이 없고, 문장 사이에 숨�
     if (id === "male") assert.ok(Math.min(...an.map((a) => a.flow)) < -0.05, "들숨");
   }
 });
+
+// ── 성구: 흉성(M1)과 두성(M2) ──
+/** 성문 흐름 파형에서 k번째 배음의 크기(dB) */
+function flowHarm(gl: ArrayLike<number>, f: number, k: number) {
+  let re = 0, im = 0;
+  const N = gl.length;
+  for (let i = 0; i < N; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N); re += gl[i] * w * Math.cos((2 * Math.PI * f * k * i) / SR); im += gl[i] * w * Math.sin((2 * Math.PI * f * k * i) / SR); }
+  return 20 * Math.log10(Math.hypot(re, im) / N + 1e-12);
+}
+const last = <T,>(a: T[]) => a[a.length - 1];
+
+test("두성: 같은 음에서 흉성보다 배음이 가파르게 줄고, 공기가 더 새고, 소리가 작다", () => {
+  const chest = steady({ pitch: 300, rough: 0, register: -1 }), head = steady({ pitch: 300, rough: 0, register: 1 });
+  const c = last(chest.an), h = last(head.an);
+  assert.ok(c.register < 0.01 && h.register > 0.99, `성구 ${c.register} / ${h.register}`);
+  const tilt = (a: Analysis) => flowHarm(a.glottis, 300, 1) - flowHarm(a.glottis, 300, 2);
+  assert.ok(tilt(h) > tilt(c) + 5, `성문 흐름 H1−H2: 흉성 ${tilt(c).toFixed(1)} dB, 두성 ${tilt(h).toFixed(1)} dB`);
+  assert.ok(h.flow > c.flow * 1.15, `평균 흐름 ${c.flow.toFixed(3)} → ${h.flow.toFixed(3)} L/s`);
+  assert.ok(h.vibAmp < c.vibAmp, "떨림 폭이 줄어든다");
+  const n = chest.out.length;
+  assert.ok(rms(head.out, n / 2, n) < rms(chest.out, n / 2, n) * 0.8, "두성이 더 작다");
+});
+
+test("음을 올리면 저절로 두성으로 넘어가고, 내려올 때는 더 낮은 음에서 흉성으로 돌아온다", () => {
+  const core = new VoiceCore(SR);
+  core.set({ ...A, breath: 0.78, pitch: 150, length: 17.2 }, 0);
+  run(core, 0.3);
+  const pass = 330; // 어른 남성이 넘어가는 음(model.passaggio)
+  let up = 0, down = 0;
+  const glide = (from: number, to: number) => {
+    const hit: number[] = [];
+    let was = core.analysis().register >= 0.5;
+    for (let i = 0; i <= 120; i++) {
+      const f = from * Math.pow(to / from, i / 120);
+      core.set({ pitch: f }, 0.01);
+      const { out } = run(core, 0.02);
+      for (let k = 1; k < out.length; k++) assert.ok(Math.abs(out[k] - out[k - 1]) < 0.5, "넘어갈 때 딸깍 튀지 않는다");
+      const now = core.analysis().register >= 0.5;
+      if (now !== was) { hit.push(f); was = now; }
+    }
+    return hit;
+  };
+  const ups = glide(150, 600), downs = glide(600, 150);
+  assert.equal(ups.length, 1, "올라가며 한 번 넘어간다");
+  assert.equal(downs.length, 1, "내려오며 한 번 돌아온다");
+  [up] = ups; [down] = downs;
+  assert.ok(up > pass * 0.97 && up < pass * 1.12, `넘어간 음 ${up.toFixed(0)} Hz`);
+  assert.ok(down < up * 0.9 && down > pass * 0.7, `돌아온 음 ${down.toFixed(0)} Hz`);
+});
+
+test("성구 값으로 넘어가는 음을 옮긴다: 낮은 음의 두성, 높은 음의 흉성", () => {
+  assert.ok(last(steady({ pitch: 160, register: 1 }).an).register > 0.99, "낮은 음에서도 두성");
+  assert.ok(last(steady({ pitch: 520, register: -1 }).an).register < 0.01, "높은 음까지 흉성");
+  assert.ok(last(steady({ pitch: 520 }).an).register > 0.99, "저절로 두면 높은 음은 두성");
+  // 얇은 성대는 높은 음에서 더 낮은 압력으로도 떤다
+  const weak = { pitch: 700, breath: 0.3, rough: 0 };
+  assert.ok(last(steady({ ...weak, register: 0 }).an).vibAmp > 0.02, "두성은 약한 숨으로도 떤다");
+  assert.ok(last(steady({ ...weak, register: -1 }).an).vibAmp < 0.005, "흉성은 같은 숨으로 떨지 못한다");
+});
+
+test("두성에서 긴장을 풀면 성대가 닫히지 못하고(가성), 조이면 닫힌다", () => {
+  const minFlow = (tension: number) => { const g = last(steady({ pitch: 500, rough: 0, aspiration: 0.02, tension }).an).glottis; let m = Infinity, x = 0; for (const v of g) { m = Math.min(m, v); x = Math.max(x, v); } return m / x; };
+  const loose = minFlow(0.25), firm = minFlow(0.85);
+  assert.ok(loose > 0.3, `느슨한 두성은 닫히지 않는다(최소/최대 흐름 ${loose.toFixed(2)})`);
+  assert.ok(firm < loose * 0.6, `조인 두성은 더 닫힌다(${firm.toFixed(2)})`);
+});

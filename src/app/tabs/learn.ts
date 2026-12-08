@@ -1,6 +1,6 @@
 // 배우기 탭: 성대에서 억양까지, 버튼을 눌러 직접 들으며 배우는 짧은 강의
 import type { Keyframe } from "../../engine/core.ts";
-import { TIP_OFF, type Params } from "../../engine/model.ts";
+import { TIP_OFF, passaggio, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
 import { parseText } from "../../speech/text.ts";
 import { planSpeech, WHISPER } from "../../speech/planner.ts";
@@ -19,7 +19,7 @@ function demo(steps: [number, Partial<Params>, number][], dur: number, start: Pa
     { t: 0.02, set: { breath: 0.78 }, ramp: 0.06 },
     ...steps.map(([t, set, ramp]) => ({ t: t + 0.05, set, ramp })),
     { t: dur, set: { breath: 0 }, ramp: 0.12 },
-    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, pitch: ui.params.pitch, ...pick(ui.params) }, ramp: 0.2 },
+    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, pitch: ui.params.pitch, register: ui.params.register, ...pick(ui.params) }, ramp: 0.2 },
   ];
   // 데모가 끝나면 화면 상태가 데모의 마지막 모양을 따라가지 않도록 ui.params는 건드리지 않는다
   playPlan("speech", { frames, marks: [], syllables: [], duration: dur + 0.3 });
@@ -124,6 +124,17 @@ const LESSONS: Lesson[] = [
       { label: "네? (다시 말해 봐요)", run: () => say("네?") },
       { label: "하늘이 맑다 (높게 시작)", run: () => say("하늘이 맑다.") },
       { label: "바다가 넓다 (낮게 시작)", run: () => say("바다가 넓다.") },
+    ],
+  },
+  {
+    title: "10. 흉성과 두성 — 성대가 떠는 두 가지 방식",
+    body: "성대는 두 가지 방식으로 떨어요. 낮은 음에서는 성대 속 근육을 뭉쳐 두껍게 만들고 몸통까지 통째로 떨어요. 아래쪽이 먼저 닫히며 길고 세게 맞닿아서 소리가 굵고 배음이 풍성해요. 이것이 흉성이에요. 음을 올리다 보면 그 근육을 풀고 성대를 얇게 잡아 늘여 가장자리만 떨게 돼요. 살짝만 닿았다 떨어지니 소리가 맑고 가벼워요. 이것이 두성이고, 숨이 많이 섞이면 가성이라고 불러요. 이름과 달리 가슴이나 머리가 울려서 나는 소리는 아니에요. 바뀌는 것은 성대예요. 넘어가는 순간 음색이 '꺾이는' 것이 요들이고, 뜻하지 않게 꺾이면 삑사리예요.",
+    watch: "'성문 흐름' 그래프의 봉우리가 뾰족한 톱니에서 둥근 물결로 바뀌고, 스펙트럼의 높은 배음이 줄어요. 후두경 그림에서는 성대 띠가 가늘어져요. 연주 탭 건반 위의 보라색 띠가 두성 구간이고, 올라갈 때보다 내려올 때 더 낮은 음에서 흉성으로 돌아와요.",
+    actions: [
+      { label: "낮은 음에서 높은 음까지 미끄러지기", run: () => { const f = passaggio(ui.params.length); demo([[0.2, { pitch: f * 1.7 }, 1.5], [1.9, { pitch: f * 0.5 }, 1.5]], 3.6, { ...sh("a"), register: 0, pitch: f * 0.5 }); } },
+      { label: "같은 음을 흉성 → 두성 → 흉성", run: () => { const f = passaggio(ui.params.length); demo([[0.9, { register: 1 }, 0.02], [1.8, { register: -1 }, 0.02]], 2.7, { ...sh("a"), register: -1, pitch: f * 0.9 }); } },
+      { label: "요들", run: () => { const f = passaggio(ui.params.length), lo = f * 0.62, hi = f * 1.24; demo([[0.35, { pitch: hi }, 0.03], [0.6, { pitch: lo }, 0.03], [0.85, { pitch: hi }, 0.03], [1.1, { pitch: lo * 1.19 }, 0.03], [1.35, { pitch: hi * 1.12 }, 0.03], [1.8, { pitch: lo }, 0.04]], 2.5, { ...sh("a"), register: 0, pitch: lo }); } },
+      { label: "숨 섞인 가성 → 단단한 두성", run: () => { const f = passaggio(ui.params.length); demo([[1.0, { tension: 0.82, aspiration: 0.04 }, 0.5]], 2.6, { ...sh("a"), register: 0, pitch: f * 1.5, tension: 0.3, aspiration: 0.4 }); } },
     ],
   },
 ];

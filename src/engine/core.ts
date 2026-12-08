@@ -8,9 +8,9 @@
 // 좁은 틈에서는 분사 손실(운동 압력)이 생기고 그 세기만큼 난류 소음이 난다. 벽은 말랑해서 낮은 소리를 먹는다.
 // DOM·Web Audio에 의존하지 않아 AudioWorklet과 Node(테스트) 양쪽에서 돈다.
 import {
-  C_CM, DEFAULTS, EXT_AT, HF_K, MAX_NOSE, MAX_SECTIONS, MU, NOSE_LOSS, PARAM_KEYS, P_UNIT, RAD_R, RAD_TAU, RHO, TRACT_LOSS, WALL, WALL_AT,
+  C_CM, DEFAULTS, EXT_AT, HF_K, MAX_NOSE, MAX_SECTIONS, MU, NOSE_LOSS, PARAM_KEYS, P_UNIT, RAD_R, RAD_TAU, REG_BACK, RHO, TRACT_LOSS, WALL, WALL_AT,
   areaOf, clampParam, extDiameter, extLength, extRest, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, sinusFor, sinusJunction, tractDiameters,
-  wallJunctionsExt, wallSurface, type ParamKey, type Params,
+  passaggio, wallJunctionsExt, wallSurface, type ParamKey, type Params,
 } from "./model.ts";
 
 export interface Keyframe {
@@ -35,6 +35,13 @@ const KN_GLOT = 0.06; // 성문 난류: 분사가 잃는 압력에 대한 소음
 const NSRC = 1 / (8000 * 0.1);
 const NSRC_MAX = 9; // 위 비율(제곱)의 상한: 소음이 제 흐름을 키워 스스로 불어나지 않게
 const DP_K = 0.02; // 난류가 자라고 잦아드는 빠르기(약 0.5 ms)
+// ── 성구: 두성(M2)에서 달라지는 것 ──
+const M2_PHI = 0.14; // 얇은 가장자리만 떨어 아래·위 가장자리가 거의 함께 움직인다
+const M2_BIAS = 0.4; // 살짝만 닿는다: 열려 있는 시간이 길고, 느슨하면 끝내 닫히지 못한다
+const M2_AMP = 0.62; // 몸통은 떨지 않아 떨림 폭이 줄어든다
+const M2_THICK = 0.45; // 맞닿는 두께(점성 저항)
+const M2_GAP = 0.014; // 성대돌기가 덜 모여 뒤쪽이 조금 벌어진다 cm(느슨할수록)
+const M2_REACH = 1; // 얇게 늘인 성대는 이만큼(옥타브) 더 높은 음까지 문턱 압력이 오르지 않는다
 const GP = 8; // 성대 길이 방향 적분점
 const GY = Float64Array.from({ length: GP }, (_, j) => (j + 0.5) / GP);
 const GS = GY.map((y) => Math.sin(Math.PI * y));
@@ -91,6 +98,7 @@ export interface Analysis {
   time: number;
   abduct: number; // 성대돌기 사이 틈 cm
   vibAmp: number; // 성대 떨림 폭 0..1
+  register: number; // 성구 0(흉성)..1(두성)
   flow: number; // 평균 성문 흐름(1 = 1 L/s, 들숨이면 음수)
   subP: number; // 성문 아래 압력(1 = P_UNIT)
   oralP: number; // 성문 바로 위 압력(1 = P_UNIT)
@@ -195,6 +203,9 @@ export class VoiceCore {
   private cycAlt = 1;
   private ampK = 1;
   private regUp = 0;
+  private mech = 0; // 지금 성구: 0 흉성(M1), 1 두성(M2). 주기가 바뀔 때 정한다
+  private sMech = 0; // 근육이 옮겨 가는 동안의 값(약 25 ms)
+  private mechK = 0;
   private wAmp = 0; // 지금 떨림 폭 cm
   private sWvp = W_REST; // 성대돌기 사이 틈 cm
   private sPt = 0; // 성문 위아래 압력 차(평활)
@@ -236,6 +247,7 @@ export class VoiceCore {
     this.smoothK = k(0.003);
     this.wvpK = k(0.005);
     this.ptK = k(0.004);
+    this.mechK = k(0.025);
     this.ampUp = k(0.011);
     this.ampDown = k(0.007);
     // 콧구멍 방사 부하의 시정수(두 콧구멍 합)
@@ -456,6 +468,10 @@ export class VoiceCore {
     const ak = Math.pow(this.fRef / Math.max(20, f0), 0.6);
     this.ampK = ak < 0.25 ? 0.25 : ak > 1.5 ? 1.5 : ak;
     this.regUp = reg > 0 ? reg : 0;
+    // 성구: 올라가다 넘어가는 음을 지나면 두성으로, 그보다 네 반음쯤 아래로 내려오면 흉성으로(이력). 소리가 없을 때는 다음 음의 자리에서 시작한다
+    const pass = passaggio(p.length, p.register);
+    if (this.wAmp < 1e-4) this.mech = f0 > pass * Math.sqrt(REG_BACK) ? 1 : 0;
+    else if (this.mech === 0 ? f0 > pass : f0 < pass * REG_BACK) this.mech = 1 - this.mech;
     // 주기마다 바뀌는 값은 주기의 1/12쯤에 걸쳐 옮겨 간다. 성대가 벌어져 있을 때(ㅎ·숨 섞인 소리)는 주기 경계에서도
     // 틈이 열려 있어, 값을 한 표본에 바꾸면 흐름이 계단처럼 튀어 딸깍 소리가 난다
     this.cycK = 1 - Math.exp(-12 * Math.max(20, f0) / this.sr);
@@ -475,24 +491,28 @@ export class VoiceCore {
     // 성대를 모으는 근육: voice가 낮으면 성대돌기가 벌어진다. 들숨에는 더 크게 열린다
     const open = 1 - p.voice;
     let wv = W_REST + 0.07 * this.sAsp + W_OPEN * open * Math.sqrt(open) + (p.tension < 0.45 ? 0.05 * (0.45 - p.tension) : 0);
+    wv += M2_GAP * this.sMech * (1 - p.tension);
     if (this.sPL < 0) wv += Math.min(0.3, -this.sPL / 8000);
     wv *= this.Lg / FOLD_LEN;
     this.sWvp += (wv - this.sWvp) * this.wvpK;
     // 떨림이 시작되는 문턱 압력: 높은 음일수록 높고, 성대를 아주 세게 조이면(된소리·성문 파열음) 떨지 못하고 닫힌 채 버틴다
     const sq = smooth01((p.tension - 0.94) / 0.05);
-    const pth = 1400 + 500 * this.regUp * this.regUp + 20000 * sq * sq;
+    const m = (this.sMech += (this.mech - this.sMech) * this.mechK);
+    const up = this.regUp - M2_REACH * m;
+    const pth = 1400 + (up > 0 ? 500 * up * up : 0) + 20000 * sq * sq;
     // 떨림 폭: 압력 차가 문턱을 넘은 만큼 자라고, 성대가 벌어지면 멎는다
     const drive = this.sPt - pth;
     const gate = 1 - smooth01((this.sWvp / (this.Lg / FOLD_LEN) - 0.1) / 0.2);
-    const target = drive > 0 ? W_REF * Math.sqrt((this.Lg / FOLD_LEN) * (drive / P_REF)) * this.ampK * gate : 0;
+    const target = drive > 0 ? W_REF * Math.sqrt((this.Lg / FOLD_LEN) * (drive / P_REF)) * this.ampK * gate * (1 - (1 - M2_AMP) * m) : 0;
     this.wAmp += (target - this.wAmp) * (target > this.wAmp ? this.ampUp : this.ampDown);
     const ck = this.cycK;
     this.sShim += (this.cycShim - this.sShim) * ck;
     // 긴장할수록 성대가 세게 맞닿아 오래 닫히고, 느슨하면 다 닫히지 못한다. 가장자리 위상 차도 긴장을 따른다
     const ten = p.tension;
-    this.sBias += (1.1 - 1.25 * ten + this.cycBias - this.sBias) * ck;
-    const phi = this.cycPhi + 0.3 * (ten - 0.55);
-    this.sPhi += ((phi < 0.12 ? 0.12 : phi > 1.25 ? 1.25 : phi) - this.sPhi) * ck;
+    this.sBias += (1.1 - 1.25 * ten + M2_BIAS * m + this.cycBias - this.sBias) * ck;
+    let phi = this.cycPhi + 0.3 * (ten - 0.55);
+    phi = phi < 0.12 ? 0.12 : phi > 1.25 ? 1.25 : phi;
+    this.sPhi += (phi + (M2_PHI - phi) * m - this.sPhi) * ck;
     const th = TWO_PI * this.phase;
     const sl = Math.sin(th), su = Math.sin(th - this.sPhi);
     const q = (this.sBias + (sl < su ? sl : su)) * this.wAmp * this.sShim;
@@ -527,7 +547,7 @@ export class VoiceCore {
       const sk = this.smoothK;
       const invAs = 1 / this.As;
       const lungK = (this.As * (1 + LUNG_REFL)) / (2 * RC);
-      const viscK = 12 * MU_G * FOLD_T * this.Lg * this.Lg; // 좁은 틈의 점성 저항 = viscK / 넓이³
+      const viscK = 12 * MU_G * FOLD_T * (1 - (1 - M2_THICK) * this.sMech) * this.Lg * this.Lg; // 좁은 틈의 점성 저항 = viscK / 넓이³
       const rec2 = RE_CRIT * RE_CRIT;
       const lungLpK = 1 - Math.exp((-TWO_PI * 2600) / (2 * sr));
       const aspHpK = 1 - Math.exp((-TWO_PI * 350) / sr), aspLpK = 1 - Math.exp((-TWO_PI * 2600) / sr), aspLp2K = 1 - Math.exp((-TWO_PI * 4200) / sr);
@@ -825,6 +845,7 @@ export class VoiceCore {
       level: this.level,
       time: this.time,
       abduct: this.sWvp / (this.Lg / FOLD_LEN),
+      register: this.sMech,
       vibAmp: va > 1 ? 1 : va,
       flow: this.mFlow / 1000,
       subP: this.mSub / P_UNIT,

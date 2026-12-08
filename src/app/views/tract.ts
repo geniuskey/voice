@@ -32,6 +32,8 @@ export interface Snapshot {
   abduct?: number;
   /** 성대 떨림의 상대 크기 0..1 */
   vibAmp?: number;
+  /** 성구 0(흉성: 두껍게 떤다)..1(두성: 얇게 늘어나 가장자리만 떤다) */
+  register?: number;
   /** 성문을 지나는 평균 흐름(L/s). 음수면 들숨 */
   flow?: number;
   /** 성문 아래 압력과 입안 압력(1 ≈ 10 cmH2O) */
@@ -76,6 +78,7 @@ export class TractView {
   private wantSince = 0;
   private glow = document.createElement("canvas");
   private abduct = 0.43; // 성대돌기 사이 틈(cm)
+  private reg = 0; // 성구 0(흉성)..1(두성)
   private cycle = 0; // 느리게 보여 주는 떨림의 위상
   private last = 0;
   private sig = ""; // 마지막으로 그린 모습(같으면 다시 그리지 않는다)
@@ -184,7 +187,9 @@ export class TractView {
     amp = clamp01(amp);
     // 실제 떨림은 너무 빨라서 스트로보처럼 느리게 보여 준다(음이 높을수록 빠르게)
     this.cycle = (this.cycle + dt * Math.max(1, Math.min(7, params.pitch / 75))) % 1;
-    const oq = 0.78 - 0.36 * params.tension;
+    const reg = (this.reg = clamp01(snap.register ?? 0));
+    // 두성에서는 살짝만 닿아 열려 있는 시간이 길다
+    const oq = Math.min(0.96, 0.78 - 0.36 * params.tension + 0.2 * reg);
     const wave = reducedMotion() ? 0.5 : this.cycle < oq ? Math.sin((Math.PI * this.cycle) / oq) ** 1.3 : 0;
     const vib = wave * amp;
 
@@ -201,7 +206,7 @@ export class TractView {
     for (let i = 0; i < n; i++) { eat(snap.diameter[i] * 500); eat(glowOf(snap.pressure[i] ?? 0) * 48); }
     if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
     eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
-    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(ly * 300);
+    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(reg * 40); eat(ly * 300);
     const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${this.handles}|${this.hover}|${this.active}|${this.dragText}|${this.spoken.map((s) => `${s.key}:${s.text}:${Math.round(s.age * 120)}`).join(",")}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
     // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
     if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
@@ -466,7 +471,7 @@ export class TractView {
     blit(layers.cav);
     // 저쪽 성대: 모일수록 단면에 가까이 와서 밝게 보인다
     const open = clamp01(this.abduct / 0.5);
-    const foldTh = lerp(0.12, 0.07, open) + 0.05 * vib;
+    const foldTh = (lerp(0.12, 0.07, open) + 0.05 * vib) * (1 - 0.32 * reg); // 두성: 얇게 늘어난 성대
     const fold = poly(ribbon(spline([G.post, G.proc, mid(G.proc, G.ant, 0.5), G.ant], false, 6), (t) => foldTh * (0.75 + 0.5 * Math.sin(Math.PI * clamp01(t)))));
     g.fillStyle = rgba(C.cavityDeep, 0.5);
     g.save(); g.translate(0, 0.07); g.fill(fold); g.restore();
@@ -986,7 +991,8 @@ export class TractView {
       g.lineWidth = 0.022;
       g.stroke(poly(run(fIn), false));
       // 성대: 진주빛 인대와 그 위의 얇은 점막
-      const fOut = (t: number) => edge(t, side, 0.04 + 0.125 * t ** 0.8 - wm * bow(t) * 0.9);
+      // 두성에서는 성대가 얇게 늘어나 띠가 가늘어진다
+      const fOut = (t: number) => edge(t, side, (0.04 + 0.125 * t ** 0.8) * (1 - 0.38 * this.reg) - wm * bow(t) * 0.9);
       const trueFold = poly([...run((t) => edge(t, side)), ...run(fOut, true)]);
       fillG(trueFold, 0, 0, 0, side * (wv + 0.2), [[0, "#fffdf6"], [0.55, "#f3e6d6"], [1, "#dfc3b2"]], "rgba(120,58,46,0.5)");
       // 실핏줄
