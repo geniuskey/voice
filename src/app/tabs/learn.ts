@@ -1,0 +1,158 @@
+// 배우기 탭: 성대에서 억양까지, 버튼을 눌러 직접 들으며 배우는 짧은 강의
+import type { Keyframe } from "../../engine/core.ts";
+import { TIP_OFF, type Params } from "../../engine/model.ts";
+import vowels from "../../speech/vowels.json";
+import { parseText } from "../../speech/text.ts";
+import { planSpeech } from "../../speech/planner.ts";
+import { applyVoice, playPlan, setParams, ui } from "../studio.ts";
+import { VOICES } from "../../speech/voices.ts";
+
+type Shape = { tongueX: number; tongueD: number; round: number; lips: number };
+const V = vowels as Record<string, Shape & { F: number[] }>;
+const sh = (k: string): Shape => { const { tongueX, tongueD, round, lips } = V[k]; return { tongueX, tongueD, round, lips }; };
+
+/** 숨을 켜고 steps를 돈 뒤 끄는 데모 */
+function demo(steps: [number, Partial<Params>, number][], dur: number, start: Partial<Params> = {}) {
+  const frames: Keyframe[] = [
+    { t: 0, set: { tipDia: TIP_OFF, velum: 0, voice: ui.voice.voicing, aspiration: ui.voice.aspiration, tension: ui.voice.tension, vibrato: 0, pitch: ui.voice.pitch, ...start }, ramp: 0.05 },
+    { t: 0.02, set: { breath: 0.78 }, ramp: 0.06 },
+    ...steps.map(([t, set, ramp]) => ({ t: t + 0.05, set, ramp })),
+    { t: dur, set: { breath: 0 }, ramp: 0.12 },
+    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: ui.voice.voicing, pitch: ui.params.pitch, ...pick(ui.params) }, ramp: 0.2 },
+  ];
+  // 데모가 끝나면 화면 상태가 데모의 마지막 모양을 따라가지 않도록 ui.params는 건드리지 않는다
+  playPlan("speech", { frames, marks: [], syllables: [], duration: dur + 0.3 });
+}
+const pick = (p: Params): Partial<Params> => ({ tongueX: p.tongueX, tongueD: p.tongueD, round: p.round, lips: p.lips });
+
+function say(text: string) {
+  const p = parseText(text);
+  const plan = planSpeech(p.phrases, { pitch: ui.voice.pitch, rate: 0.9, expr: ui.voice.expr, breath: 0.78, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing });
+  playPlan("speech", plan);
+}
+
+interface Lesson { title: string; body: string; watch: string; actions: { label: string; run: () => void }[] }
+
+const LESSONS: Lesson[] = [
+  {
+    title: "1. 목소리는 숨에서 시작해요",
+    body: "폐에서 밀려 나온 공기가 목 안의 성대(두 겹의 주름)를 지나가요. 성대가 붙었다 떨어졌다를 1초에 100번 하면 100 Hz, 200번 하면 200 Hz의 소리가 나요. 이 '부르릉' 하는 떨림이 모든 모음의 재료예요.",
+    watch: "아래 '성문 흐름' 그래프의 봉우리 하나가 성대가 한 번 열린 순간이에요. 음을 올리면 봉우리가 촘촘해져요.",
+    actions: [
+      { label: "성대만 울려 보기", run: () => demo([], 1.6, { ...sh("ə") }) },
+      { label: "음높이 올렸다 내리기", run: () => demo([[0.2, { pitch: ui.voice.pitch * 2.2 }, 1], [1.4, { pitch: ui.voice.pitch * 0.8 }, 1]], 2.8, { ...sh("ə") }) },
+      { label: "속삭이기(성대 멈춤)", run: () => demo([], 1.4, { ...sh("ə"), voice: 0, aspiration: 1 }) },
+    ],
+  },
+  {
+    title: "2. 관이 소리를 거른다 — 포먼트",
+    body: "성대의 떨림은 '부—' 하는 밋밋한 소리예요. 그 소리가 목과 입이 만든 관을 지나며 어떤 높이는 커지고 어떤 높이는 작아져요. 커지는 높이들을 포먼트(F1, F2, F3…)라고 불러요. 곧은 17 cm 관이면 약 500·1500·2500 Hz예요.",
+    watch: "스펙트럼의 빨간 곡선이 관의 필터예요. 봉우리마다 점선과 F1·F2·F3 표시가 붙어요. 관을 짧게 하면 봉우리가 모두 오른쪽(높은 쪽)으로 가요.",
+    actions: [
+      { label: "곧은 관 소리", run: () => demo([], 1.6, { tongueX: 0.5, tongueD: 1.5, round: 0, lips: 0.62 }) },
+      { label: "관을 17 → 11 cm로", run: () => demo([[0.3, { length: 11 }, 1.6], [2.4, { length: ui.params.length }, 0.6]], 3.2, { tongueX: 0.5, tongueD: 1.5, round: 0, lips: 0.62 }) },
+    ],
+  },
+  {
+    title: "3. 모음은 혀가 만들어요",
+    body: "혀는 관의 모양을 바꾸는 가장 큰 근육이에요. ㅏ는 혀를 낮추고 뒤로 당겨 목(인두)을 좁히고 입안을 넓혀요. 그러면 F1이 높아져요. ㅣ는 혀를 앞쪽 입천장 가까이 올려 F2를 높여요. ㅜ·ㅗ는 혀를 뒤로 올리고 입술을 둥글게 해요.",
+    watch: "모음 지도의 빨간 점이 ㅏ → ㅣ → ㅜ로 움직여요. 단면도에서는 혀가 부풀어 오르는 곳이 바뀌어요.",
+    actions: [
+      { label: "아 → 이 → 우", run: () => demo([[0.5, { ...sh("i") }, 0.5], [1.4, { ...sh("u") }, 0.5]], 2.4, { ...sh("a") }) },
+      { label: "ㅏ", run: () => demo([], 1, { ...sh("a") }) },
+      { label: "ㅣ", run: () => demo([], 1, { ...sh("i") }) },
+      { label: "ㅜ", run: () => demo([], 1, { ...sh("u") }) },
+      { label: "ㅡ", run: () => demo([], 1, { ...sh("ɯ") }) },
+      { label: "ㅓ", run: () => demo([], 1, { ...sh("ʌ") }) },
+    ],
+  },
+  {
+    title: "4. 입술 하나로 달라지는 모음",
+    body: "혀는 그대로 두고 입술만 둥글게 오므려 앞으로 내밀어 보세요. 관이 길어지고 끝이 좁아져 F2가 내려가요. ㅡ에서 입술만 둥글리면 ㅜ에 가까워지고, ㅣ에서 둥글리면 ㅟ(프랑스어 u, 독일어 ü)가 돼요.",
+    watch: "스펙트럼의 F2 점선이 왼쪽(낮은 쪽)으로 미끄러져요.",
+    actions: [
+      { label: "ㅡ → 입술만 둥글게", run: () => demo([[0.6, { round: 0.95, lips: 0.4 }, 0.4]], 1.8, { ...sh("ɯ") }) },
+      { label: "ㅣ → 입술만 둥글게(ㅟ)", run: () => demo([[0.6, { round: 0.95, lips: 0.4 }, 0.4]], 1.8, { ...sh("i") }) },
+    ],
+  },
+  {
+    title: "5. 코로 가는 길 — 비음",
+    body: "목젖이 달린 연구개(여린입천장)를 내리면 공기가 코로도 빠져나가요. 입을 막고 코만 열면 ㅁ·ㄴ·ㅇ이 되고, 입을 연 채 코를 열면 콧소리 섞인 모음이 돼요. 코안은 소리를 흡수하는 곳이 많아 소리가 먹먹해져요.",
+    watch: "단면도의 연구개가 내려가고 코안에도 색(소리 압력)이 들어와요. 스펙트럼에는 움푹 파인 골(반공명)이 생겨요.",
+    actions: [
+      { label: "아 → 코 열기", run: () => demo([[0.6, { velum: 0.9 }, 0.15], [1.4, { velum: 0 }, 0.15]], 2.1, { ...sh("a") }) },
+      { label: "음— (입 닫고 허밍)", run: () => demo([], 1.5, { ...sh("ə"), lips: 0, velum: 1 }) },
+      { label: "\"엄마, 안녕\"", run: () => say("엄마, 안녕.") },
+    ],
+  },
+  {
+    title: "6. 막았다 터뜨리기 — 예사·된·거센소리",
+    body: "ㅂ·ㄷ·ㄱ은 입술·혀끝·혀뒤로 길을 막았다가 터뜨려요. 한국어는 같은 자리에서 세 가지를 구별해요. 예사소리(불)는 살짝 숨이 섞여 터지고, 된소리(뿔)는 성대를 꽉 조인 채 숨 없이 바로 모음이 나오고, 거센소리(풀)는 터진 뒤 '흐' 하는 숨이 길게 나와요. 성대가 다시 떨리기까지 걸리는 시간을 VOT라고 해요.",
+    watch: "말하기 탭의 시간표에서 p 막대 뒤 빈칸(숨) 길이를 비교해 보세요. 된소리·거센소리 뒤 모음은 음도 조금 높아요.",
+    actions: [
+      { label: "불 · 뿔 · 풀", run: () => say("불, 뿔, 풀.") },
+      { label: "달 · 딸 · 탈", run: () => say("달, 딸, 탈.") },
+      { label: "자다 · 짜다 · 차다", run: () => say("자다, 짜다, 차다.") },
+    ],
+  },
+  {
+    title: "7. 좁은 틈의 바람 — 마찰음",
+    body: "길을 완전히 막지 않고 아주 좁게 만들면 공기가 빠르게 빠져나가며 '쉬—' 하는 난류가 생겨요. ㅅ은 혀끝과 잇몸 사이, ㅎ은 성대 사이 틈에서 나요. 틈이 입술에 가까울수록 소리가 높고 날카로워요.",
+    watch: "스펙트로그램 위쪽(높은 주파수)에 흐릿한 띠가 생겨요. ㅅ은 4–6 kHz, ㅎ은 모음 모양을 따라 넓게 퍼져요.",
+    actions: [
+      { label: "ㅅ—", run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, tipPos: 0.89, tipDia: 0.15, fric: 1.1 }) },
+      { label: "ㅎ—", run: () => demo([], 1.2, { ...sh("a"), voice: 0, aspiration: 1 }) },
+      { label: "\"사, 싸, 하\"", run: () => say("사, 싸, 하.") },
+    ],
+  },
+  {
+    title: "8. 몸집이 목소리를 바꿔요",
+    body: "같은 말을 해도 어른 남성·여성·어린이의 소리가 다른 건 성대 길이(음높이)와 성도 길이(포먼트) 때문이에요. 성도가 17 cm에서 12 cm로 짧아지면 포먼트가 약 40% 올라가요. 그래서 음높이만 올린 남자 목소리는 여자 목소리처럼 들리지 않아요.",
+    watch: "목소리를 바꿀 때마다 단면도의 머리 크기와 펼친 관의 길이가 바뀌어요.",
+    actions: VOICES.slice(0, 3).map((v) => ({ label: `${v.name}: 안녕하세요`, run: () => { applyVoice(v); setTimeout(() => say("안녕하세요."), 60); } })),
+  },
+  {
+    title: "9. 말의 멜로디 — 억양",
+    body: "서울말은 어절마다 '낮게-높게…낮게-높게'(LHLH) 하는 억양구 가락이 있어요. 첫소리가 ㅅ·ㅎ·된소리·거센소리면 높게 시작해요. 문장 끝에서 내리면 평서문, 올리면 의문문이 돼요. 같은 글자도 억양만으로 뜻이 바뀌어요.",
+    watch: "말하기 탭 시간표의 초록 선이 음높이예요. 마지막 음절 끝을 비교해 보세요.",
+    actions: [
+      { label: "밥 먹었어.", run: () => say("밥 먹었어.") },
+      { label: "밥 먹었어?", run: () => say("밥 먹었어?") },
+      { label: "하늘이 맑다 (높게 시작)", run: () => say("하늘이 맑다.") },
+      { label: "바다가 넓다 (낮게 시작)", run: () => say("바다가 넓다.") },
+    ],
+  },
+];
+
+export function initLearn() {
+  const list = document.getElementById("lessons")!;
+  const body = document.getElementById("lesson")!;
+  const show = (i: number) => {
+    const l = LESSONS[i];
+    list.querySelectorAll("button").forEach((b, j) => b.setAttribute("aria-current", j === i ? "step" : "false"));
+    body.innerHTML = `<h3>${l.title}</h3><p>${l.body}</p><div class="lesson-actions"></div><p class="watch"><b>살펴볼 것</b> ${l.watch}</p>
+      <div class="lesson-nav">${i > 0 ? `<button type="button" class="btn ghost" data-go="${i - 1}">← 이전</button>` : "<span></span>"}${i < LESSONS.length - 1 ? `<button type="button" class="btn" data-go="${i + 1}">다음 강의 →</button>` : ""}</div>`;
+    const acts = body.querySelector(".lesson-actions")!;
+    for (const a of l.actions) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn play-btn";
+      b.innerHTML = `<span aria-hidden="true">▶</span> ${a.label}`;
+      b.addEventListener("click", a.run);
+      acts.append(b);
+    }
+    body.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => b.addEventListener("click", () => show(+b.dataset.go!)));
+    try { localStorage.setItem("soom.lesson", String(i)); } catch {}
+  };
+  LESSONS.forEach((l, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = l.title.replace(/^\d+\.\s*/, "");
+    b.dataset.n = String(i + 1);
+    b.addEventListener("click", () => show(i));
+    list.append(b);
+  });
+  let start = 0;
+  try { start = Math.min(LESSONS.length - 1, +(localStorage.getItem("soom.lesson") ?? 0) || 0); } catch {}
+  show(start);
+}

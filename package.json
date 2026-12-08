@@ -1,0 +1,27 @@
+{
+  "name": "voice-euiyun",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "description": "숨 — 공기로 빚은 목소리. 브라우저에서 돌아가는 물리 모델링 성도 합성기",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "test": "node --test scripts/*.test.ts",
+    "formants": "node scripts/formants.ts",
+    "og": "node scripts/og.mjs",
+    "deploy": "npm test && npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.7",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "astro": "^7.4.14",
+    "pretendard": "^1.3.9"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.1"
+  }
+}

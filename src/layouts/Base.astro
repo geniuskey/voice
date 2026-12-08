@@ -1,0 +1,124 @@
+---
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/global.css";
+interface Props { title: string; description: string; noindex?: boolean; jsonld?: object }
+const { title, description, noindex, jsonld } = Astro.props;
+const path = Astro.url.pathname;
+const canonical = new URL(path, Astro.site).href;
+const og = new URL("/og.png", Astro.site).href;
+const SITE = Astro.site!.href;
+const ORG = { "@type": "Organization", "@id": "https://euiyun.com/#org", name: "Euiyun Lab", url: "https://euiyun.com" };
+const graph: object[] = [];
+if (path === "/") {
+  graph.push(
+    { "@type": "WebSite", "@id": `${SITE}#site`, name: "숨 — 공기로 빚은 목소리", alternateName: "Soom Voice Lab", url: SITE, inLanguage: "ko", publisher: { "@id": ORG["@id"] } },
+    { "@type": "WebApplication", name: "숨 — 물리 모델 목소리 합성기", url: SITE, applicationCategory: "EducationalApplication", operatingSystem: "웹 브라우저", inLanguage: "ko", description, isAccessibleForFree: true, offers: { "@type": "Offer", price: 0, priceCurrency: "KRW" }, publisher: { "@id": ORG["@id"] } },
+    ORG,
+  );
+}
+if (jsonld) graph.push(jsonld);
+const ld = graph.length ? { "@context": "https://schema.org", "@graph": graph } : null;
+---
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="숨 — 공기로 빚은 목소리" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:image" content={og} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#16140f" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="sitemap" href="/sitemap.xml" />
+  {ld && <script type="application/ld+json" set:html={JSON.stringify(ld)} />}
+  {/* 방문 통계는 공개 사이트에서만 보낸다. 로컬 개발·미리 보기에서는 태그를 불러오지 않는다 */}
+  <script is:inline data-host={Astro.site!.hostname}>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    if (location.hostname === document.currentScript.dataset.host) {
+      const s = document.createElement("script");
+      s.async = true;
+      s.src = "https://www.googletagmanager.com/gtm.js?id=GTM-5J7XQP6B";
+      document.head.append(s);
+    }
+  </script>
+  <script is:inline>
+    try { const t = localStorage.getItem("soom.theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="site-head">
+    <div class="wrap head-row">
+      <a class="logo" href="/" aria-label="숨 홈">
+        <img src="/favicon.svg" width="32" height="32" alt="" />
+        <span class="word">숨<small>공기로 빚은 목소리</small></span>
+      </a>
+      <nav class="nav" aria-label="주 메뉴">
+        <a href="/#play" data-open-tab="play">연주</a>
+        <a href="/#speak" data-open-tab="speak">말하기</a>
+        <a href="/#sing" data-open-tab="sing">노래</a>
+        <a href="/#learn" data-open-tab="learn">배우기</a>
+        <a href="/how/" aria-current={path.startsWith("/how") ? "page" : undefined}>원리</a>
+      </nav>
+      <button class="icon-btn" id="theme" type="button" aria-label="어두운 화면으로">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <slot />
+  </main>
+  <footer class="foot">
+    <div class="wrap foot-grid">
+      <div>
+        <a class="logo" href="/"><img src="/favicon.svg" width="26" height="26" alt="" /><span class="word">숨</span></a>
+        <p>녹음한 목소리 없이, 성대와 목·입·코를 물리로 시뮬레이션해서 소리를 만드는 실험실이에요. 모든 계산은 이 브라우저 안에서만 돌아가고 아무 소리도 서버로 보내지 않아요.</p>
+      </div>
+      <div>
+        <h2>둘러보기</h2>
+        <ul>
+          <li><a href="/#learn" data-open-tab="learn">배우기: 9개 강의</a></li>
+          <li><a href="/#speak" data-open-tab="speak">한국어 말하기</a></li>
+          <li><a href="/how/">원리와 참고 문헌</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Euiyun Lab</h2>
+        <ul>
+          <li><a href="https://euiyun.com">euiyun.com</a></li>
+          <li><a href="https://physics.euiyun.com">물리 실험실</a></li>
+          <li><a href="https://elements.euiyun.com">원소 도감</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="wrap foot-bottom"><span>© {new Date().getFullYear()} Euiyun Lab · voice.euiyun.com</span><span class="mono">Kelly–Lochbaum waveguide · Web Audio</span></div>
+  </footer>
+  <script>
+    // 테마 전환(모든 페이지)
+    const btn = document.getElementById("theme")!;
+    const root = document.documentElement;
+    const isDark = () => root.dataset.theme === "dark" || (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+    const label = () => btn.setAttribute("aria-label", isDark() ? "밝은 화면으로" : "어두운 화면으로");
+    label();
+    btn.addEventListener("click", () => {
+      root.dataset.theme = isDark() ? "light" : "dark";
+      try { localStorage.setItem("soom.theme", root.dataset.theme); } catch {}
+      label();
+    });
+  </script>
+</body>
+</html>

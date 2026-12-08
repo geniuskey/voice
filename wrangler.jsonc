@@ -1,0 +1,15 @@
+{
+  // 정적 자산만 서빙하는 Worker. voice.euiyun.com 커스텀 도메인(DNS 레코드는 wrangler가 만든다)
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "euiyun-voice",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  },
+  "routes": [{ "pattern": "voice.euiyun.com", "custom_domain": true }],
+  // 사이트는 자기 도메인에서만 서빙(색인)한다
+  "workers_dev": false,
+  "preview_urls": false
+}
