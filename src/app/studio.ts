@@ -76,7 +76,7 @@ export function applyVoice(v: VoicePreset | string) {
 }
 
 /** 키프레임을 재생한다. 말하는 동안 연주 상태는 끈다 */
-export async function playPlan(kind: "speech" | "song", plan: Plan, record: Record = false, caption = "") {
+export async function playPlan(kind: "speech" | "song", plan: Plan, record: Record = false, caption = "", second?: Keyframe[]) {
   for (const f of listeners.sound) f();
   if (!(await ensureAudio())) return;
   stopPlayback(false);
@@ -85,7 +85,7 @@ export async function playPlan(kind: "speech" | "song", plan: Plan, record: Reco
   if (record === "video" && !clip.start(caption)) record = false;
   if (record === "wav") audio.startRecording();
   // 영상은 입을 떼기 전의 조용한 얼굴부터 담는다
-  const t0 = await audio.schedule(plan.frames as Keyframe[], record === "video" ? 0.55 : 0.08);
+  const t0 = await audio.schedule(plan.frames as Keyframe[], record === "video" ? 0.55 : 0.08, second);
   ui.play = { kind, plan, t0, end: t0 + plan.duration, record };
   for (const f of listeners.play) f(ui.play);
 }

@@ -1,7 +1,11 @@
 // 노래 탭: 음표 + 가사 → 노래. 피아노 롤에 음표·가사·재생 위치를 그린다.
 import { parseText } from "../../speech/text.ts";
 import { planSong, type Note, type Plan } from "../../speech/planner.ts";
-import { lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
+import { hzToMidi, lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
+import { fitOctave, harmonyLine, HARMONY_NAMES, type HarmonyMode } from "../../speech/harmony.ts";
+import { VOICES, voiceById, type VoicePreset } from "../../speech/voices.ts";
+import type { Keyframe } from "../../engine/core.ts";
+import { track } from "../track.ts";
 import { PHONES, baseSymbol, type Seg } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { alpha, color, surface, FONT, MONO, type Surface } from "../views/canvas.ts";
@@ -23,21 +27,27 @@ function lyricGroups(lyrics: string): Seg[][] {
   return groups;
 }
 
+type RollNote = Note & { t: number; d: number; text: string };
 class Roll {
   s: Surface;
-  notes: (Note & { t: number; d: number; text: string })[] = [];
+  notes: RollNote[] = [];
+  /** 두 번째 목소리의 음표(청록으로 그린다) */
+  second: RollNote[] = [];
   plan: Plan | null = null;
   constructor(el: HTMLCanvasElement) { this.s = surface(el); }
-  set(notes: Note[], units: string[], bpm: number) {
+  set(notes: Note[], units: string[], bpm: number, second: Note[] = [], offset = 0) {
     const beat = 60 / bpm;
-    let t = 0.35, u = 0;
-    this.notes = notes.map((n) => {
-      const d = n.beats * beat;
-      const text = n.midi === null ? "" : units[u++] ?? "";
-      const r = { ...n, t, d, text };
-      t += d;
-      return r;
-    });
+    const lay = (ns: Note[], t: number, text: boolean) => {
+      let u = 0;
+      return ns.map((n) => {
+        const d = n.beats * beat;
+        const r = { ...n, t, d, text: text && n.midi !== null ? units[u++] ?? "" : "" };
+        t += d;
+        return r;
+      });
+    };
+    this.notes = lay(notes, 0.35, true);
+    this.second = lay(second, 0.35 + offset * beat, false);
   }
   draw(now: number) {
     const { g, w, h } = this.s;
@@ -50,8 +60,11 @@ class Roll {
       g.fillText("음표를 적으면 여기에 그려져요. 음치는 없어요", w / 2, h / 2);
       return;
     }
-    const end = this.notes[this.notes.length - 1].t + this.notes[this.notes.length - 1].d;
-    const lo = Math.min(...ns.map((n) => n.midi!)) - 2, hi = Math.max(...ns.map((n) => n.midi!)) + 2;
+    const ns2 = this.second.filter((n) => n.midi !== null);
+    const lastOf = (a: RollNote[]) => (a.length ? a[a.length - 1].t + a[a.length - 1].d : 0);
+    const end = Math.max(lastOf(this.notes), lastOf(this.second));
+    const all = [...ns, ...ns2].map((n) => n.midi!);
+    const lo = Math.min(...all) - 2, hi = Math.max(...all) + 2;
     // 재생 위치가 화면 가운데쯤 오도록 넘긴다
     const span = Math.min(end + 0.4, 9);
     const start = now > span * 0.6 ? Math.min(now - span * 0.6, end + 0.4 - span) : 0;
@@ -74,6 +87,15 @@ class Roll {
         g.textAlign = "left";
         g.fillText(noteName(m), 4, Y(m) + rowH / 2 - 3);
       }
+    }
+    for (const n of ns2) {
+      const x = X(n.t), x2 = X(n.t + n.d);
+      if (x2 < 0 || x > w) continue;
+      const cur = now >= n.t && now < n.t + n.d;
+      g.fillStyle = cur ? color("--nasal") : alpha(color("--nasal-hex"), 0.32);
+      g.beginPath();
+      g.roundRect(x + 1, Y(n.midi!) - rowH / 2 + 2, Math.max(3, x2 - x - 2), rowH - 4, 3);
+      g.fill();
     }
     for (const n of ns) {
       const x = X(n.t), x2 = X(n.t + n.d);
@@ -113,6 +135,38 @@ export function initSing() {
   const video = document.getElementById("song-video") as HTMLButtonElement;
   const msg = document.getElementById("song-msg")!;
   const credit = document.getElementById("song-credit")!;
+  const duetBtns = [...document.querySelectorAll<HTMLButtonElement>("#duet-mode [data-duet]")];
+  const duetVoice = document.getElementById("duet-voice") as HTMLSelectElement;
+  for (const v of VOICES) if (v.voicing > 0.5) duetVoice.append(new Option(v.name, v.id));
+  let duet: HarmonyMode = "none";
+  try { const d = localStorage.getItem("soom.duet"); if (d && d in HARMONY_NAMES) duet = d as HarmonyMode; } catch {}
+  try { const v = localStorage.getItem("soom.duet.voice"); if (v && VOICES.some((x) => x.id === v)) duetVoice.value = v; } catch {}
+  const song = () => SONGS.find((x) => x.id === sel.value);
+  /** 첫 목소리와 다른, 어울리는 두 번째 목소리(고른 적이 없으면) */
+  const defaultSecond = (lead: VoicePreset) => (lead.pitch < 140 ? "female" : lead.id === "child" ? "female" : "male");
+  let pickedSecond = false;
+  try { pickedSecond = !!localStorage.getItem("soom.duet.voice"); } catch {}
+  const showDuet = () => {
+    const canCanon = !!song()?.canon;
+    if (duet === "canon" && !canCanon) duet = "none";
+    for (const b of duetBtns) {
+      b.setAttribute("aria-pressed", String(b.dataset.duet === duet));
+      if (b.dataset.duet === "canon") b.disabled = !canCanon;
+    }
+    if (!pickedSecond) duetVoice.value = defaultSecond(ui.voice);
+    duetVoice.hidden = duet === "none";
+  };
+  for (const b of duetBtns) b.addEventListener("click", () => {
+    duet = b.dataset.duet as HarmonyMode;
+    try { localStorage.setItem("soom.duet", duet); } catch {}
+    showDuet();
+    refresh();
+  });
+  duetVoice.addEventListener("change", () => {
+    pickedSecond = true;
+    try { localStorage.setItem("soom.duet.voice", duetVoice.value); } catch {}
+    refresh();
+  });
   roll = new Roll(document.getElementById("roll") as HTMLCanvasElement);
   for (const s of SONGS) sel.append(new Option(s.title, s.id));
   const load = () => {
@@ -122,6 +176,7 @@ export function initSing() {
     bpm.value = String(s.bpm);
     fillRange(bpm);
     credit.textContent = s.credit;
+    showDuet();
     refresh();
   };
   const outs = () => {
@@ -140,23 +195,52 @@ export function initSing() {
     msg.textContent = errors.length ? `읽지 못한 음표: ${errors.slice(0, 5).join(" ")}` : singing !== units.length ? `음표 ${singing}개, 가사 ${units.length}칸 — 개수를 맞추면 더 자연스러워요` : `음표 ${singing}개 · 가사 ${sung}음절`;
     return { notes: withLyrics, units };
   };
+  /** 첫 목소리가 실제로 부르는 음(조옮김과 목소리 옥타브까지 더한 음) */
+  const leadNotes = (notes: Note[]) => notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + +tr.value + transposeFor(ui.voice.pitch) }));
+  /** 두 번째 목소리의 음과 늦게 들어가는 박 수 */
+  const secondLine = (lead: Note[]) => {
+    if (duet === "none") return { line: [] as Note[], offset: 0, voice: null };
+    const v2 = voiceById(duetVoice.value);
+    // 노래하기 편한 가운데 음: 말하는 음높이보다 5도쯤 위
+    const center = hzToMidi(v2.pitch) + 7;
+    const line = fitOctave(harmonyLine(lead, duet), center, duet, lead);
+    return { line, offset: duet === "canon" ? song()?.canon ?? 0 : 0, voice: v2 };
+  };
   const refresh = () => {
     outs();
     const { notes, units } = build();
-    roll.set(notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + +tr.value })), units, +bpm.value);
+    const lead = leadNotes(notes);
+    const two = secondLine(lead);
+    roll.set(lead, units, +bpm.value, two.line, two.offset);
     roll.draw(-1);
   };
   const sing = async (film = false) => {
     const { notes } = build();
     const groups = lyricGroups(lyrTa.value);
-    const plan = planSong(notes, groups, {
-      pitch: ui.voice.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing, rough: ui.voice.engine.rough,
-      bpm: +bpm.value, vibrato: +vib.value, transpose: +tr.value + transposeFor(ui.voice.pitch),
+    const opts = (v: VoicePreset) => ({
+      pitch: v.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, rough: v.engine.rough,
+      bpm: +bpm.value, vibrato: +vib.value, transpose: 0,
     });
+    const lead = leadNotes(notes);
+    const plan = planSong(lead, groups, opts(ui.voice));
+    // 두 번째 목소리: 제 체격으로, 같은 기체를 마시고, 같은 가사를 부른다. 돌림노래는 몇 박 늦게 들어간다
+    const two = secondLine(lead);
+    let second: Keyframe[] | undefined;
+    if (two.voice && two.line.length) {
+      const p2 = planSong(two.line, groups, opts(two.voice));
+      const late = (two.offset * 60) / +bpm.value;
+      second = [
+        { t: 0, set: { ...two.voice.engine, gas: ui.params.gas, pitch: two.voice.pitch }, ramp: 0 },
+        ...(p2.frames as Keyframe[]).map((f) => ({ ...f, t: f.t + late })),
+      ];
+      plan.duration = Math.max(plan.duration, p2.duration + late);
+    }
     roll.plan = plan;
-    roll.set(notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + +tr.value + transposeFor(ui.voice.pitch) })), lyricUnits(lyrTa.value), +bpm.value);
-    const title = SONGS.find((x) => x.id === sel.value)?.title ?? "";
-    await playPlan("song", plan, film ? "video" : rec.checked ? "wav" : false, title ? `♪ ${title}` : lyrTa.value);
+    roll.set(lead, lyricUnits(lyrTa.value), +bpm.value, two.line, two.offset);
+    const title = song()?.title ?? "";
+    if (two.voice) track("duet", { mode: duet, lead: ui.voice.id, second: two.voice.id, song: sel.value });
+    const with2 = two.voice ? ` · ${ui.voice.name} + ${two.voice.name}` : "";
+    await playPlan("song", plan, film ? "video" : rec.checked ? "wav" : false, title ? `♪ ${title}${with2}` : lyrTa.value, second);
   };
   sel.addEventListener("change", load);
   for (const el of [notesTa, lyrTa]) el.addEventListener("input", refresh);
@@ -170,7 +254,7 @@ export function initSing() {
     video.disabled = p?.record === "video";
     video.classList.toggle("filming", p?.record === "video");
   });
-  on.voice(refresh);
+  on.voice(() => { showDuet(); refresh(); });
   load();
 }
 

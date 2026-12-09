@@ -93,12 +93,12 @@ export class VoiceAudio {
     this.post({ type: "set", params, ramp });
   }
 
-  /** 키프레임을 예약하고, 엔진 시계로 시작 시각(t0)을 돌려준다. */
-  schedule(frames: Keyframe[], delay = 0.06): Promise<number> {
+  /** 키프레임을 예약하고, 엔진 시계로 시작 시각(t0)을 돌려준다. second는 함께 부를 두 번째 목소리의 키프레임 */
+  schedule(frames: Keyframe[], delay = 0.06, second?: Keyframe[]): Promise<number> {
     const id = ++this.schedId;
     return new Promise((res) => {
       this.schedWait.set(id, res);
-      this.post({ type: "schedule", frames, delay, id });
+      this.post({ type: "schedule", frames, delay, id, second });
     });
   }
 

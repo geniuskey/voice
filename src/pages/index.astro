@@ -229,6 +229,17 @@ const features = [
                   <label class="opt">조옮김 <output id="song-tr-out"></output><input id="song-tr" type="range" min="-12" max="12" step="1" value="0" /></label>
                   <label class="opt">비브라토 <output id="song-vib-out"></output><input id="song-vib" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
                 </div>
+                <div class="duet" role="group" aria-labelledby="duet-label">
+                  <span class="duet-label" id="duet-label">두 번째 목소리</span>
+                  <div class="seg duet-mode" id="duet-mode">
+                    <button type="button" data-duet="none" aria-pressed="true">혼자</button>
+                    <button type="button" data-duet="third" aria-pressed="false" data-tip="가락보다 음계로 세 칸 위(또는 옥타브를 옮겨 여섯 칸 아래)를 함께 불러요">3도</button>
+                    <button type="button" data-duet="sixth" aria-pressed="false" data-tip="가락보다 음계로 여섯 칸 아래(또는 세 칸 위)를 함께 불러요">6도</button>
+                    <button type="button" data-duet="octave" aria-pressed="false" data-tip="같은 가락을 옥타브 떨어져서 불러요">옥타브</button>
+                    <button type="button" data-duet="canon" aria-pressed="false" data-tip="같은 가락을 두 마디 늦게 들어가요. 돌림노래로 만든 곡에서만 돼요">돌림</button>
+                  </div>
+                  <select id="duet-voice" aria-label="두 번째 목소리" hidden></select>
+                </div>
                 <div class="transport">
                   <button id="song-go" type="button" class="btn primary"><Icon name="play" size={15} />부르기</button>
                   <button id="song-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>

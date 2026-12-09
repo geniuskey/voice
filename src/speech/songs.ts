@@ -4,7 +4,11 @@
 import type { Note } from "./planner.ts";
 import { parseText } from "./text.ts";
 
-export interface Song { id: string; title: string; bpm: number; notes: string; lyrics: string; credit: string }
+export interface Song {
+  id: string; title: string; bpm: number; notes: string; lyrics: string; credit: string;
+  /** 돌림노래로 부를 수 있는 곡이면 두 번째 목소리가 늦게 들어가는 박 수 */
+  canon?: number;
+}
 
 export const SONGS: Song[] = [
   {
@@ -54,6 +58,19 @@ export const SONGS: Song[] = [
     credit: "영국 전래 동요(공유 저작물)",
     notes: "G4:1.5 A4:0.5 G4 F4 | E4 F4 G4:2 | D4 E4 F4:2 | E4 F4 G4:2 | G4:1.5 A4:0.5 G4 F4 | E4 F4 G4:2 | D4:2 G4:2 | E4 C4:3",
     lyrics: "London Bridge is falling down, falling down, falling down. London Bridge is falling down, my fair lady.",
+  },
+  {
+    id: "jacques", title: "Are You Sleeping (Frère Jacques)", bpm: 112, canon: 8,
+    credit: "프랑스 전래 동요(18세기) · 영어 가사(19세기), 공유 저작물 · 두 마디 뒤 돌림노래",
+    notes: "C4 D4 E4 C4 | C4 D4 E4 C4 | E4 F4 G4:2 | E4 F4 G4:2 | G4:0.5 A4:0.5 G4:0.5 F4:0.5 E4 C4 | G4:0.5 A4:0.5 G4:0.5 F4:0.5 E4 C4 | C4 G3 C4:2 | C4 G3 C4:2",
+    lyrics: "Are you sleeping, are you sleeping, Brother John, Brother John? Morning bells are ringing, morning bells are ringing. Ding, dang, dong. Ding, dang, dong.",
+  },
+  {
+    // 6/8 박자라 한 박을 8분음표로 센다
+    id: "rowboat", title: "Row, Row, Row Your Boat", bpm: 180, canon: 12,
+    credit: "미국 전래 동요(1852, 공유 저작물) · 두 마디 뒤 돌림노래",
+    notes: "C4:3 C4:3 | C4:2 D4:1 E4:3 | E4:2 D4:1 E4:2 F4:1 | G4:6 | C5:1 C5:1 C5:1 G4:1 G4:1 G4:1 | E4:1 E4:1 E4:1 C4:1 C4:1 C4:1 | G4:2 F4:1 E4:2 D4:1 | C4:6",
+    lyrics: "Row, row, row your boat, gently down the stream. Merrily, merrily, merrily, merrily, life is but a dream.",
   },
   {
     id: "joyful", title: "Joyful, Joyful (환희의 송가)", bpm: 112,

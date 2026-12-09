@@ -10,7 +10,7 @@ declare class AudioWorkletProcessor {
 
 export type ToWorklet =
   | { type: "set"; params: Partial<Params>; ramp?: number }
-  | { type: "schedule"; frames: Keyframe[]; delay: number; id: number }
+  | { type: "schedule"; frames: Keyframe[]; delay: number; id: number; second?: Keyframe[] }
   | { type: "clear" }
   | { type: "record"; on: boolean };
 
@@ -20,8 +20,17 @@ export type FromWorklet =
   | { type: "chunk"; pcm: Float32Array }
   | { type: "load"; ratio: number };
 
+/** 두 목소리가 함께 낼 때 각 목소리에 거는 몫(둘을 더해도 넘치지 않게) */
+const DUET_GAIN = 0.72;
+
 class VoiceProcessor extends AudioWorkletProcessor {
   core = new VoiceCore(sampleRate);
+  /** 두 번째 목소리(화음·돌림노래). 처음 필요할 때 만들고, 부를 것이 있는 동안만 계산한다 */
+  second: VoiceCore | null = null;
+  secondUntil = 0;
+  secondBuf = new Float32Array(128);
+  /** 지금 두 목소리 몫(블록마다 DUET_GAIN과 1 사이를 천천히 오간다) */
+  mix = 1;
   calls = 0;
   recording = false;
   rec: Float32Array[] = [];
@@ -35,8 +44,21 @@ class VoiceProcessor extends AudioWorkletProcessor {
       else if (m.type === "schedule") {
         const t0 = this.core.time + m.delay;
         this.core.schedule(m.frames.map((f) => ({ ...f, t: f.t + t0 })));
+        if (m.second?.length) {
+          this.second ??= new VoiceCore(sampleRate);
+          const s0 = this.second.time + m.delay;
+          this.second.schedule(m.second.map((f) => ({ ...f, t: f.t + s0 })));
+          this.secondUntil = s0 + m.second[m.second.length - 1].t + 0.5;
+        }
         this.port.postMessage({ type: "scheduled", id: m.id, t0 } satisfies FromWorklet);
-      } else if (m.type === "clear") this.core.clearSchedule();
+      } else if (m.type === "clear") {
+        this.core.clearSchedule();
+        if (this.second) {
+          this.second.clearSchedule();
+          this.second.set({ breath: 0 }, 0.06);
+          this.secondUntil = Math.min(this.secondUntil, this.second.time + 0.3);
+        }
+      }
       else if (m.type === "record") {
         this.recording = m.on;
         if (!m.on) this.flush();
@@ -57,6 +79,24 @@ class VoiceProcessor extends AudioWorkletProcessor {
     const ch0 = out[0];
     const t = Date.now();
     this.core.process(ch0, ch0.length);
+    const duet = !!this.second && this.second.time < this.secondUntil;
+    if (duet || this.mix < 1) {
+      // 두 목소리 몫으로 천천히 옮겨 간다(약 20 ms)
+      const want = duet ? DUET_GAIN : 1;
+      const from = this.mix;
+      this.mix += (want - this.mix) * 0.3;
+      if (Math.abs(this.mix - want) < 1e-3) this.mix = want;
+      const n = ch0.length;
+      if (duet) {
+        if (this.secondBuf.length < n) this.secondBuf = new Float32Array(n);
+        this.second!.process(this.secondBuf, n);
+      }
+      const s = this.secondBuf;
+      for (let i = 0; i < n; i++) {
+        const g = from + ((this.mix - from) * i) / n;
+        ch0[i] = ch0[i] * g + (duet ? s[i] * g : 0);
+      }
+    }
     for (let c = 1; c < out.length; c++) out[c].set(ch0);
     if (this.recording) {
       this.rec.push(ch0.slice());
