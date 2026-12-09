@@ -100,7 +100,7 @@ export function stopPlayback(rest = true) {
   const was = ui.play;
   if (!was) return;
   audio.clear();
-  if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, velum: 0, lips: ui.params.lips, vibrato: ui.voice.engine.vibrato ?? 0, voice: ui.params.voice, tension: ui.params.tension, aspiration: ui.params.aspiration, rough: ui.params.rough }, 0.06);
+  if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, tipPos: ui.params.tipPos, velum: 0, lips: ui.params.lips, vibrato: ui.params.vibrato, vibratoRate: ui.params.vibratoRate, voice: ui.params.voice, tension: ui.params.tension, aspiration: ui.params.aspiration, rough: ui.params.rough }, 0.06);
   ui.play = null;
   if (was.record) finishRecording(was.record, true);
   for (const f of listeners.play) f(null);
@@ -113,7 +113,7 @@ export function tickPlayback() {
     const was = ui.play;
     ui.play = null;
     // 엔진 상태를 화면 값으로 되돌린다
-    audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice, rough: ui.params.rough, tipDia: ui.params.tipDia, velum: ui.params.velum }, 0.15);
+    audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, vibratoRate: ui.params.vibratoRate, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice, rough: ui.params.rough, tipPos: ui.params.tipPos, tipDia: ui.params.tipDia, velum: ui.params.velum }, 0.15);
     if (was.record) finishRecording(was.record, false);
     for (const f of listeners.play) f(null);
   }

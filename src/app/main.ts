@@ -454,7 +454,10 @@ export function boot() {
       ro.len.textContent = (snap.lengthNow ?? p.length).toFixed(1);
       ro.c.textContent = `${Math.round(gasOf(p.gas).c / 100)}`;
       ro.load.textContent = audio.load ? `${Math.round(audio.load * 100)}%` : "—";
-      if ((ui.play && live) || mic.on) syncSliders(p);
+      // 말하기·노래 중에는 엔진이 지나가는 값을, 마이크 거울 중에는 화면 값(거울이 맞춘 목표)을 보인다.
+      // 거울 중에 엔진 값을 보이면, 재생이 남긴 엔진 값과 화면 값이 다를 때 두 값 사이를 오가며 떤다
+      if (ui.play && live) syncSliders(p);
+      else if (mic.on) syncSliders(ui.params);
       tickRegister(p, snap.register, sounding && vib > 0.08);
     }
     requestAnimationFrame(loop);
