@@ -222,3 +222,19 @@ test("후두가 오르내려도 딸깍 소리가 나지 않는다", () => {
   const p999 = d2[Math.floor(d2.length * 0.999)], max = d2[d2.length - 1];
   assert.ok(max < p999 * 2.5, `2차 차분 최대 ${max.toFixed(4)}, 상위 0.1 % ${p999.toFixed(4)}`);
 });
+
+test("소리가 잦아든 뒤 상태가 비정규 수에 머물지 않는다(x86에서 오디오 스레드를 느리게 한다)", () => {
+  const c = new VoiceCore(SR);
+  c.set({ breath: 0.6 }, 0);
+  const buf = new Float32Array(SR * 2);
+  c.process(buf);
+  c.set({ breath: 0 }, 0.05);
+  for (let i = 0; i < 30; i++) c.process(buf); // 조용히 60초
+  const MIN_NORMAL = 2.2250738585072014e-308;
+  const bad: string[] = [];
+  for (const [k, v] of Object.entries(c)) {
+    const vals = typeof v === "number" ? [v] : v instanceof Float64Array || v instanceof Float32Array ? Array.from(v) : [];
+    if (vals.some((x) => x !== 0 && Math.abs(x) < MIN_NORMAL)) bad.push(k);
+  }
+  assert.deepEqual(bad, []);
+});

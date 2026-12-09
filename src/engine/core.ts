@@ -263,6 +263,30 @@ export class VoiceCore {
     this.lar = larynxTarget(this.p);
     this.ext = this.ext0 = extLength(this.nFull, this.lar, this.c / (2 * this.sr));
     this.newCycle(this.p.pitch);
+    // 아주 작아진 값을 0으로 내릴 상태: 실수 배열과 숫자 필드 전부(필터 상태 포함)
+    for (const [key, v] of Object.entries(this)) {
+      if (v instanceof Float64Array || v instanceof Float32Array) this.flushArr.push(v);
+      else if (typeof v === "number") this.flushNum.push(key);
+    }
+  }
+
+  // 소리가 잦아들면 관 속 파동은 0에 다가갈 뿐 닿지 못하고 비정규 수(1e-308 아래)에 머문다. x86 CPU는 그런 수의
+  // 셈이 수십~수백 배 느려, 조용히 켜 둔 채 30초쯤 지나면 오디오 스레드가 버거워진다(소리가 끊기고 다른 앱 소리까지 밀린다).
+  // 몇 블록마다 들리지도 않을 만큼 작은 값(1e-30 아래)을 0으로 내린다
+  private flushArr: (Float64Array | Float32Array)[] = [];
+  private flushNum: string[] = [];
+  private flushN = 0;
+  private flushTiny() {
+    for (const a of this.flushArr) {
+      for (let i = 0; i < a.length; i++) { const x = a[i]; if (x !== 0 && x < 1e-30 && x > -1e-30) a[i] = 0; }
+    }
+    const o = this as unknown as Record<string, number>;
+    for (const key of this.flushNum) { const x = o[key]; if (x !== 0 && x < 1e-30 && x > -1e-30) o[key] = 0; }
+    const f = this.fricFilter;
+    if (Math.abs(f.x1) < 1e-30) f.x1 = 0;
+    if (Math.abs(f.x2) < 1e-30) f.x2 = 0;
+    if (Math.abs(f.y1) < 1e-30) f.y1 = 0;
+    if (Math.abs(f.y2) < 1e-30) f.y2 = 0;
   }
 
   /** 전체 격자의 면적 함수에서 늘었다 줄었다 하는 관 자리를 빼고 목표 지름(dt)에 옮긴다 */
@@ -814,6 +838,7 @@ export class VoiceCore {
         this.npress[i] += (v - this.npress[i]) * 0.08;
       }
       this.time += len * dt;
+      if ((++this.flushN & 7) === 0) this.flushTiny();
     }
     if (this.levelN > 2048) {
       this.level = Math.sqrt(this.levelAcc / this.levelN);
