@@ -1,32 +1,15 @@
 // 노래 탭: 음표 + 가사 → 노래. 피아노 롤에 음표·가사·재생 위치를 그린다.
-import { parseText } from "../../speech/text.ts";
 import { planSong, type Note, type Plan } from "../../speech/planner.ts";
-import { hzToMidi, lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
+import { hzToMidi, lyricGroups, lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
 import { fitOctave, harmonyLine, HARMONY_NAMES, type HarmonyMode } from "../../speech/harmony.ts";
 import { VOICES, voiceById, voiceEngine, type VoicePreset } from "../../speech/voices.ts";
 import type { Keyframe } from "../../engine/core.ts";
 import { track } from "../track.ts";
-import { PHONES, baseSymbol, type Seg } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { alpha, color, surface, FONT, MONO, type Surface } from "../views/canvas.ts";
 import { fillRange } from "../ui.ts";
 import { L } from "../../i18n.ts";
 import { clip } from "../video.ts";
-
-/** 가사를 음절(한국어)·단어(그 밖) 단위의 음소 묶음으로 */
-function lyricGroups(lyrics: string): Seg[][] {
-  const parsed = parseText(lyrics.replace(/-/g, " "));
-  const groups: Seg[][] = [];
-  parsed.phrases.forEach((p) => {
-    const byKey = new Map<string, Seg[]>();
-    for (const s of p.segs) {
-      const key = p.lang === "ko" || PHONES[baseSymbol(s.sym)] === undefined ? `s${s.syl}` : `s${s.syl}`;
-      if (!byKey.has(key)) { byKey.set(key, []); groups.push(byKey.get(key)!); }
-      byKey.get(key)!.push(s);
-    }
-  });
-  return groups;
-}
 
 type RollNote = Note & { t: number; d: number; text: string };
 class Roll {

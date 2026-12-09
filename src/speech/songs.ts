@@ -2,6 +2,7 @@
 // 출처 악보가 있는 곡은 위키백과 악보(LilyPond)에서 음과 길이를 옮겼다.
 // 가사의 '-'는 앞 음절을 다음 음표로 늘이기(멜리스마).
 import type { Note } from "./planner.ts";
+import type { Seg } from "./phones.ts";
 import { parseText } from "./text.ts";
 import { L } from "../i18n.ts";
 
@@ -127,6 +128,20 @@ export function lyricUnits(src: string): string[] {
     if (/^[A-Za-z]/.test(m[0])) for (let i = 1; i < englishSyllables(m[0]); i++) out.push("");
   }
   return out;
+}
+
+/** 가사를 음절마다의 음소 묶음으로(lyricUnits의 칸과 같은 순서). '-'는 음절이 아니라 앞 모음을 끄는 표시라 뺀다 */
+export function lyricGroups(lyrics: string): Seg[][] {
+  const groups: Seg[][] = [];
+  for (const p of parseText(lyrics.replace(/-/g, " ")).phrases) {
+    const bySyl = new Map<number, Seg[]>();
+    for (const s of p.segs) {
+      let g = bySyl.get(s.syl);
+      if (!g) { bySyl.set(s.syl, (g = [])); groups.push(g); }
+      g.push(s);
+    }
+  }
+  return groups;
 }
 
 const sylCache = new Map<string, number>();
