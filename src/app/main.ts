@@ -21,6 +21,7 @@ import { clip } from "./video.ts";
 import { initMicPanel, mic, tickMic } from "./mic.ts";
 import { REF_LENGTH } from "../speech/vowelspace.ts";
 import { initTour } from "./tour.ts";
+import { lowerResolution, resolution } from "./views/canvas.ts";
 import { track, trackOnce } from "./track.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -387,27 +388,49 @@ export function boot() {
   };
   let frame = 0;
   let level = 0;
-  const loop = () => {
+  // 그리기가 화면을 못 따라가면(프레임 간격의 가운데 값이 24 ms를 넘으면, 대략 40 fps 아래) 캔버스 해상도를 한 단계 낮춘다.
+  // 시작 직후 2초와 탭을 다녀온 뒤의 긴 간격은 세지 않는다
+  const pace = { last: 0, dts: [] as number[], since: performance.now() + 2000 };
+  const watchPace = (now: number) => {
+    const dt = now - pace.last;
+    pace.last = now;
+    if (now < pace.since || dt > 250) return;
+    pace.dts.push(dt);
+    if (pace.dts.length < 90) return;
+    const mid = pace.dts.sort((a, b) => a - b)[45];
+    pace.dts = [];
+    if (mid > 24) {
+      const from = resolution();
+      if (lowerResolution()) {
+        trackOnce("lower_resolution", { from, to: resolution(), frame_ms: Math.round(mid) });
+        pace.since = now + 1000;
+      }
+    }
+  };
+  const loop = (now: number) => {
     frame++;
+    watchPace(now);
     tickPlayback();
     tickMic(performance.now());
     const live = audio.running && !!audio.last;
     const snap: Snapshot = live ? (audio.last as Snapshot) : localSnapshot(ui.params);
     const p = snap.params;
     tract.spoken = spokenNow();
-    tract.draw(snap);
+    // 영상을 찍는 동안에는 영상에 들어가는 그림을 늘 그린다
+    const filming = document.body.classList.contains("filming");
+    if (tract.s.visible || filming) tract.draw(snap);
     clip.frame();
     updateResponse(p, snap.n, Math.round((snap.larynx ?? 0) * 200) / 200);
     const sounding = live && p.breath > 0.02;
     const vib = snap.vibAmp ?? (p.voice > 0.5 && p.tension < 0.96 ? 1 : 0);
-    spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, vib > 0.08 ? p.pitch : 0, live);
-    spectro.push(audio.analyser, audio.ctx?.sampleRate ?? 48000, live);
-    glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0, live, live && snap.cycles ? { cycles: snap.cycles, strobe: tract.strobe } : undefined);
+    if (spectrum.s.visible) spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, vib > 0.08 ? p.pitch : 0, live);
+    spectro.push(audio.analyser, audio.ctx?.sampleRate ?? 48000, live, spectro.s.visible || filming);
+    if (glottis.s.visible) glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0, live, live && snap.cycles ? { cycles: snap.cycles, strobe: tract.strobe } : undefined);
     // 마이크 거울: 들은 소리와 모델의 울림을 같은 자(기준 길이)로 옮겨 나란히 놓는다
     const heard = mic.on && mic.heard && performance.now() - mic.heardAt < 350 ? mic.heard : null;
     vmap.heard = heard ? { F1: heard.n1, F2: heard.n2 } : null;
     const norm = mic.on ? p.length / REF_LENGTH : 1;
-    vmap.draw(norm === 1 ? formants : formants.map((f) => f * norm), sounding);
+    if (vmap.s.visible) vmap.draw(norm === 1 ? formants : formants.map((f) => f * norm), sounding);
     if (ui.play) { drawSpeak(); drawSing(); }
     else if (frame % 30 === 0) { drawSpeak(); drawSing(); }
     // 출력 막대는 빨리 오르고 천천히 내려온다

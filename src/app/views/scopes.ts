@@ -176,7 +176,7 @@ export class SpectrogramView {
   }
 
   /** 한 칸 왼쪽으로 밀고 새 열을 그린다 */
-  push(an: AnalyserNode | null, sampleRate: number, live: boolean) {
+  push(an: AnalyserNode | null, sampleRate: number, live: boolean, paint = true) {
     const { g, w, h, dpr } = this.s;
     this.buildLut();
     const W = Math.round(w * dpr), H = Math.round(h * dpr);
@@ -207,6 +207,8 @@ export class SpectrogramView {
         d[o] = this.lut[v * 3]; d[o + 1] = this.lut[v * 3 + 1]; d[o + 2] = this.lut[v * 3 + 2];
       }
     }
+    // 안 보일 때는 열만 쌓아 두고 캔버스로 옮기지 않는다(다시 보이면 이어서 흐른다)
+    if (!paint) return;
     g.putImageData(img, 0, 0);
     // 주파수 눈금
     g.font = `500 10px ${MONO}`;

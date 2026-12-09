@@ -9,6 +9,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "test": "node --test scripts/*.test.ts",
+    "bench": "node scripts/bench.ts",
     "formants": "node scripts/formants.ts",
     "og": "node scripts/og.mjs",
     "deploy": "npm test && npm run build && wrangler deploy"

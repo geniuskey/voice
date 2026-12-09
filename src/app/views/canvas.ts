@@ -6,14 +6,34 @@ export interface Surface {
   h: number;
   dpr: number;
   dirty: boolean;
+  /** 화면에 보이는지(조금 벗어난 것까지). 안 보이는 캔버스는 그리지 않아 휴대폰에서 프레임을 아낀다 */
+  visible: boolean;
 }
+
+// ─── 해상도 낮추기: 그리기가 화면을 못 따라가는 기기(오래된 휴대폰)에서는 캔버스 픽셀 밀도를 단계적으로 낮춘다 ───
+const DPR_STEPS = [2.5, 2, 1.5, 1.25];
+let dprCap = DPR_STEPS[0];
+try { const v = +(sessionStorage.getItem("soom.dpr") ?? 0); if (v >= 1) dprCap = v; } catch {}
+const refits: (() => void)[] = [];
+export const deviceDpr = () => Math.min(DPR_STEPS[0], (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+/** 한 단계 낮춘다. 더 낮출 게 없으면(이미 기기 밀도 이하이거나 마지막 단계면) false */
+export function lowerResolution(): boolean {
+  const now = Math.min(dprCap, deviceDpr());
+  const next = DPR_STEPS.find((d) => d < now - 0.01);
+  if (!next) return false;
+  dprCap = next;
+  try { sessionStorage.setItem("soom.dpr", String(next)); } catch {}
+  for (const f of refits) f();
+  return true;
+}
+export const resolution = () => Math.min(dprCap, deviceDpr());
 
 export function surface(el: HTMLCanvasElement, onResize?: () => void): Surface {
   const g = el.getContext("2d")!;
-  const s: Surface = { el, g, w: 0, h: 0, dpr: 1, dirty: true };
+  const s: Surface = { el, g, w: 0, h: 0, dpr: 1, dirty: true, visible: true };
   const fit = () => {
     const r = el.getBoundingClientRect();
-    const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+    const dpr = resolution();
     const w = Math.max(10, Math.round(r.width)), h = Math.max(10, Math.round(r.height));
     if (w === s.w && h === s.h && dpr === s.dpr) return;
     s.w = w; s.h = h; s.dpr = dpr;
@@ -24,6 +44,14 @@ export function surface(el: HTMLCanvasElement, onResize?: () => void): Surface {
     onResize?.();
   };
   new ResizeObserver(fit).observe(el);
+  refits.push(fit);
+  if (typeof IntersectionObserver === "function") {
+    new IntersectionObserver((es) => {
+      const v = es[es.length - 1].isIntersecting;
+      if (v && !s.visible) s.dirty = true;
+      s.visible = v;
+    }, { rootMargin: "120px 0px" }).observe(el);
+  }
   fit();
   return s;
 }
