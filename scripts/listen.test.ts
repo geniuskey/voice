@@ -7,6 +7,9 @@ import { DEFAULTS, larynxTarget, sectionsFor, type Params } from "../src/engine/
 import { tractResponse, findPeaks } from "../src/engine/response.ts";
 import { FormantListener, type Heard } from "../src/listen/formants.ts";
 import { Mirror } from "../src/listen/mirror.ts";
+import { glottisOf, laxOf, profileMoved, VoiceProfiler } from "../src/listen/profile.ts";
+import { planSpeech } from "../src/speech/planner.ts";
+import { parseText } from "../src/speech/text.ts";
 import { ANCHORS } from "../src/speech/vowelspace.ts";
 import { voiceById } from "../src/speech/voices.ts";
 
@@ -97,4 +100,62 @@ test("거울: 성도 길이를 모르고 시작해도 몇 모음 만에 그 사�
     assert.ok(m.sure, `${v}: 추정이 모이지 않음`);
     assert.ok(Math.abs(m.length - real) < tol, `${v}: 실제 ${real} cm, 추정 ${m.length.toFixed(1)} cm`);
   }
+});
+
+// ── 내 목소리 재기 ──
+/** 그 목소리로 문장을 말한 소리 */
+function say(voice: string, text: string, over: { tension?: number; aspiration?: number; expr?: number } = {}): Float32Array {
+  const V = { ...voiceById(voice), ...over };
+  const plan = planSpeech(parseText(text, "text").phrases, { pitch: V.pitch, rate: 1, expr: V.expr, breath: 0.78, aspiration: V.aspiration, tension: V.tension, voicing: 1, rough: V.engine.rough });
+  const c = new VoiceCore(SR);
+  c.set({ ...V.engine, pitch: V.pitch }, 0);
+  const frames = [...plan.frames].sort((a, b) => a.t - b.t);
+  const out = new Float32Array(Math.ceil(((plan.duration + 0.3) * SR) / 128) * 128);
+  for (let o = 0, k = 0; o < out.length; o += 128) {
+    while (k < frames.length && frames[k].t <= o / SR) { c.set(frames[k].set, frames[k].ramp ?? 0.03); k++; }
+    c.process(out.subarray(o, o + 128));
+  }
+  return out;
+}
+/** 마이크 거울처럼 듣고 목소리 값을 모은다 */
+function profile(x: Float32Array, startLength: number) {
+  const L = new FormantListener(SR), m = new Mirror(startLength), P = new VoiceProfiler();
+  for (let e = 4096; e <= x.length; e += 800) { const h = L.analyze(x.subarray(e - 4096, e)); P.feed(h, m.feed(h)); }
+  return P;
+}
+const SENTENCE = "안녕하세요. 저는 공기로 만든 목소리예요. 오늘 날씨가 참 좋네요. 우리 이야기 나눠요.";
+
+test("내 목소리: 말하는 소리를 들으면 그 목소리의 몸집·음높이·성대의 결을 되찾는다", () => {
+  for (const [v, lenTol] of [["male", 0.8], ["female", 1], ["elder", 1]] as const) {
+    const V = voiceById(v);
+    const got = profile(say(v, SENTENCE), v === "male" ? 15 : 17).read();
+    assert.ok(got, `${v}: 값이 모이지 않음`);
+    assert.ok(Math.abs(got.length - V.engine.length!) < lenTol, `${v} 길이: 실제 ${V.engine.length}, 잰 값 ${got.length}`);
+    assert.ok(Math.abs(Math.log2(got.pitch / V.pitch)) < 0.07, `${v} 음높이: 실제 ${V.pitch}, 잰 값 ${got.pitch}`);
+    assert.ok(Math.abs(got.tension - V.tension) < 0.08, `${v} 긴장: 실제 ${V.tension}, 잰 값 ${got.tension}`);
+    assert.ok(Math.abs(got.aspiration - V.aspiration) < 0.09, `${v} 숨소리: 실제 ${V.aspiration}, 잰 값 ${got.aspiration}`);
+  }
+});
+
+test("내 목소리: 숨 섞인 목소리와 조인 목소리를 가려 듣고, 억양이 넓은 말과 밋밋한 말을 가려 듣는다", () => {
+  const breathy = profile(say("male", SENTENCE, glottisOf(0.8)), 17).read()!;
+  const pressed = profile(say("male", SENTENCE, glottisOf(0.25)), 17).read()!;
+  assert.ok(breathy.tension < pressed.tension - 0.12 && breathy.aspiration > pressed.aspiration + 0.08, `숨 섞임 ${JSON.stringify(breathy)}, 조임 ${JSON.stringify(pressed)}`);
+  const flat = profile(say("female", SENTENCE, { expr: 0.6 }), 15).read()!;
+  const lively = profile(say("female", SENTENCE, { expr: 1.3 }), 15).read()!;
+  assert.ok(flat.expr < 0.95 && lively.expr > 1.15, `밋밋 ${flat.expr}, 넓음 ${lively.expr}`);
+});
+
+test("내 목소리: 모음만 길게 내도 맞추고, 조금 들어서는 값을 내놓지 않는다", () => {
+  const few = profile(sing(vowelParams("female", "a"), 0.5), 15);
+  assert.equal(few.read(), null);
+  const L = new FormantListener(SR), m = new Mirror(17), P = new VoiceProfiler();
+  for (const s of ["a", "i", "u", "e", "a"]) for (const h of listen(sing(vowelParams("female", s), 0.8))) P.feed(h, m.feed(h));
+  void L;
+  const got = P.read()!;
+  assert.ok(got && Math.abs(got.pitch - 205) < 8 && Math.abs(got.length - 14.6) < 1, JSON.stringify(got));
+  assert.equal(got.expr, 0.8); // 억양이 없는 소리는 아래 한계
+  assert.equal(profileMoved(got, { ...got, pitch: got.pitch + 2 }), false);
+  assert.equal(profileMoved(got, { ...got, length: got.length + 0.4 }), true);
+  assert.ok(laxOf(-5) === 0 && laxOf(30) === 1 && Math.abs(laxOf(2.1) - 0.5) < 1e-9);
 });

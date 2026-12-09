@@ -259,7 +259,11 @@ export function initSing() {
     video.disabled = p?.record === "video";
     video.classList.toggle("filming", p?.record === "video");
   });
-  on.voice(() => { showDuet(); refresh(); });
+  on.voice((v) => {
+    // 마이크 거울이 새로 만든 '내 목소리'도 두 번째 목소리로 고를 수 있게
+    if (![...duetVoice.options].some((o) => o.value === v.id) && v.voicing > 0.5) duetVoice.append(new Option(v.name, v.id));
+    showDuet(); refresh();
+  });
   load();
 }
 

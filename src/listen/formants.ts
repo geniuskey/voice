@@ -11,12 +11,17 @@ export interface Heard {
   f0: number; // Hz(무성이면 0)
   /** 낮은 것부터 포먼트 주파수 Hz(찾은 만큼, 많아야 4개) */
   F: number[];
+  /** 성문 소리의 기울기 dB: 첫째 배음이 둘째보다 얼마나 센가(H1*−H2*, 포먼트가 밀어 올린 몫은 뺀 값).
+   *  숨이 섞인 느슨한 목소리는 크고, 조여 누른 목소리는 작다. 잴 수 없으면 없다 */
+  tilt?: number;
 }
 
 // 예측 차수: 배음이 촘촘한 낮은 목소리는 높은 차수가 가까이 붙은 F1·F2를 가르고, 배음이 성긴 높은 목소리는
 // 차수가 높으면 배음 하나하나를 울림으로 잘못 본다
 const ORDER_LOW = 14, ORDER_HIGH = 12, ORDER = ORDER_LOW, SPLIT_HZ = 160;
 const FRAME_SEC = 0.05;
+/** 기울기에서 포먼트 몫으로 빼 주는 양의 한계 dB */
+const TILT_FIX = 9;
 
 export class FormantListener {
   readonly sr: number;
@@ -28,6 +33,7 @@ export class FormantListener {
   private y: Float64Array;
   private w: Float64Array;
   private win: Float64Array;
+  private hann: Float64Array;
   private r = new Float64Array(ORDER + 1);
   private a = new Float64Array(ORDER + 1);
   private tmp = new Float64Array(ORDER + 1);
@@ -57,6 +63,7 @@ export class FormantListener {
     this.y = new Float64Array(W + 1);
     this.w = new Float64Array(W);
     this.win = Float64Array.from({ length: W }, (_, i) => 0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (W - 1)));
+    this.hann = Float64Array.from({ length: W + 1 }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / W));
   }
 
   /** x의 마지막 need개 표본을 분석한다 */
@@ -121,7 +128,36 @@ export class FormantListener {
       err *= 1 - k * k;
       if (err <= 0) return { level, voiced, f0, F: [] };
     }
-    return { level, voiced, f0, F: this.roots() };
+    const F = this.roots();
+    return { level, voiced, f0, F, tilt: voiced && F.length >= 2 && f0 < 450 ? this.tilt(f0, F) : undefined };
+  }
+
+  /** 배음 하나의 세기(dB): 한 창을 씌워 그 주파수 언저리에서 가장 센 값 */
+  private harmonic(f: number): number {
+    const y = this.y, hann = this.hann, n = hann.length;
+    let top = 0;
+    for (const k of [0.97, 1, 1.03]) {
+      const w = (2 * Math.PI * f * k) / this.fs, c = 2 * Math.cos(w);
+      // 괴첼: 한 주파수만 보는 푸리에 변환
+      let s1 = 0, s2 = 0;
+      for (let i = 0; i < n; i++) { const s0 = y[i] * hann[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+      const pw = s1 * s1 + s2 * s2 - c * s1 * s2;
+      if (pw > top) top = pw;
+    }
+    return 10 * Math.log10(top + 1e-30);
+  }
+
+  /** H1*−H2*: 첫 두 배음의 세기 차에서 F1·F2가 보탠 몫을 뺀다(Iseli·Alwan 2004) */
+  private tilt(f0: number, F: number[]): number {
+    const fs = this.fs;
+    const boost = (f: number, Fi: number) => {
+      const B = 60 + Fi * 0.04, r = Math.exp((-Math.PI * B) / fs), wi = (2 * Math.PI * Fi) / fs, w = (2 * Math.PI * f) / fs;
+      const one = (x: number) => 1 - 2 * r * Math.cos(x) + r * r;
+      return 10 * Math.log10((one(wi) * one(wi)) / (one(w + wi) * one(w - wi)));
+    };
+    const d = boost(f0, F[0]) + boost(f0, F[1]) - boost(2 * f0, F[0]) - boost(2 * f0, F[1]);
+    // 배음이 포먼트 바로 위에 앉으면 보정이 날뛴다: 지나친 보정은 자른다
+    return this.harmonic(f0) - this.harmonic(2 * f0) - Math.max(-TILT_FIX, Math.min(TILT_FIX, d));
   }
 
   /** z^p + a1 z^(p−1) + … + ap 의 근을 한꺼번에 다듬어(Durand–Kerner) 포먼트 후보를 고른다 */

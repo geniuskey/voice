@@ -1,6 +1,7 @@
 // 목소리 프리셋: 성도 길이(체격)와 성문 성질, 말하기 기본값
 import type { Params } from "../engine/model.ts";
 import { L } from "../i18n.ts";
+import type { VoiceProfile } from "../listen/profile.ts";
 
 export interface VoicePreset {
   id: string;
@@ -25,3 +26,33 @@ export const VOICES: VoicePreset[] = [
 ];
 
 export const voiceById = (id: string) => VOICES.find((v) => v.id === id) ?? VOICES[0];
+
+// ── 내 목소리: 마이크 거울이 잰 값으로 만든 프리셋. 이 브라우저에만 저장한다 ──
+export const MY_VOICE = "mine";
+const MY_KEY = "soom.myvoice";
+
+/** 잰 값으로 '내 목소리' 프리셋을 만들거나 고친다(같은 객체를 고쳐서, 이미 고른 목소리도 함께 바뀐다) */
+export function setMyVoice(p: VoiceProfile, save = true): VoicePreset {
+  const made: VoicePreset = {
+    id: MY_VOICE,
+    name: L("내 목소리", "My voice"),
+    hint: L(`성도 ${p.length.toFixed(1)} cm · ${Math.round(p.pitch)} Hz · 마이크로 잰 내 목소리`, `${p.length.toFixed(1)} cm vocal tract · ${Math.round(p.pitch)} Hz · measured from your mic`),
+    engine: { length: p.length, rough: 0.08, vibrato: 0 },
+    pitch: p.pitch, aspiration: p.aspiration, tension: p.tension, voicing: 1, expr: p.expr,
+  };
+  let v = VOICES.find((x) => x.id === MY_VOICE);
+  if (v) Object.assign(v, made);
+  else VOICES.push((v = made));
+  if (save) try { localStorage.setItem(MY_KEY, JSON.stringify(p)); } catch {}
+  return v;
+}
+
+/** 지난번에 잰 내 목소리를 불러온다 */
+export function loadMyVoice(): VoicePreset | null {
+  try {
+    const p = JSON.parse(localStorage.getItem(MY_KEY) ?? "null") as VoiceProfile | null;
+    const ok = (v: unknown, a: number, b: number) => typeof v === "number" && v >= a && v <= b;
+    if (!p || !ok(p.length, 9, 20) || !ok(p.pitch, 40, 600) || !ok(p.tension, 0, 1) || !ok(p.aspiration, 0, 1) || !ok(p.expr, 0, 2)) return null;
+    return setMyVoice(p, false);
+  } catch { return null; }
+}

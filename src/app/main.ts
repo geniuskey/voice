@@ -11,7 +11,7 @@ import { initPlay, syncSliders, stopSustain, tickRegister } from "./tabs/play.ts
 import { initSpeak, drawSpeak, speakText } from "./tabs/speak.ts";
 import { initSing, drawSing } from "./tabs/sing.ts";
 import { initLearn } from "./tabs/learn.ts";
-import { VOICES } from "../speech/voices.ts";
+import { loadMyVoice, MY_VOICE, VOICES, type VoicePreset } from "../speech/voices.ts";
 import { pickSilly } from "../speech/silly.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
@@ -148,17 +148,23 @@ function initTabs() {
 
 function initVoices() {
   const box = $("voices");
-  for (const v of VOICES) {
+  loadMyVoice();
+  const add = (v: VoicePreset) => {
     const b = document.createElement("button");
     b.type = "button";
     b.dataset.voice = v.id;
     b.dataset.tip = v.hint;
     b.textContent = v.name;
     b.addEventListener("click", () => applyVoice(v));
-    box.append(b);
-  }
+    // 내 목소리는 맨 앞에: 좁은 화면에서도 가려지지 않게
+    if (v.id === MY_VOICE) box.prepend(b); else box.append(b);
+    return b;
+  };
+  for (const v of VOICES) add(v);
   const quick = $("quick-voice");
   on.voice((v) => {
+    // 마이크 거울이 방금 만든(또는 다시 잰) 내 목소리
+    if (v.id === MY_VOICE) (box.querySelector<HTMLElement>(`[data-voice="${MY_VOICE}"]`) ?? add(v)).dataset.tip = v.hint;
     box.querySelectorAll<HTMLElement>("[data-voice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.voice === v.id)));
     quick.textContent = L(`목소리 · ${v.name}`, `Voice · ${v.name}`);
   });
@@ -289,8 +295,9 @@ function initTracking() {
     const tab = document.body.dataset.tab ?? "";
     track(p.kind === "song" ? "sing" : tab === "learn" ? "lesson_demo" : "speak", { tab, record: p.record || "none", voice: ui.voice.id, gas: document.body.dataset.gas ?? "air" });
   });
-  let firstVoice = true;
-  on.voice((v) => { if (firstVoice) { firstVoice = false; return; } track("voice_pick", { voice: v.id }); });
+  // 내 목소리는 듣는 동안 여러 번 다시 맞춰진다: 목소리가 바뀔 때만 센다
+  let lastVoice = "";
+  on.voice((v) => { const was = lastVoice; lastVoice = v.id; if (was && was !== v.id) track("voice_pick", { voice: v.id }); });
   mic.onChange((isOn, why) => {
     if (isOn && !mic.quiet) track("mic_mirror");
     if (!isOn && why === "user") track("mic_off");
