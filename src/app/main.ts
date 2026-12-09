@@ -373,7 +373,7 @@ export function boot() {
     const vib = snap.vibAmp ?? (p.voice > 0.5 && p.tension < 0.96 ? 1 : 0);
     spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, vib > 0.08 ? p.pitch : 0, live);
     spectro.push(audio.analyser, audio.ctx?.sampleRate ?? 48000, live);
-    glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0, live);
+    glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0, live, live && snap.cycles ? { cycles: snap.cycles, strobe: tract.strobe } : undefined);
     // 마이크 거울: 들은 소리와 모델의 울림을 같은 자(기준 길이)로 옮겨 나란히 놓는다
     const heard = mic.on && mic.heard && performance.now() - mic.heardAt < 350 ? mic.heard : null;
     vmap.heard = heard ? { F1: heard.n1, F2: heard.n2 } : null;

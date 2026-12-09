@@ -223,42 +223,70 @@ export class SpectrogramView {
   }
 }
 
+/** 성문 흐름 그림이 주기에 맞춰 서도록: 흐름 버퍼 안에서 주기가 시작한 자리(표본 번호)와 단면도의 성대 그림이 보여 주는 위상 0..1 */
+export interface GlottisSync { cycles: ArrayLike<number>; strobe: number }
+
+/** 한 화면에 담는 표본 수(48 kHz에서 16 ms: 말하는 음높이에서 두 주기쯤) */
+const SPAN = 768;
+
 export class GlottisView {
   s: Surface;
   constructor(el: HTMLCanvasElement) { this.s = surface(el); }
   /** wave: 성문을 지나는 흐름(1 = 500 cm³/s, 들숨이면 음수). vib: 성대 떨림 폭 0..1 */
-  draw(wave: ArrayLike<number>, vib: number, breath: number, live = true) {
+  draw(wave: ArrayLike<number>, vib: number, breath: number, live = true, sync?: GlottisSync) {
     const { g, w, h } = this.s;
     g.clearRect(0, 0, w, h);
     const n = wave.length;
+    // 떠는 동안에는 트리거를 건 오실로스코프처럼 주기가 시작하는 자리에 맞춰 세운다(그래야 파형이 제자리에 서 있다)
+    const span = Math.min(n, SPAN);
+    const cy = sync && vib >= 0.08 ? sync.cycles : null;
+    let s0 = n - span;
+    if (cy) for (let k = cy.length - 1; k >= 0; k--) if (cy[k] <= n - span) { s0 = cy[k]; break; }
+    const i0 = Math.ceil(s0), i1 = Math.min(n - 1, Math.floor(s0 + span - 1));
+    const at = (x: number) => { const i = Math.max(0, Math.min(n - 2, Math.floor(x))); return wave[i] + (wave[i + 1] - wave[i]) * (x - i); };
     // 눈금은 조용한 소리가 부풀려 보이지 않게 바닥을 두고(0.3 = 150 cm³/s), 들숨은 0선 아래로 그린다
     let max = 0.3, min = 0;
-    for (let i = 0; i < n; i++) { if (wave[i] > max) max = wave[i]; if (wave[i] < min) min = wave[i]; }
+    for (let i = i0; i <= i1; i++) { if (wave[i] > max) max = wave[i]; if (wave[i] < min) min = wave[i]; }
     const top = 24; // 위쪽은 글자 자리로 비워 둔다
-    const span = h - top - 10;
-    const k = span / (max - min);
+    const span2 = h - top - 10;
+    const k = span2 / (max - min);
     const y0 = h - 8 + min * k;
+    const X = (i: number) => ((i - s0) / (span - 1)) * w;
     // 닫힘(0) 선
     g.strokeStyle = color("--line");
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, Math.round(y0) + 0.5); g.lineTo(w, Math.round(y0) + 0.5); g.stroke();
     // 흐름 파형과 그 아래 옅은 채움
     g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const x = (i / (n - 1)) * w;
-      const y = y0 - wave[i] * k;
-      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    for (let i = i0; i <= i1; i++) {
+      const x = X(i), y = y0 - wave[i] * k;
+      i > i0 ? g.lineTo(x, y) : g.moveTo(x, y);
     }
     g.strokeStyle = color("--accent");
     g.lineWidth = 1.8;
     g.lineJoin = "round";
     g.stroke();
-    g.lineTo(w, y0); g.lineTo(0, y0); g.closePath();
+    g.lineTo(X(i1), y0); g.lineTo(X(i0), y0); g.closePath();
     const fill = g.createLinearGradient(0, top, 0, y0);
     fill.addColorStop(0, alpha(color("--accent"), 0.22));
     fill.addColorStop(1, alpha(color("--accent"), 0.02));
     g.fillStyle = fill;
     g.fill();
+    // 단면도의 '위에서 본 성대'가 지금 보여 주는 순간: 주기마다 같은 위상에 점을 찍는다
+    if (cy && cy.length > 1 && sync) {
+      g.fillStyle = color("--accent");
+      g.strokeStyle = color("--surface");
+      g.lineWidth = 2;
+      for (let j = 0; j < cy.length; j++) {
+        const len = j + 1 < cy.length ? cy[j + 1] - cy[j] : cy[j] - cy[j - 1];
+        const x = cy[j] + sync.strobe * len;
+        if (x < s0 || x > s0 + span - 1 || x > n - 1) continue;
+        g.beginPath();
+        g.arc(X(x), y0 - at(x) * k, 3.6, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    }
     // 상태 표시
     const state = breath < -0.02 ? "들숨" : breath < 0.02 ? "숨 멈춤" : vib < 0.08 ? "떨림 없음 · 숨만 지나가요" : "성대가 떨리는 중";
     g.font = `650 11px ${FONT}`;

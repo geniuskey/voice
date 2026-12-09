@@ -195,6 +195,64 @@ export function passaggio(lengthCm: number, register = 0): number {
   return 330 * Math.pow(neutralPitch(lengthCm) / 120, 0.6) * Math.pow(2, -REG_SHIFT * register);
 }
 
+// ── 성대 사이 틈의 모양(운동학 모델, Titze 1984) ──
+// 엔진은 이 넓이로 흐름을 풀고, 화면은 같은 식으로 성대를 그린다.
+// 막성 성대의 길이 방향 y(0 앞맞교차 .. 1 성대돌기)에서 두 성대 사이 틈은 max(0, w·y + m·sin πy)다.
+// w는 성대돌기 사이 틈(벌림), m은 떨림이 더하는 몫으로 아래 가장자리와 위 가장자리에서 따로 움직인다.
+// 아래 가장자리가 phi만큼 먼저 열리고 먼저 닫혀서, 열릴 때는 아래가 넓고(수렴) 닫힐 때는 위가 넓다(발산).
+// 공기가 지나는 넓이는 두 가장자리 중 좁은 쪽이 정한다.
+/** 성대 길이 방향 적분점 */
+export const FOLD_GP = 8;
+const FOLD_GY = Float64Array.from({ length: FOLD_GP }, (_, j) => (j + 0.5) / FOLD_GP);
+const FOLD_GS = FOLD_GY.map((y) => Math.sin(Math.PI * y));
+
+/** 지금 성대의 자세와 떨림(엔진 분석값). 한 주기 안에서는 phase만 움직인다 */
+export interface Folds {
+  /** 지금 주기 안의 자리 0..1 */
+  phase: number;
+  /** 지금 떨림 주파수 Hz(비브라토·지터 포함) */
+  f0: number;
+  /** 성대돌기 사이 틈 cm */
+  w: number;
+  /** 떨림 폭(두 성대 합) cm와 이 주기의 폭 배율(시머) */
+  amp: number;
+  shim: number;
+  /** 닫힘 치우침(떨림 폭에 대한 비): 작을수록 세게 맞닿아 오래 닫히고, 1에 가까우면 다 닫히지 못한다 */
+  bias: number;
+  /** 아래 가장자리가 위 가장자리보다 앞서는 위상(라디안) */
+  phi: number;
+  /** 막성 성대 길이 cm, 맞닿는 두께 cm, 성대 뒤쪽 연골 사이 틈의 넓이 cm² */
+  len: number;
+  thick: number;
+  chink: number;
+}
+
+/** 주기 안의 자리 phase(0..1)에서 아래(lo)·위(up) 가장자리의 떨림 몫 m(cm, 음수면 맞눌림) */
+export function foldMargins(phase: number, bias: number, phi: number, amp: number, shim: number, out: { lo: number; up: number }) {
+  const th = 2 * Math.PI * phase;
+  out.lo = (bias + Math.sin(th)) * amp * shim;
+  out.up = (bias + Math.sin(th - phi)) * amp * shim;
+  return out;
+}
+
+/** 길이 방향 y(0..1)에서 두 성대 사이 틈(cm) */
+export function foldGap(w: number, m: number, y: number): number {
+  const v = w * y + m * Math.sin(Math.PI * y);
+  return v > 0 ? v : 0;
+}
+
+/** 막성 성문의 넓이(cm²). q는 두 가장자리 중 좁은 쪽의 몫(min(lo, up)) */
+export function slitArea(w: number, q: number, len: number): number {
+  let acc: number;
+  if (q >= 0) acc = q * 0.6366197723675814 + w * 0.5;
+  else {
+    acc = 0;
+    for (let j = 0; j < FOLD_GP; j++) { const v = FOLD_GS[j] * q + w * FOLD_GY[j]; if (v > 0) acc += v; }
+    acc /= FOLD_GP;
+  }
+  return len * acc;
+}
+
 /** 후두 높이의 목표(cm, +는 올림). 엔진과 화면이 같은 식을 쓴다 */
 export function larynxTarget(p: Params): number {
   const body = p.length / 17.2;

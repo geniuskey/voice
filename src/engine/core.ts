@@ -9,8 +9,8 @@
 // DOM·Web Audio에 의존하지 않아 AudioWorklet과 Node(테스트) 양쪽에서 돈다.
 import {
   C_CM, DEFAULTS, EXT_AT, HF_K, MAX_NOSE, MAX_SECTIONS, MU, NOSE_LOSS, PARAM_KEYS, P_UNIT, RAD_R, RAD_TAU, REG_BACK, RHO, TRACT_LOSS, WALL, WALL_AT,
-  areaOf, clampParam, extDiameter, extLength, extRest, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, sinusFor, sinusJunction, tractDiameters,
-  passaggio, wallJunctionsExt, wallSurface, type ParamKey, type Params,
+  areaOf, clampParam, extDiameter, extLength, extRest, foldMargins, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, sinusFor, sinusJunction,
+  slitArea, tractDiameters, passaggio, wallJunctionsExt, wallSurface, type Folds, type ParamKey, type Params,
 } from "./model.ts";
 
 export interface Keyframe {
@@ -42,9 +42,6 @@ const M2_AMP = 0.62; // 몸통은 떨지 않아 떨림 폭이 줄어든다
 const M2_THICK = 0.45; // 맞닿는 두께(점성 저항)
 const M2_GAP = 0.014; // 성대돌기가 덜 모여 뒤쪽이 조금 벌어진다 cm(느슨할수록)
 const M2_REACH = 1; // 얇게 늘인 성대는 이만큼(옥타브) 더 높은 음까지 문턱 압력이 오르지 않는다
-const GP = 8; // 성대 길이 방향 적분점
-const GY = Float64Array.from({ length: GP }, (_, j) => (j + 0.5) / GP);
-const GS = GY.map((y) => Math.sin(Math.PI * y));
 // ── 기관·폐 ──
 const TRACHEA_AREA = 2.4; // cm²
 const TRACHEA_CM = 14.6;
@@ -92,7 +89,8 @@ export interface Analysis {
   nose: Float32Array; // 비강 지름
   pressure: Float32Array; // 구간별 압력 크기(평활, 1 = P_UNIT)
   nosePressure: Float32Array;
-  glottis: Float32Array; // 최근 성문 체적 속도 파형(1 = 500 cm³/s)
+  glottis: Float32Array; // 최근 성문 체적 속도 파형(1 = 500 cm³/s), 오래된 것부터
+  cycles: Float64Array; // 그 안에서 성대 주기가 시작한 자리(표본 번호, 소수). 화면이 주기에 맞춰 파형을 세운다
   params: Params;
   level: number; // 출력 RMS
   time: number;
@@ -105,6 +103,7 @@ export interface Analysis {
   larynx: number; // 지금 후두 높이 cm(+는 올림)
   ext: number; // 늘었다 줄었다 하는 아래 인두 관의 길이(구간 수)
   lengthNow: number; // 지금 성문에서 입술까지 길이 cm
+  folds: Folds; // 지금 성대의 자세와 떨림(화면이 같은 식으로 성대를 그린다)
 }
 
 const smooth01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
@@ -155,8 +154,11 @@ export class VoiceCore {
   private port0 = 0;
   private press = new Float32Array(MAX_SECTIONS);
   private npress = new Float32Array(MAX_NOSE);
-  private glotBuf = new Float32Array(512);
+  private glotBuf = new Float32Array(2048);
   private glotPos = 0;
+  private tick = 0; // 지금까지 낸 표본 수
+  private cycAt = new Float64Array(64); // 최근 주기가 시작한 표본(소수)
+  private cycN = 0;
 
   // 분사 손실·벽을 따로 푸는 접합
   private spIdx = new Int16Array(MAX_SECTIONS + 1);
@@ -210,6 +212,8 @@ export class VoiceCore {
   private sWvp = W_REST; // 성대돌기 사이 틈 cm
   private sPt = 0; // 성문 위아래 압력 차(평활)
   private vibPhase = 0;
+  private f0 = 120; // 지금 떨림 주파수(비브라토·지터 포함)
+  private mg = { lo: 0, up: 0 }; // 아래·위 가장자리의 떨림 몫
   private wobble = 0;
   private flutT = 0;
   private flut = 0;
@@ -486,8 +490,14 @@ export class VoiceCore {
     const nat = p.rough <= 0 ? 0 : 1;
     this.wobble += (this.noise.white() * 0.5 - this.wobble) * 0.0004;
     const f0 = p.pitch * vib * (1 + nat * (this.wobble * 0.012 + this.flut)) * this.periodJitter;
+    this.f0 = f0;
     this.phase += f0 * dtSec;
-    if (this.phase >= 1) { this.phase -= 1; this.newCycle(f0); }
+    if (this.phase >= 1) {
+      this.phase -= 1;
+      // 주기 경계는 이 표본보다 넘친 위상만큼 앞에 있었다
+      this.cycAt[this.cycN++ & 63] = this.tick - this.phase / (f0 * dtSec);
+      this.newCycle(f0);
+    }
     // 성대를 모으는 근육: voice가 낮으면 성대돌기가 벌어진다. 들숨에는 더 크게 열린다
     const open = 1 - p.voice;
     let wv = W_REST + 0.07 * this.sAsp + W_OPEN * open * Math.sqrt(open) + (p.tension < 0.45 ? 0.05 * (0.45 - p.tension) : 0);
@@ -513,20 +523,11 @@ export class VoiceCore {
     let phi = this.cycPhi + 0.3 * (ten - 0.55);
     phi = phi < 0.12 ? 0.12 : phi > 1.25 ? 1.25 : phi;
     this.sPhi += (phi + (M2_PHI - phi) * m - this.sPhi) * ck;
-    const th = TWO_PI * this.phase;
-    const sl = Math.sin(th), su = Math.sin(th - this.sPhi);
-    const q = (this.sBias + (sl < su ? sl : su)) * this.wAmp * this.sShim;
-    const w = this.sWvp;
-    let acc: number;
-    if (q >= 0) acc = q * 0.6366197723675814 + w * 0.5;
-    else {
-      acc = 0;
-      for (let j = 0; j < GP; j++) { const v = GS[j] * q + w * GY[j]; if (v > 0) acc += v; }
-      acc /= GP;
-    }
+    // 아래·위 가장자리의 떨림 몫. 화면도 같은 함수로 성대를 그린다(model.ts)
+    const mg = foldMargins(this.phase, this.sBias, this.sPhi, this.wAmp, this.sShim, this.mg);
     // 성대 뒤쪽 연골 사이의 틈은 떨림과 상관없이 열려 있다(숨 섞인 목소리)
     this.agChink = (0.004 + 0.12 * this.sAsp) * (this.Lg / FOLD_LEN);
-    return this.Lg * acc;
+    return slitArea(this.sWvp, mg.lo < mg.up ? mg.lo : mg.up, this.Lg);
   }
 
   /** frames개 표본을 out에 쓴다(블록 단위로 불러야 한다). */
@@ -784,6 +785,7 @@ export class VoiceCore {
         const ug = ugSum * 0.5;
         this.glotBuf[this.glotPos] = ug * 0.002;
         this.glotPos = (this.glotPos + 1) % this.glotBuf.length;
+        this.tick++;
         this.mFlow += (ug - this.mFlow) * 0.0007;
         this.mSub += (pSub - this.mSub) * 0.002;
         this.mOral += (pSup - this.mOral) * 0.002;
@@ -834,13 +836,23 @@ export class VoiceCore {
       } else { diameter[i] = this.d[i - k0]; pressure[i] = this.press[i - k0]; }
     }
     const sec = this.c / (2 * this.sr);
+    const G = this.glotBuf.length, glottis = new Float32Array(G);
+    glottis.set(this.glotBuf.subarray(this.glotPos));
+    glottis.set(this.glotBuf.subarray(0, this.glotPos), G - this.glotPos);
+    // 마지막 표본(tick−1)이 G−1번이다
+    const starts: number[] = [];
+    for (let k = Math.max(0, this.cycN - 64); k < this.cycN; k++) {
+      const i = this.cycAt[k & 63] - this.tick + G;
+      if (i >= 0) starts.push(i);
+    }
     return {
       n: nF, nn, noseAt: this.noseAt + k0,
       diameter,
       nose: Float32Array.from(this.nd.subarray(0, nn)),
       pressure,
       nosePressure: this.npress.slice(0, nn),
-      glottis: Float32Array.from({ length: this.glotBuf.length }, (_, i) => this.glotBuf[(this.glotPos + i) % this.glotBuf.length]),
+      glottis,
+      cycles: Float64Array.from(starts),
       params: { ...this.p },
       level: this.level,
       time: this.time,
@@ -853,6 +865,10 @@ export class VoiceCore {
       larynx: this.lar,
       ext: this.ext,
       lengthNow: (n + this.ext) * sec,
+      folds: {
+        phase: this.phase, f0: this.f0, w: this.sWvp, amp: this.wAmp, shim: this.sShim, bias: this.sBias, phi: this.sPhi,
+        len: this.Lg, thick: FOLD_T * (1 - (1 - M2_THICK) * this.sMech), chink: this.agChink,
+      },
     };
   }
 }

@@ -1,7 +1,7 @@
 // 성도 보기: 옆에서 본 머리·목의 정중 단면(해부 그림)과 펼친 관.
 // 뼈·뇌·목뼈처럼 움직이지 않는 조직은 한 번 그려 두고, 턱·혀·입술·연구개·후두덮개·성대와
 // 공기 길의 소리 압력만 매 프레임 다시 그린다. 그림 좌표는 cm이고 변환 행렬로 화면에 맞춘다.
-import { EXT_AT, EXT_GROW, NOSE_X, TIP_OFF, extRest, type Params } from "../../engine/model.ts";
+import { EXT_AT, EXT_GROW, NOSE_X, TIP_OFF, extRest, type Folds, type Params } from "../../engine/model.ts";
 import { alpha, color, mix, reducedMotion, surface, FONT, type Surface } from "./canvas.ts";
 import {
   ARY_FRONT, C, F_HINGE, F_HYPO, F_PORT, GLOTTIS, HYOID, HYPO_POCKET, JAW_ARM, JAW_PIVOT, K, LAYER, LIP_X, LOWER_CROWN, LOWER_PULP,
@@ -12,6 +12,7 @@ import {
   blob, clamp01, curve, darken, ellipse, fillTex, getTiles, lerp, lighten, luma, mixHex, pattern, poly, rgba, ribbon, smooth, spline, stroke, trace,
   type Brush, type P,
 } from "./paint.ts";
+import { SCOPE_GAIN, WAVE_BAND, chinkHalf, chinkSpread, chinkTail, foldEdges, mucosalWave, restFolds, slowFactor, strobeRate, widestPhase } from "./folds.ts";
 import { jawTarget, nodeDiameters, tongueGap } from "./tongue.ts";
 
 /** 입 밖으로 나온 소리 한 조각: 글자, 나온 뒤 지난 시간과 소리 길이(초). 오래된 것부터 */
@@ -27,12 +28,16 @@ export interface Snapshot {
   pressure: ArrayLike<number>;
   nosePressure: ArrayLike<number>;
   glottis: ArrayLike<number>;
+  /** glottis 안에서 성대 주기가 시작한 자리(표본 번호) */
+  cycles?: ArrayLike<number>;
   params: Params;
   level: number;
   /** 성대돌기 사이 틈(cm). 없으면 파라미터로 어림한다 */
   abduct?: number;
   /** 성대 떨림의 상대 크기 0..1 */
   vibAmp?: number;
+  /** 성대의 자세와 떨림(엔진이 소리를 계산할 때 쓰는 값). 없으면 소리를 끈 것으로 보고 조음 값으로 어림한다 */
+  folds?: Folds;
   /** 성구 0(흉성: 두껍게 떤다)..1(두성: 얇게 늘어나 가장자리만 떤다) */
   register?: number;
   /** 성문을 지나는 평균 흐름(L/s). 음수면 들숨 */
@@ -55,6 +60,7 @@ interface Geo { ox: number; oy: number; u: number; n: number; back: P[]; norm: P
 interface Layers { key: string; scale: number; wcm: number; hcm: number; stat: HTMLCanvasElement; cav: HTMLCanvasElement; lar: HTMLCanvasElement }
 
 const SCOPE = { x: 8.05, y: 9.5, r: 1.58 }; // 위에서 본 성대 그림 자리(턱 아래 빈 곳)
+const FM = 24; // 성대 길이 방향 점 수(앞맞교차 0 .. 성대돌기 FM)
 const GLOW = [255, 196, 118];
 /** 압력을 빛의 세기로: 모음은 은은하게, 막힌 곳 뒤는 환하게 */
 const glowOf = (p: number) => clamp01(Math.sqrt(Math.max(0, p) / 0.6));
@@ -78,9 +84,15 @@ export class TractView {
   private wantKey = "";
   private wantSince = 0;
   private glow = document.createElement("canvas");
-  private abduct = 0.43; // 성대돌기 사이 틈(cm)
+  /** 그리는 성대: 엔진 값을 짧게 따라간 자세와 떨림, 스트로보처럼 느리게 훑는 떨림의 위상(성문 흐름 그림도 같은 위상을 짚는다),
+   *  길이 방향으로 아래·위 가장자리와 떨지 않을 때 한쪽 성대가 가운데 선에서 떨어진 거리(cm), 점막 물결 */
+  private folds: Folds | null = null;
+  strobe = 0;
   private reg = 0; // 성구 0(흉성)..1(두성)
-  private cycle = 0; // 느리게 보여 주는 떨림의 위상
+  private fLo = new Float64Array(FM + 1);
+  private fUp = new Float64Array(FM + 1);
+  private fRest = new Float64Array(FM + 1);
+  private fWave = { r: 9, a: 0 };
   /** 혀·입술 틈(마디 0..n): 엔진 지름, 거기서 만든 그림의 목표와 화면에 그리는 값(목표를 짧게 따라간다),
    *  자음 협착을 받치는 언덕이 끌어 올린 정도(목표·화면) */
   private dRaw = new Float64Array(0);
@@ -178,29 +190,26 @@ export class TractView {
     const NASAL_PATH = (nasalPath ??= blob(NASAL, 6)), NARIS_PATH = (narisPath ??= blob(NARIS, 5));
     const dark = luma(color("--bg")) < 0.5;
 
-    // ─── 시간: 성대 벌림과 느린 떨림 ───
+    // ─── 시간: 성대 ───
+    // 엔진이 소리를 계산할 때 쓰는 성대 모양을 그대로 그린다(folds.ts). 분석값은 1초에 약 30번 오므로 자세와 떨림 폭은 약 20 ms로
+    // 따라간다. 실제 떨림은 1초에 수백 번이라 화면에 담기지 않아, 후두 스트로보스코프처럼 떨림의 위상만 느리게 훑는다(음이 높을수록 빠르게)
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
-    const breath = Math.max(0, params.breath);
-    const voicing = params.voice * smooth(breath / 0.06);
-    const inhaling = (snap.flow ?? 0) < -0.02 || params.breath < -0.02;
-    const target = snap.abduct ?? (inhaling ? 0.7 : lerp(0.43, 0.008 + 0.03 * params.aspiration, voicing));
-    this.abduct += (target - this.abduct) * Math.min(1, dt * (snap.abduct === undefined ? 9 : 30));
-    let amp = snap.vibAmp;
-    if (amp === undefined) {
-      let peak = 0;
-      for (let i = 0; i < snap.glottis.length; i++) peak = Math.max(peak, snap.glottis[i]);
-      amp = clamp01(peak / Math.max(0.05, breath * Math.max(params.voice, 0.15))) * voicing;
+    const fT = snap.folds ?? restFolds(params);
+    const fd = this.folds;
+    if (!fd || dt >= 0.1) this.folds = { ...fT };
+    else {
+      const a = 1 - Math.exp(-dt / 0.02);
+      fd.w += (fT.w - fd.w) * a; fd.amp += (fT.amp - fd.amp) * a; fd.shim += (fT.shim - fd.shim) * a;
+      fd.bias += (fT.bias - fd.bias) * a; fd.phi += (fT.phi - fd.phi) * a; fd.len += (fT.len - fd.len) * a;
+      fd.thick += (fT.thick - fd.thick) * a; fd.chink += (fT.chink - fd.chink) * a; fd.f0 = fT.f0;
     }
-    amp = clamp01(amp);
-    // 실제 떨림은 너무 빨라서 스트로보처럼 느리게 보여 준다(음이 높을수록 빠르게)
-    this.cycle = (this.cycle + dt * Math.max(1, Math.min(7, params.pitch / 75))) % 1;
+    const folds = this.folds!;
+    this.strobe = reducedMotion() ? widestPhase(folds) : (this.strobe + dt * strobeRate(folds.f0)) % 1;
     const reg = (this.reg = clamp01(snap.register ?? 0));
-    // 두성에서는 살짝만 닿아 열려 있는 시간이 길다
-    const oq = Math.min(0.96, 0.78 - 0.36 * params.tension + 0.2 * reg);
-    const wave = reducedMotion() ? 0.5 : this.cycle < oq ? Math.sin((Math.PI * this.cycle) / oq) ** 1.3 : 0;
-    const vib = wave * amp;
+    const mg = foldEdges(folds, this.strobe, FM, this.fLo, this.fUp, this.fRest);
+    this.fWave = mucosalWave(folds, this.strobe);
 
     // ─── 후두 높이: 성문·방패연골·기관 윗부분은 그만큼, 목뿔뼈는 0.6만큼, 후두덮개는 위로 갈수록 덜 움직인다.
     // 그 위 인두 벽은 연구개 높이까지 늘었다 줄었다 한다(값은 그림 cm, 아래가 +) ───
@@ -238,7 +247,9 @@ export class TractView {
     for (let i = 0; i < n; i++) eat(glowOf(snap.pressure[i] ?? 0) * 48);
     if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
     eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
-    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(reg * 40); eat(ly * 300); eat(jawDrop * 400);
+    eat(glowOf(snap.subP ?? 0) * 48); eat(reg * 40); eat(ly * 300); eat(jawDrop * 400);
+    eat(folds.w * 4000); eat(mg.lo * 4000); eat(mg.up * 4000); eat(folds.chink * 4e4); eat(folds.thick * 1000); eat(folds.len * 200);
+    eat(this.fWave.a * 60); eat(this.fWave.a > 0.02 ? this.fWave.r * 300 : 0); eat(snap.folds ? slowFactor(folds.f0) : 0);
     const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${this.handles}|${this.hover}|${this.active}|${this.dragText}|${this.spoken.map((s) => `${s.key}:${s.text}:${Math.round(s.age * 120)}`).join(",")}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
     // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
     if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
@@ -495,26 +506,34 @@ export class TractView {
     g.save();
     g.clip(lumen);
     blit(layers.cav);
-    // 저쪽 성대: 모일수록 단면에 가까이 와서 밝게 보인다
-    const open = clamp01(this.abduct / 0.5);
-    const foldTh = (lerp(0.12, 0.07, open) + 0.05 * vib) * (1 - 0.32 * reg); // 두성: 얇게 늘어난 성대
-    const fold = poly(ribbon(spline([G.post, G.proc, mid(G.proc, G.ant, 0.5), G.ant], false, 6), (t) => foldTh * (0.75 + 0.5 * Math.sin(Math.PI * clamp01(t)))));
+    // 저쪽 성대의 안쪽 면: 아래 가장자리(아래)에서 위 가장자리(위)까지 맞닿는 두께만큼(두성에서는 얇다).
+    // 단면(가운데 선)에 가까울수록 밝다. 아래 가장자리가 먼저 열리고 먼저 닫혀서, 떠는 동안 밝은 띠가 아래에서 위로 지나간다
+    const fT2 = (folds.thick * K) / 2;
+    const fDir: P = [G.proc[0] - G.ant[0], G.proc[1] - G.ant[1]]; // 앞맞교차 → 성대돌기
+    const fLen = Math.hypot(fDir[0], fDir[1]);
+    const fUpN: P = [-fDir[1] / fLen, fDir[0] / fLen]; // 위쪽
+    const fHalf = (y: number) => fT2 * (0.7 + 0.3 * Math.sin(Math.PI * y));
+    const fTop = (y: number) => add(mid(G.ant, G.proc, y), fUpN, fHalf(y)), fBot = (y: number) => add(mid(G.ant, G.proc, y), fUpN, -fHalf(y));
+    const FS = 12;
+    const foldBand = poly([...Array.from({ length: FS + 1 }, (_, k) => fTop(k / FS)), ...Array.from({ length: FS + 1 }, (_, k) => fBot(1 - k / FS))]);
     g.fillStyle = rgba(C.cavityDeep, 0.5);
-    g.save(); g.translate(0, 0.07); g.fill(fold); g.restore();
-    const fg = g.createLinearGradient(0, G.ant[1] - foldTh, 0, G.ant[1] + foldTh + 0.06);
-    const pearl = mixHex("#f7efe2", C.mucosa, lerp(0.1, 0.5, open));
-    fg.addColorStop(0, lighten(pearl, 0.3));
-    fg.addColorStop(0.5, pearl);
-    fg.addColorStop(1, darken(pearl, 0.35));
-    g.fillStyle = fg;
-    g.fill(fold);
+    g.save(); g.translate(0, 0.07); g.fill(foldBand); g.restore();
     // 성대돌기 뒤쪽(연골 부분)은 분홍 점막
     g.fillStyle = rgba(C.mucosa, 0.75);
-    g.fill(ellipse(mid(G.post, G.proc)[0], G.post[1], 0.33, foldTh * 0.95, 0));
-    if (vib > 0.01) {
-      g.strokeStyle = `rgba(255,250,240,${0.55 * vib})`;
-      g.lineWidth = 0.04;
-      g.stroke(curve([add(G.proc, [0, -foldTh * 0.5]), add(mid(G.proc, G.ant), [0, -foldTh * 0.9]), add(G.ant, [-0.1, -foldTh * 0.4])], 5));
+    g.fill(ellipse(mid(G.post, G.proc)[0], G.post[1], 0.33, fT2 * 0.8, 0));
+    const pearl = "#f7efe2", farFold = darken(C.mucosa, 0.3);
+    const fAt = (a: Float64Array, y: number) => { const x = y * FM, i = Math.min(FM - 1, Math.floor(x)); return lerp(a[i], a[i + 1], x - i); };
+    for (let k = 0; k < FS; k++) {
+      const yc = (k + 0.5) / FS, y0 = Math.max(0, k / FS - 0.01), y1 = Math.min(1, (k + 1) / FS + 0.01);
+      const dUp = fAt(this.fUp, yc), dLo = fAt(this.fLo, yc); // 한쪽 성대가 가운데 선에서 떨어진 거리(cm)
+      const t0 = fTop(yc), b0 = fBot(yc);
+      const gr = g.createLinearGradient(t0[0], t0[1], b0[0], b0[1]);
+      for (const o of [0, 0.25, 0.5, 0.75, 1]) {
+        const base = mixHex(farFold, pearl, Math.exp(-lerp(dUp, dLo, o) / 0.07));
+        gr.addColorStop(o, o < 0.5 ? lighten(base, 0.3 * (1 - 2 * o)) : darken(base, 0.35 * (2 * o - 1)));
+      }
+      g.fillStyle = gr;
+      g.fill(poly([fTop(y0), fTop(y1), fBot(y1), fBot(y0)]));
     }
     // 입으로 드는 바깥 빛
     if (mouth > 0.02) {
@@ -724,8 +743,10 @@ export class TractView {
 
     const fs = Math.max(10, Math.min(13, u * 0.42));
     const scopeR = SCOPE.r * u;
-    const scopeY = Math.min(Y(SCOPE.y), h - scopeR - (this.labels ? fs + 9 : 4));
-    this.drawScope(X(SCOPE.x), scopeY, scopeR, [X(2.55), Y(8.77 + ly)], vib, dark);
+    // 이름 아래에 떨림을 몇 배 느리게 보여 주는지 적는다(소리가 날 때)
+    const fs2 = Math.round(fs * 0.86), slowNote = this.labels && !!snap.folds;
+    const scopeY = Math.min(Y(SCOPE.y), h - scopeR - (this.labels ? fs + 9 + (slowNote ? fs2 + 4 : 0) : 4));
+    this.drawScope(X(SCOPE.x), scopeY, scopeR, [X(2.55), Y(8.77 + ly)], dark);
 
     if (this.labels) {
       const halo = dark ? "rgba(20,16,12,0.8)" : "rgba(255,252,246,0.86)";
@@ -734,12 +755,13 @@ export class TractView {
       // 글자는 테두리까지 한 번만 그려 두고 찍는다(매 프레임 글자 테두리를 긋는 값이 크다)
       const tagKey = `${fs}|${dpr}|${dark}|${document.fonts?.status ?? ""}`;
       if (tagKey !== this.tagKey) { this.tagKey = tagKey; this.tags.clear(); }
-      const tag = (text: string) => {
-        let t = this.tags.get(text);
+      const tag = (text: string, size = fs) => {
+        const key = size === fs ? text : `${size}|${text}`;
+        let t = this.tags.get(key);
         if (!t) {
-          const font = `600 ${fs}px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
+          const font = `${size === fs ? 600 : 500} ${size}px 'Pretendard Variable', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`;
           g.font = font;
-          const tw = Math.ceil(g.measureText(text).width) + 8, th = Math.ceil(fs * 1.7);
+          const tw = Math.ceil(g.measureText(text).width) + 8, th = Math.ceil(size * 1.7);
           const c = document.createElement("canvas");
           c.width = Math.ceil(tw * dpr); c.height = Math.ceil(th * dpr);
           const tg = c.getContext("2d")!;
@@ -748,11 +770,11 @@ export class TractView {
           tg.lineJoin = "round";
           tg.textBaseline = "alphabetic";
           tg.strokeStyle = halo; tg.lineWidth = 3.5;
-          tg.strokeText(text, 4, fs * 1.2);
-          tg.fillStyle = ink;
-          tg.fillText(text, 4, fs * 1.2);
+          tg.strokeText(text, 4, size * 1.2);
+          tg.fillStyle = size === fs ? ink : dark ? "rgba(243,236,224,0.78)" : "rgba(42,33,27,0.7)";
+          tg.fillText(text, 4, size * 1.2);
           t = { c, w: tw, h: th };
-          this.tags.set(text, t);
+          this.tags.set(key, t);
         }
         return t;
       };
@@ -788,6 +810,10 @@ export class TractView {
       lab("목뼈", [-1.25, 5.42]);
       if (roomy) lab("소뇌", [-5.4, -3.2]);
       lab("위에서 본 성대", [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
+      if (slowNote) {
+        const t = tag(`떨림은 ${slowFactor(folds.f0)}배 느리게`, fs2);
+        g.drawImage(t.c, Math.round((X(SCOPE.x) - t.w / 2) * dpr) / dpr, Math.round((scopeY + scopeR + fs + 4 + fs2 + 4 - fs2 * 1.2) * dpr) / dpr, t.w, t.h);
+      }
     }
 
     this.drawSpoken(X(Math.max(B[0], F[0]) + 0.25), Y((B[1] + F[1]) / 2), u, w - 6, dark);
@@ -907,8 +933,8 @@ export class TractView {
     return { s: (bi + bf) / n, d: Math.max(0, t - drop) / (K * lf) };
   }
 
-  /** 위에서 내려다본 성대(후두 내시경으로 본 모습, 앞이 오른쪽) */
-  private drawScope(sx: number, sy: number, R: number, from: P, vib: number, dark: boolean) {
+  /** 위에서 내려다본 성대(후두 내시경으로 본 모습, 앞이 오른쪽). 엔진의 성대 모양을 스트로보 위상(this.strobe)에서 그린다 */
+  private drawScope(sx: number, sy: number, R: number, from: P, dark: boolean) {
     const { g } = this.s;
     // 단면의 성대에서 이어지는 안내선
     g.save();
@@ -958,14 +984,25 @@ export class TractView {
     g.fillStyle = "rgba(36,8,8,0.6)";
     g.fill(ellipse(-0.96, 0, 0.1, 0.4, 0));
 
-    const ab = clamp01(this.abduct / 0.72);
-    const wv = 0.012 + 0.34 * ab; // 성대돌기에서 반쪽 틈
-    const wm = 0.07 * vib; // 떨릴 때 막 부분 가운데가 벌어지는 정도
+    // ── 성대: 엔진의 성대 모양을 스트로보 위상에서 ──
+    // 길이 방향 FM+1점에서 한쪽 성대가 가운데 선에서 떨어진 거리(cm)를 그림 길이로 옮긴다. 막성 성대 길이를 ax−pv에 맞추고
+    // 옆으로는 SCOPE_GAIN배 키운다. 위에서 보면 빛은 아래·위 가장자리 중 좁은 쪽으로만 지나가고(검은 틈),
+    // 아래 가장자리가 더 안쪽이면(닫히는 중) 위 가장자리 안으로 성대 안쪽 면과 아래 가장자리가 겹쳐 보인다
+    const fo = this.folds!, wave = this.fWave;
     const ax = 0.46, pv = -0.3; // 앞맞교차와 성대돌기의 앞뒤 위치
-    const bow = (t: number) => Math.sin(Math.PI * t) ** 0.8;
-    const edge = (t: number, side: number, extra = 0): P => [lerp(ax, pv, t), side * (wv * t + wm * bow(t) + extra)];
-    const M = 16;
-    const run = (f: (t: number) => P, rev = false): P[] => Array.from({ length: M + 1 }, (_, k) => f((rev ? M - k : k) / M));
+    const kx = ((ax - pv) / fo.len) * SCOPE_GAIN;
+    const M = FM;
+    const hU = Array.from(this.fUp, (v) => v * kx), hL = Array.from(this.fLo, (v) => v * kx), hR = Array.from(this.fRest, (v) => v * kx);
+    const hD = hU.map((v, k) => Math.min(v, hL[k]));
+    const vp = hR[M]; // 성대돌기에서 반쪽 틈
+    // 성대 뒤쪽 연골 사이 틈: 성대돌기에서 뒤끝으로 벌어지는 세모. 넓이가 엔진의 숨소리 틈(cm²을 그림 넓이로 옮긴 것)과 같게 푼다
+    const cb = chinkSpread(vp, fo.chink * kx * ((ax - pv) / fo.len)); // 뒤끝에서 더 벌어지는 반쪽 폭
+    const hP = (u: number) => chinkHalf(vp, cb, u); // 성대돌기(0) → 뒤끝(1)
+    const vb = Math.max(vp, hP(0.8)); // 모뿔연골 자리의 반쪽 폭
+    const xAt = (k: number) => lerp(ax, pv, k / M);
+    const run = (h: (k: number) => number, side: number, rev = false): P[] =>
+      Array.from({ length: M + 1 }, (_, j) => { const k = rev ? M - j : j; return [xAt(k), side * h(k)] as P; });
+    const tk = (k: number) => k / M;
 
     // 조롱박오목(후두 양옆의 어두운 골)
     for (const side of [-1, 1]) {
@@ -981,15 +1018,15 @@ export class TractView {
     glint([[0.62, -0.52], [0.8, -0.3], [0.86, -0.05]], 0.03, 0.4);
     // 모뿔덮개주름: 후두덮개 양 끝에서 모뿔연골 둔덕으로 이어지는 점막 주름
     for (const side of [-1, 1]) {
-      const fold = curve([[0.44, side * 0.72], [0.08, side * 0.8], [-0.36, side * (0.6 + wv * 0.5)], [-0.6, side * (wv + 0.26)]], 6);
+      const fold = curve([[0.44, side * 0.72], [0.08, side * 0.8], [-0.36, side * (0.6 + vp * 0.5)], [-0.6, side * (vb + 0.26)]], 6);
       g.strokeStyle = "#93392f"; g.lineWidth = 0.23; g.stroke(fold);
       g.strokeStyle = "#d67c70"; g.lineWidth = 0.17; g.stroke(fold);
       g.strokeStyle = "rgba(255,226,214,0.4)"; g.lineWidth = 0.04; g.stroke(fold);
     }
     // 후두 안뜰
     const vest = blob([
-      [0.6, 0], [0.5, -0.42], [0.08, -0.66], [-0.36, -(0.46 + wv * 0.5)], [-0.56, -(wv + 0.12)],
-      [-0.56, wv + 0.12], [-0.36, 0.46 + wv * 0.5], [0.08, 0.66], [0.5, 0.42],
+      [0.6, 0], [0.5, -0.42], [0.08, -0.66], [-0.36, -(0.46 + vp * 0.5)], [-0.56, -(vb + 0.12)],
+      [-0.56, vb + 0.12], [-0.36, 0.46 + vp * 0.5], [0.08, 0.66], [0.5, 0.42],
     ], 6);
     const vg = g.createRadialGradient(0.05, 0, 0.05, 0.05, 0, 0.72);
     vg.addColorStop(0, "#7d2f2a");
@@ -997,47 +1034,75 @@ export class TractView {
     g.fillStyle = vg;
     g.fill(vest);
 
-    // 성문(성대 사이 틈)
+    // 성문(빛이 지나는 틈): 막 부분은 두 가장자리 중 좁은 쪽, 뒤쪽은 성대돌기 사이 틈과 연골 사이 세모
+    const tail: P[] = chinkTail(pv, vp, cb); // 마지막 점이 뒤끝(폭 0)
     const glottis = poly([
-      ...run((t) => edge(t, -1)),
-      [pv - 0.13, -wv * 0.92], [pv - 0.19, -wv * 0.5], [pv - 0.2, 0], [pv - 0.19, wv * 0.5], [pv - 0.13, wv * 0.92],
-      ...run((t) => edge(t, 1), true),
+      ...run((k) => hD[k], -1),
+      ...tail.map(([x, h]) => [x, -h] as P),
+      ...tail.slice(0, -1).reverse(),
+      ...run((k) => hD[k], 1, true),
     ]);
     for (const side of [-1, 1]) {
-      // 가성대(안뜰주름): 성대 바깥 위쪽을 덮는 도톰한 분홍 주름
-      const fIn = (t: number) => edge(t, side, 0.065 + 0.13 * t ** 0.8 - wm * bow(t));
+      // 가성대(안뜰주름): 성대 바깥 위쪽을 덮는 도톰한 분홍 주름. 떨지 않고 벌림만 따른다
+      const fIn = (k: number) => hR[k] + 0.065 + 0.13 * tk(k) ** 0.8;
       const falseFold = blob([
-        ...run(fIn).filter((_, k) => k % 4 === 0),
-        [pv - 0.04, side * (wv + 0.37)], [-0.06, side * (wv * 0.7 + 0.45)], [0.26, side * (wv * 0.3 + 0.35)], [0.49, side * 0.13],
+        ...run(fIn, side).filter((_, k) => k % 4 === 0),
+        [pv - 0.04, side * (vp + 0.37)], [-0.06, side * (vp * 0.7 + 0.45)], [0.26, side * (vp * 0.3 + 0.35)], [0.49, side * 0.13],
       ], 6);
-      fillG(falseFold, 0, side * (wv * 0.5 + 0.1), 0, side * (wv * 0.5 + 0.5), [[0, "#b24d44"], [0.3, "#e3948a"], [0.62, "#d57b70"], [1, "#a8463e"]]);
-      glint([edge(0.2, side, 0.17), edge(0.55, side, 0.27), edge(0.9, side, 0.3)], 0.022, 0.32);
+      fillG(falseFold, 0, side * (vp * 0.5 + 0.1), 0, side * (vp * 0.5 + 0.5), [[0, "#b24d44"], [0.3, "#e3948a"], [0.62, "#d57b70"], [1, "#a8463e"]]);
+      glint([[lerp(ax, pv, 0.2), side * (hR[Math.round(M * 0.2)] + 0.17)], [lerp(ax, pv, 0.55), side * (hR[Math.round(M * 0.55)] + 0.27)], [lerp(ax, pv, 0.9), side * (hR[Math.round(M * 0.9)] + 0.3)]], 0.022, 0.32);
       // 후두실: 가성대와 성대 사이의 어두운 틈
       g.strokeStyle = "rgba(40,8,8,0.75)";
       g.lineWidth = 0.022;
-      g.stroke(poly(run(fIn), false));
-      // 성대: 진주빛 인대와 그 위의 얇은 점막
-      // 두성에서는 성대가 얇게 늘어나 띠가 가늘어진다
-      const fOut = (t: number) => edge(t, side, (0.04 + 0.125 * t ** 0.8) * (1 - 0.38 * this.reg) - wm * bow(t) * 0.9);
-      const trueFold = poly([...run((t) => edge(t, side)), ...run(fOut, true)]);
-      fillG(trueFold, 0, 0, 0, side * (wv + 0.2), [[0, "#fffdf6"], [0.55, "#f3e6d6"], [1, "#dfc3b2"]], "rgba(120,58,46,0.5)");
-      // 실핏줄
+      g.stroke(poly(run(fIn, side), false));
+      // 성대: 진주빛 인대와 그 위의 얇은 점막. 안쪽 끝은 위 가장자리, 바깥쪽은 가성대 밑으로 들어간다(떨지 않는 자리).
+      // 성대가 바깥으로 나가면 그만큼 가성대 밑으로 들어가 보이는 띠가 좁아진다. 두성에서는 얇게 늘어나 띠가 가늘어진다
+      const lat = (k: number) => Math.max(hU[k] + 0.012, hR[k] + (0.04 + 0.125 * tk(k) ** 0.8) * (1 - 0.38 * this.reg));
+      const trueFold = poly([...run((k) => hU[k], side), ...run(lat, side, true)]);
+      fillG(trueFold, 0, 0, 0, side * (vp + 0.2), [[0, "#fffdf6"], [0.55, "#f3e6d6"], [1, "#dfc3b2"]], "rgba(120,58,46,0.5)");
+      // 실핏줄: 윗면에 붙어 있어 가장자리보다 덜 움직인다
+      const vein = (t: number, off: number): P => { const k = Math.round(t * M); return [xAt(k), side * (hR[k] + off + 0.4 * (hU[k] - hR[k]))]; };
       g.strokeStyle = "rgba(200,84,72,0.32)";
       g.lineWidth = 0.011;
-      g.stroke(curve([edge(0.12, side, 0.035), edge(0.5, side, 0.07), edge(0.92, side, 0.1)], 5));
-      // 점막 물결: 떨릴 때 성대 윗면을 바깥으로 지나가는 빛
-      if (vib > 0.02) glint(run((t) => edge(t, side, 0.015 + 0.075 * (1 - vib) * bow(t))).slice(2, -2), 0.02, 0.65 * vib);
-      else glint([edge(0.2, side, 0.02), edge(0.6, side, 0.03), edge(0.88, side, 0.035)], 0.014, 0.5);
+      g.stroke(curve([vein(0.12, 0.035), vein(0.5, 0.07), vein(0.92, 0.1)], 5));
+      // 성대 안쪽 면: 닫히는 동안 위 가장자리 안으로 보이고, 그 안쪽 끝(아래 가장자리)이 빛을 받는다
+      if (hU.some((v, k) => v - hD[k] > 0.003)) {
+        const inner = poly([...run((k) => hD[k], side), ...run((k) => hU[k], side, true)]);
+        fillG(inner, 0, 0, 0, side * (vp + 0.1), [[0, "#dcbcae"], [1, "#a87466"]], "rgba(110,50,40,0.45)");
+        g.strokeStyle = "rgba(255,250,242,0.85)";
+        g.lineWidth = 0.016;
+        g.stroke(poly(run((k) => hD[k], side), false));
+      }
+      // 가장자리의 빛: 둥근 위 가장자리가 내시경 빛을 받는다
+      glint(run((k) => hU[k] + 0.016 + 0.012 * tk(k), side).filter((_, k) => k > 2 && k < M - 1 && k % 3 === 0), 0.014, 0.45);
+      // 점막 물결: 위 가장자리를 떠난 마루가 성대 윗면을 지나 바깥으로 간다. 가운데(떨림이 가장 큰 곳)에서 가장 뚜렷하다
+      // 진주빛 윗면에서는 마루 바깥쪽의 그늘이 물결을 보이게 한다
+      if (wave.a > 0.03 && wave.r < WAVE_BAND) {
+        const fr = wave.r / WAVE_BAND;
+        const ridge = (off: number) => curve(run((k) => hU[k] + fr * (lat(k) - hU[k]) + off, side).filter((_, k) => k % 2 === 0), 4);
+        for (const [off, wd, rgb, al] of [[0.022, 0.034, "150,84,70", 0.55], [0, 0.018, "255,255,255", 0.95]] as const) {
+          const wg = g.createLinearGradient(ax, 0, pv, 0);
+          wg.addColorStop(0.05, `rgba(${rgb},0)`);
+          wg.addColorStop(0.5, `rgba(${rgb},${(al * wave.a).toFixed(3)})`);
+          wg.addColorStop(0.95, `rgba(${rgb},0)`);
+          g.strokeStyle = wg;
+          g.lineWidth = wd;
+          g.stroke(ridge(off));
+        }
+      }
     }
-    // 성문 아래: 벌어지면 기관 고리가 내려다보인다
+    // 성문 아래: 벌어지면 기관 고리가 내려다보인다. 틈은 앞뒤로 길어서(뒤쪽 연골 사이 틈까지) 어둠도 앞뒤로 길게
     g.save();
     g.clip(glottis);
-    const tr = g.createRadialGradient(0.0, 0, 0.02, 0.0, 0, 0.46);
+    g.save();
+    g.scale(1, 0.62); // 그라디언트는 칠할 때의 좌표로 읽힌다
+    const tr = g.createRadialGradient(-0.06, 0, 0.02, -0.06, 0, 0.62);
     tr.addColorStop(0, "#120404");
-    tr.addColorStop(0.45, "#5a211e");
-    tr.addColorStop(1, "#a65148");
+    tr.addColorStop(0.6, "#4a1a17");
+    tr.addColorStop(1, "#9a4a42");
     g.fillStyle = tr;
-    g.fillRect(-1, -1, 2, 2);
+    g.fillRect(-1, -1.7, 2, 3.4);
+    g.restore();
     for (const rr of [0.12, 0.2, 0.29, 0.39]) {
       g.strokeStyle = `rgba(244,200,186,${0.62 - rr})`;
       g.lineWidth = 0.034;
@@ -1054,12 +1119,13 @@ export class TractView {
     g.lineWidth = lw * 1.2;
     g.stroke(glottis);
 
-    // 모뿔연골 사이 주름과 둔덕(잔뿔·쐐기 결절)
-    const inter = curve([[pv - 0.2, -(wv * 0.9 + 0.05)], [pv - 0.3, 0], [pv - 0.2, wv * 0.9 + 0.05]], 6);
+    // 모뿔연골 사이 주름과 둔덕(잔뿔·쐐기 결절). 연골 사이 틈이 벌어지면 모뿔연골도 그만큼 떨어진다
+    const back = hP(1) * 0.9 + 0.05;
+    const inter = curve([[pv - 0.2 - 0.2 * cb, -back], [pv - 0.3 - 0.25 * cb, 0], [pv - 0.2 - 0.2 * cb, back]], 6);
     g.strokeStyle = "#9c3f36"; g.lineWidth = 0.16; g.stroke(inter);
     g.strokeStyle = "#d57a6e"; g.lineWidth = 0.11; g.stroke(inter);
     for (const side of [-1, 1]) {
-      for (const [cx, cy, rx, ry] of [[pv - 0.16, wv + 0.13, 0.2, 0.165], [pv + 0.06, wv + 0.33, 0.1, 0.085]]) {
+      for (const [cx, cy, rx, ry] of [[pv - 0.16, vb + 0.13, 0.2, 0.165], [pv + 0.06, vp + 0.33 + 0.2 * cb, 0.1, 0.085]]) {
         const y = side * cy;
         const ag = g.createRadialGradient(cx - rx * 0.3, y - ry * 0.4, 0.01, cx, y, rx * 1.15);
         ag.addColorStop(0, "#f6beb1");
