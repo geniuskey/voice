@@ -213,7 +213,7 @@ export class VoiceCore {
   private sPt = 0; // 성문 위아래 압력 차(평활)
   private vibPhase = 0;
   private f0 = 120; // 지금 떨림 주파수(비브라토·지터 포함)
-  private mg = { lo: 0, up: 0 }; // 아래·위 가장자리의 떨림 몫
+  private mg = { lo: 0, up: 0, zip: 0 }; // 아래·위 가장자리의 떨림 몫
   private wobble = 0;
   private flutT = 0;
   private flut = 0;
@@ -551,7 +551,7 @@ export class VoiceCore {
     const mg = foldMargins(this.phase, this.sBias, this.sPhi, this.wAmp, this.sShim, this.mg);
     // 성대 뒤쪽 연골 사이의 틈은 떨림과 상관없이 열려 있다(숨 섞인 목소리)
     this.agChink = (0.004 + 0.12 * this.sAsp) * (this.Lg / FOLD_LEN);
-    return slitArea(this.sWvp, mg.lo < mg.up ? mg.lo : mg.up, this.Lg);
+    return slitArea(this.sWvp, mg.lo < mg.up ? mg.lo : mg.up, this.Lg, mg.zip);
   }
 
   /** frames개 표본을 out에 쓴다(블록 단위로 불러야 한다). */

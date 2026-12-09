@@ -32,11 +32,11 @@ export const widestPhase = (f: Folds) => (0.25 + f.phi / (4 * Math.PI)) % 1;
  * 아래 가장자리가 더 안쪽이면(닫히는 중) 위 가장자리 안으로 성대 안쪽 면과 아래 가장자리가 겹쳐 보인다.
  */
 export function foldEdges(f: Folds, phase: number, M: number, lo: Float64Array, up: Float64Array, rest: Float64Array) {
-  const m = foldMargins(phase, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0 });
+  const m = foldMargins(phase, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 });
   for (let k = 0; k <= M; k++) {
     const y = k / M;
-    lo[k] = foldGap(f.w, m.lo, y) / 2;
-    up[k] = foldGap(f.w, m.up, y) / 2;
+    lo[k] = foldGap(f.w, m.lo, y, m.zip) / 2;
+    up[k] = foldGap(f.w, m.up, y, m.zip) / 2;
     rest[k] = (f.w * y) / 2;
   }
   return m;
@@ -71,19 +71,33 @@ export function chinkSpread(vp: number, area: number): number {
 /** 점막 물결이 잦아드는 거리(cm)와, 성대 윗면에서 그림에 담는 너비(cm) */
 export const WAVE_DECAY = 0.15;
 export const WAVE_BAND = 0.3;
+/** 윗면에서는 물결이 느려진다: 덮개가 바깥으로 갈수록 두꺼워지고 몸통에 붙어 있어서, 안쪽 면을 오를 때의 이만큼 빠르기로 간다 */
+export const WAVE_SLOW = 0.5;
+
+/** 윗면을 가는 물결의 물결수(라디안/cm): 두께를 지나는 동안 phi만큼 늦어지는 빠르기에서 WAVE_SLOW만큼 느려진 것 */
+const waveNumber = (f: Folds) => f.phi / Math.max(0.05, f.thick) / WAVE_SLOW;
+/** 물결의 크기(0..1): 떨림 폭이 0.8 mm쯤이면 다 보인다 */
+const waveSize = (f: Folds) => Math.min(1, (f.amp * f.shim) / 0.08);
 
 /**
  * 점막 물결: 성대 덮개를 타고 아래 가장자리에서 위 가장자리로 올라온 물결은 윗면을 따라 바깥으로 퍼지며 잦아든다.
- * 두께를 지나는 동안 phi만큼 늦어지는 빠르기 그대로, 마루가 위 가장자리를 떠난 뒤 간 거리 r(cm)과 보이는 세기 a(0..1).
+ * 마루가 위 가장자리를 떠난 뒤 간 거리 r(cm)과 보이는 세기 a(0..1).
  * 위 가장자리가 가장 바깥으로 나간 순간 마루가 가장자리를 떠나 닫히는 동안 바깥으로 간다.
  * 두성처럼 위아래가 함께 움직이면(phi가 작으면) 물결이 길어져 윗면을 순식간에 지나가므로 보이지 않는다.
  */
 export function mucosalWave(f: Folds, phase: number): { r: number; a: number } {
   const TAU = 2 * Math.PI;
-  const k = f.phi / Math.max(0.05, f.thick); // 물결수(라디안/cm)
   let lag = (TAU * phase - f.phi - Math.PI / 2) % TAU;
   if (lag < 0) lag += TAU;
-  const r = lag / Math.max(1e-3, k);
-  const size = Math.min(1, (f.amp * f.shim) / 0.08);
-  return { r, a: size * Math.exp(-r / WAVE_DECAY) };
+  const r = lag / Math.max(1e-3, waveNumber(f));
+  return { r, a: waveSize(f) * Math.exp(-r / WAVE_DECAY) };
+}
+
+/**
+ * 윗면의 높낮이(−1..1): 위 가장자리에서 바깥으로 r(cm) 떨어진 자리가 지금 얼마나 부풀었는지.
+ * r = 0에서는 위 가장자리의 움직임 sin(θ − φ) 그대로이고(가장자리가 바깥으로 나갈 때 위로도 솟는다),
+ * 그 움직임이 mucosalWave와 같은 빠르기로 바깥으로 옮겨 가며 잦아든다. 마루는 mucosalWave의 r에 있다.
+ */
+export function waveHeight(f: Folds, phase: number, r: number): number {
+  return waveSize(f) * Math.sin(2 * Math.PI * phase - f.phi - waveNumber(f) * r) * Math.exp(-r / WAVE_DECAY);
 }

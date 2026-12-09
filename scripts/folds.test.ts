@@ -7,7 +7,7 @@ import { VoiceCore, type Analysis } from "../src/engine/core.ts";
 import { DEFAULTS, foldGap, foldMargins, type Folds, type Params } from "../src/engine/model.ts";
 import { parseText } from "../src/speech/text.ts";
 import { planSpeech, DEFAULT_SPEAK } from "../src/speech/planner.ts";
-import { SCOPE_GAIN, WAVE_BAND, chinkSpread, chinkTail, foldEdges, mucosalWave, restFolds, slowFactor, strobeRate, widestPhase } from "../src/app/views/folds.ts";
+import { SCOPE_GAIN, WAVE_BAND, chinkSpread, chinkTail, foldEdges, mucosalWave, restFolds, slowFactor, strobeRate, waveHeight, widestPhase } from "../src/app/views/folds.ts";
 import vowels from "../src/speech/vowels.json" with { type: "json" };
 
 const SR = 48000, BLOCK = 128;
@@ -23,7 +23,7 @@ function drawnArea(f: Folds, phase: number): number {
   return (s * f.len) / M;
 }
 /** 성대 가운데가 맞닿아 있는가 */
-const midClosed = (f: Folds, ph: number) => { const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0 }); return foldGap(f.w, Math.min(m.lo, m.up), 0.5) === 0; };
+const midClosed = (f: Folds, ph: number) => { const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }); return foldGap(f.w, Math.min(m.lo, m.up), 0.5) === 0; };
 
 /** 모음 ㅏ를 내며 엔진이 표본마다 쓴 막성 성문 넓이를 엿본다 */
 function voice(p: Partial<Params>, sec = 0.6) {
@@ -46,7 +46,7 @@ function cycle(f: Folds, N = 400) {
     if (midClosed(f, ph)) closed++;
     peak = Math.max(peak, drawnArea(f, ph));
     // 닫히는 동안 아래 가장자리가 위 가장자리보다 얼마나 안쪽인지(떨림 폭에 대한 비, 성대 가운데)
-    const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0 });
+    const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 });
     if (f.amp > 1e-6) dc = Math.max(dc, (foldGap(f.w, m.up, 0.5) - foldGap(f.w, m.lo, 0.5)) / f.amp);
     const w = mucosalWave(f, ph);
     if (w.a > 0.1 && w.r < WAVE_BAND) wave++;
@@ -96,8 +96,47 @@ test("흉성은 아래 가장자리가 먼저 열리고 닫혀 두 겹으로 보
   assert.ok(f.wave < m.wave / 3, `두성: 물결이 ${(f.wave * 100).toFixed(1)}%만 보인다`);
   // 열릴 때는 아래가 넓고(수렴), 닫힐 때는 위가 넓다(발산)
   const fo = ana.modal.folds, wp = widestPhase(fo);
-  const at = (ph: number) => foldMargins(ph, fo.bias, fo.phi, fo.amp, fo.shim, { lo: 0, up: 0 });
+  const at = (ph: number) => foldMargins(ph, fo.bias, fo.phi, fo.amp, fo.shim, { lo: 0, up: 0, zip: 0 });
   assert.ok(at(wp - 0.12).lo > at(wp - 0.12).up && at(wp + 0.12).lo < at(wp + 0.12).up, "수렴하며 열리고 발산하며 닫힌다");
+});
+
+test("지퍼처럼: 앞에서 먼저 맞닿아 뒤로 닫히고, 뒤에서 먼저 떨어져 앞으로 열린다. 누른 소리는 한꺼번에 닫힌다", () => {
+  // 길이 방향 y에서 틈이 닫히는 위상과 열리는 위상(한 주기를 훑어)
+  const edges = (f: Folds, y: number) => {
+    const N = 2000, gap = (k: number) => { const m = foldMargins(k / N, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }); return foldGap(f.w, Math.min(m.lo, m.up), y, m.zip); };
+    let shut = -1, open = -1;
+    for (let k = 0; k < N; k++) { const a = gap(k) > 0, b = gap((k + 1) % N) > 0; if (a && !b) shut = (k + 1) / N; if (!a && b) open = (k + 1) / N; }
+    return { shut, open: open < shut ? open + 1 : open };
+  };
+  const f = ana.modal.folds, front = edges(f, 0.2), mid = edges(f, 0.5), back = edges(f, 0.8);
+  assert.ok(front.shut < mid.shut && mid.shut < back.shut, `닫힘: 앞 ${front.shut.toFixed(3)} → 가운데 ${mid.shut.toFixed(3)} → 뒤 ${back.shut.toFixed(3)}`);
+  assert.ok(back.open < mid.open && mid.open < front.open, `열림: 뒤 ${back.open.toFixed(3)} → 가운데 ${mid.open.toFixed(3)} → 앞 ${front.open.toFixed(3)}`);
+  const span = back.shut - front.shut;
+  assert.ok(span > 0.015 && span < 0.08, `닫히는 데 걸리는 시간은 주기의 ${(span * 100).toFixed(1)}%`);
+  const p = ana.pressed.folds, ps = edges(p, 0.8).shut - edges(p, 0.2).shut;
+  assert.ok(ps >= 0 && ps < span / 2, `누른 소리 ${(ps * 100).toFixed(1)}% < 보통 ${(span * 100).toFixed(1)}%의 절반`);
+  // 다 열려 있는 동안의 넓이는 기울기와 상관없다
+  const wp = widestPhase(f), m = foldMargins(wp, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }), q = Math.min(m.lo, m.up);
+  assert.ok(Math.abs(drawnArea(f, wp) - f.len * ((q * 2) / Math.PI + f.w / 2)) < 1e-4);
+});
+
+test("윗면의 물결은 위 가장자리의 움직임에서 이어져 바깥으로 가며 잦아든다", () => {
+  const f = ana.modal.folds, size = Math.min(1, (f.amp * f.shim) / 0.08);
+  let prev = -1, moved = 0;
+  for (let k = 0; k < 200; k++) {
+    const ph = k / 200;
+    // 가장자리(r = 0)에서는 위 가장자리의 떨림 그대로
+    const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 });
+    assert.ok(Math.abs(waveHeight(f, ph, 0) - size * (m.up / (f.amp * f.shim) - f.bias)) < 1e-9);
+    // 마루 자리에서 가장 높고(잦아드는 몫을 빼면), 마루는 바깥으로만 간다
+    const w = mucosalWave(f, ph);
+    assert.ok(Math.abs(waveHeight(f, ph, w.r) - w.a) < 1e-9, "마루의 높이는 보이는 세기와 같다");
+    if (prev >= 0 && w.r > prev) moved++;
+    prev = w.r;
+  }
+  assert.ok(moved >= 198, "마루는 한 주기에 한 번 가장자리로 돌아올 때 말고는 바깥으로 간다");
+  for (const ph of [0.1, 0.4, 0.7]) assert.ok(Math.abs(waveHeight(f, ph, WAVE_BAND)) < 0.15, "윗면 끝에서는 거의 잦아든다");
+  for (const k of ["h", "stop", "whisper"]) assert.ok(Math.abs(waveHeight(ana[k].folds, 0.3, 0.05)) < 1e-3, `${k}: 떨지 않으면 물결도 없다`);
 });
 
 test("떨지 않는 자세: ㅎ·들숨은 벌어지고, 성문을 닫으면 붙은 채 있고, 속삭임은 뒤쪽 틈만 열린다", () => {

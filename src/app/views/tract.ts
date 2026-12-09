@@ -12,7 +12,7 @@ import {
   blob, clamp01, curve, darken, ellipse, fillTex, getTiles, lerp, lighten, luma, mixHex, pattern, poly, rgba, ribbon, smooth, spline, stroke, trace,
   type Brush, type P,
 } from "./paint.ts";
-import { SCOPE_GAIN, WAVE_BAND, chinkHalf, chinkSpread, chinkTail, foldEdges, mucosalWave, restFolds, slowFactor, strobeRate, widestPhase } from "./folds.ts";
+import { SCOPE_GAIN, WAVE_BAND, chinkHalf, chinkSpread, chinkTail, foldEdges, mucosalWave, restFolds, slowFactor, strobeRate, waveHeight, widestPhase } from "./folds.ts";
 import { jawTarget, nodeDiameters, tongueGap } from "./tongue.ts";
 import { L } from "../../i18n.ts";
 
@@ -1045,43 +1045,61 @@ export class TractView {
     ]);
     for (const side of [-1, 1]) {
       // 가성대(안뜰주름): 성대 바깥 위쪽을 덮는 도톰한 분홍 주름. 떨지 않고 벌림만 따른다
-      const fIn = (k: number) => hR[k] + 0.065 + 0.13 * tk(k) ** 0.8;
+      const fIn = (k: number) => hR[k] + 0.08 + 0.21 * tk(k) ** 0.8;
       const falseFold = blob([
         ...run(fIn, side).filter((_, k) => k % 4 === 0),
-        [pv - 0.04, side * (vp + 0.37)], [-0.06, side * (vp * 0.7 + 0.45)], [0.26, side * (vp * 0.3 + 0.35)], [0.49, side * 0.13],
+        [pv - 0.04, side * (vp + 0.47)], [-0.06, side * (vp * 0.7 + 0.53)], [0.26, side * (vp * 0.3 + 0.4)], [0.49, side * 0.14],
       ], 6);
-      fillG(falseFold, 0, side * (vp * 0.5 + 0.1), 0, side * (vp * 0.5 + 0.5), [[0, "#b24d44"], [0.3, "#e3948a"], [0.62, "#d57b70"], [1, "#a8463e"]]);
-      glint([[lerp(ax, pv, 0.2), side * (hR[Math.round(M * 0.2)] + 0.17)], [lerp(ax, pv, 0.55), side * (hR[Math.round(M * 0.55)] + 0.27)], [lerp(ax, pv, 0.9), side * (hR[Math.round(M * 0.9)] + 0.3)]], 0.022, 0.32);
+      fillG(falseFold, 0, side * (vp * 0.5 + 0.16), 0, side * (vp * 0.5 + 0.56), [[0, "#b24d44"], [0.3, "#e3948a"], [0.62, "#d57b70"], [1, "#a8463e"]]);
+      glint([[lerp(ax, pv, 0.2), side * (hR[Math.round(M * 0.2)] + 0.2)], [lerp(ax, pv, 0.55), side * (hR[Math.round(M * 0.55)] + 0.33)], [lerp(ax, pv, 0.9), side * (hR[Math.round(M * 0.9)] + 0.38)]], 0.022, 0.32);
       // 후두실: 가성대와 성대 사이의 어두운 틈
       g.strokeStyle = "rgba(40,8,8,0.75)";
       g.lineWidth = 0.022;
       g.stroke(poly(run(fIn, side), false));
       // 성대: 진주빛 인대와 그 위의 얇은 점막. 안쪽 끝은 위 가장자리, 바깥쪽은 가성대 밑으로 들어간다(떨지 않는 자리).
-      // 성대가 바깥으로 나가면 그만큼 가성대 밑으로 들어가 보이는 띠가 좁아진다. 두성에서는 얇게 늘어나 띠가 가늘어진다
-      const lat = (k: number) => Math.max(hU[k] + 0.012, hR[k] + (0.04 + 0.125 * tk(k) ** 0.8) * (1 - 0.38 * this.reg));
+      // 성대가 바깥으로 나가면 그만큼 가성대 밑으로 들어가 보이는 띠가 좁아진다. 두성에서는 얇게 늘어나 띠가 가늘어진다.
+      // 보이는 윗면의 너비는 성대 가운데에서 2 mm쯤(옆으로 키운 배율 그대로)이라, 점막 물결이 제 거리만큼 지나갈 자리가 있다
+      const lat = (k: number) => Math.max(hU[k] + 0.012, hR[k] + (0.055 + 0.2 * tk(k) ** 0.8) * (1 - 0.38 * this.reg));
       const trueFold = poly([...run((k) => hU[k], side), ...run(lat, side, true)]);
-      fillG(trueFold, 0, 0, 0, side * (vp + 0.2), [[0, "#fffdf6"], [0.55, "#f3e6d6"], [1, "#dfc3b2"]], "rgba(120,58,46,0.5)");
+      fillG(trueFold, 0, 0, 0, side * (vp + 0.2), [[0, "#fbf4e8"], [0.5, "#efdccb"], [1, "#d8b5a3"]], "rgba(120,58,46,0.5)");
       // 실핏줄: 윗면에 붙어 있어 가장자리보다 덜 움직인다
       const vein = (t: number, off: number): P => { const k = Math.round(t * M); return [xAt(k), side * (hR[k] + off + 0.4 * (hU[k] - hR[k]))]; };
       g.strokeStyle = "rgba(200,84,72,0.32)";
       g.lineWidth = 0.011;
-      g.stroke(curve([vein(0.12, 0.035), vein(0.5, 0.07), vein(0.92, 0.1)], 5));
+      g.stroke(curve([vein(0.12, 0.05), vein(0.5, 0.11), vein(0.92, 0.17)], 5));
       // 성대 안쪽 면: 닫히는 동안 위 가장자리 안으로 보이고, 그 안쪽 끝(아래 가장자리)이 빛을 받는다
       if (hU.some((v, k) => v - hD[k] > 0.003)) {
         const inner = poly([...run((k) => hD[k], side), ...run((k) => hU[k], side, true)]);
-        fillG(inner, 0, 0, 0, side * (vp + 0.1), [[0, "#dcbcae"], [1, "#a87466"]], "rgba(110,50,40,0.45)");
-        g.strokeStyle = "rgba(255,250,242,0.85)";
-        g.lineWidth = 0.016;
+        // 안쪽 면은 아래로 비스듬히 내려가는 벽이라 깊을수록(아래 가장자리 쪽) 어둡다
+        fillG(inner, 0, 0, 0, side * (vp + 0.1), [[0, "#b98a7c"], [1, "#e6cabb"]], "rgba(110,50,40,0.45)");
+        g.strokeStyle = "rgba(255,244,234,0.7)";
+        g.lineWidth = 0.013;
         g.stroke(poly(run((k) => hD[k], side), false));
       }
-      // 가장자리의 빛: 둥근 위 가장자리가 내시경 빛을 받는다
-      glint(run((k) => hU[k] + 0.016 + 0.012 * tk(k), side).filter((_, k) => k > 2 && k < M - 1 && k % 3 === 0), 0.014, 0.45);
-      // 점막 물결: 위 가장자리를 떠난 마루가 성대 윗면을 지나 바깥으로 간다. 가운데(떨림이 가장 큰 곳)에서 가장 뚜렷하다
-      // 진주빛 윗면에서는 마루 바깥쪽의 그늘이 물결을 보이게 한다
+      // 윗면의 물결: 위 가장자리의 움직임이 윗면을 따라 바깥으로 옮겨 가며 잦아든다(waveHeight). 솟은 자리는 내시경 빛을 받아 밝고
+      // 꺼진 자리는 그늘진다. 가장자리에서 잰 실제 거리에 그리므로, 성대가 좁게 보이는 곳에서는 물결이 가성대 밑으로 들어간다
+      g.save();
+      g.clip(trueFold);
+      if (fo.amp * fo.shim > 0.002) {
+        const S = 7, band = WAVE_BAND * kx;
+        for (let j = 0; j < S; j++) {
+          const rr = ((j + 0.5) / S) * WAVE_BAND, hgt = waveHeight(fo, this.strobe, rr);
+          const al = hgt > 0 ? 0.8 * hgt : -0.7 * hgt;
+          if (al < 0.02) continue;
+          const rgb = hgt > 0 ? "255,255,255" : "150,88,74";
+          const wg = g.createLinearGradient(ax, 0, pv, 0);
+          wg.addColorStop(0.04, `rgba(${rgb},0)`);
+          wg.addColorStop(0.5, `rgba(${rgb},${al.toFixed(3)})`);
+          wg.addColorStop(0.96, `rgba(${rgb},0)`);
+          g.strokeStyle = wg;
+          g.lineWidth = (band / S) * 1.2;
+          g.stroke(curve(run((k) => hU[k] + rr * kx, side).filter((_, k) => k % 3 === 0), 4));
+        }
+      }
+      // 물결의 마루: 가는 빛줄과 그 바깥쪽의 그늘
       if (wave.a > 0.03 && wave.r < WAVE_BAND) {
-        const fr = wave.r / WAVE_BAND;
-        const ridge = (off: number) => curve(run((k) => hU[k] + fr * (lat(k) - hU[k]) + off, side).filter((_, k) => k % 2 === 0), 4);
-        for (const [off, wd, rgb, al] of [[0.022, 0.034, "150,84,70", 0.55], [0, 0.018, "255,255,255", 0.95]] as const) {
+        const ridge = (off: number) => curve(run((k) => hU[k] + wave.r * kx + off, side).filter((_, k) => k % 2 === 0), 4);
+        for (const [off, wd, rgb, al] of [[0.026, 0.04, "132,70,58", 0.62], [0, 0.02, "255,255,255", 0.95]] as const) {
           const wg = g.createLinearGradient(ax, 0, pv, 0);
           wg.addColorStop(0.05, `rgba(${rgb},0)`);
           wg.addColorStop(0.5, `rgba(${rgb},${(al * wave.a).toFixed(3)})`);
@@ -1091,6 +1109,10 @@ export class TractView {
           g.stroke(ridge(off));
         }
       }
+      g.restore();
+      // 가장자리의 빛: 둥근 위 가장자리가 내시경 빛을 받는다. 숨에 밀려 바깥으로 나갈 때는 위로도 솟아 더 밝다
+      const lift = Math.max(0, waveHeight(fo, this.strobe, 0));
+      glint(run((k) => hU[k] + 0.016 + 0.012 * tk(k), side).filter((_, k) => k > 2 && k < M - 1 && k % 3 === 0), 0.014 + 0.008 * lift, 0.38 + 0.4 * lift);
     }
     // 성문 아래: 벌어지면 기관 고리가 내려다보인다. 틈은 앞뒤로 길어서(뒤쪽 연골 사이 틈까지) 어둠도 앞뒤로 길게
     g.save();
@@ -1126,7 +1148,7 @@ export class TractView {
     g.strokeStyle = "#9c3f36"; g.lineWidth = 0.16; g.stroke(inter);
     g.strokeStyle = "#d57a6e"; g.lineWidth = 0.11; g.stroke(inter);
     for (const side of [-1, 1]) {
-      for (const [cx, cy, rx, ry] of [[pv - 0.16, vb + 0.13, 0.2, 0.165], [pv + 0.06, vp + 0.33 + 0.2 * cb, 0.1, 0.085]]) {
+      for (const [cx, cy, rx, ry] of [[pv - 0.16, vb + 0.13, 0.2, 0.165], [pv + 0.05, vp + 0.42 + 0.2 * cb, 0.1, 0.085]]) {
         const y = side * cy;
         const ag = g.createRadialGradient(cx - rx * 0.3, y - ry * 0.4, 0.01, cx, y, rx * 1.15);
         ag.addColorStop(0, "#f6beb1");

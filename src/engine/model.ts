@@ -197,14 +197,22 @@ export function passaggio(lengthCm: number, register = 0): number {
 
 // ── 성대 사이 틈의 모양(운동학 모델, Titze 1984) ──
 // 엔진은 이 넓이로 흐름을 풀고, 화면은 같은 식으로 성대를 그린다.
-// 막성 성대의 길이 방향 y(0 앞맞교차 .. 1 성대돌기)에서 두 성대 사이 틈은 max(0, w·y + m·sin πy)다.
+// 막성 성대의 길이 방향 y(0 앞맞교차 .. 1 성대돌기)에서 두 성대 사이 틈은 max(0, w·y + (m + z·(2y − 1))·sin πy)다.
 // w는 성대돌기 사이 틈(벌림), m은 떨림이 더하는 몫으로 아래 가장자리와 위 가장자리에서 따로 움직인다.
 // 아래 가장자리가 phi만큼 먼저 열리고 먼저 닫혀서, 열릴 때는 아래가 넓고(수렴) 닫힐 때는 위가 넓다(발산).
 // 공기가 지나는 넓이는 두 가장자리 중 좁은 쪽이 정한다.
+// z는 떨기 전 성대가 놓인 자리의 기울기다: 앞맞교차 쪽은 더 붙어 있고 성대돌기 쪽은 덜 붙어 있어서(Titze의 떨기 전 틈이
+// 뒤로 갈수록 넓은 것과 같다), 앞에서 먼저 맞닿아 뒤로 지퍼처럼 닫히고 뒤에서 먼저 떨어져 앞으로 열린다.
+// 다 열려 있는 동안에는 앞뒤 몫이 서로 지워져 넓이가 z 없이 계산한 것과 같다.
 /** 성대 길이 방향 적분점 */
-export const FOLD_GP = 8;
+export const FOLD_GP = 16;
 const FOLD_GY = Float64Array.from({ length: FOLD_GP }, (_, j) => (j + 0.5) / FOLD_GP);
 const FOLD_GS = FOLD_GY.map((y) => Math.sin(Math.PI * y));
+const FOLD_GZ = FOLD_GY.map((y, j) => (2 * y - 1) * FOLD_GS[j]);
+/** 앞뒤 기울기 z(떨림 폭에 대한 비): 성대 가운데에 견주어 앞끝은 이만큼 더 붙고 뒤끝은 이만큼 덜 붙는다 */
+export const FOLD_ZIP = 0.15;
+/** 닫힘 치우침이 이보다 작으면(누른 소리) 기울기가 그만큼 줄어든다 */
+const ZIP_FULL = 0.4;
 
 /** 지금 성대의 자세와 떨림(엔진 분석값). 한 주기 안에서는 phase만 움직인다 */
 export interface Folds {
@@ -227,27 +235,32 @@ export interface Folds {
   chink: number;
 }
 
-/** 주기 안의 자리 phase(0..1)에서 아래(lo)·위(up) 가장자리의 떨림 몫 m(cm, 음수면 맞눌림) */
-export function foldMargins(phase: number, bias: number, phi: number, amp: number, shim: number, out: { lo: number; up: number }) {
+/** 아래·위 가장자리의 떨림 몫과 앞뒤 기울기(cm) */
+export interface Margins { lo: number; up: number; zip: number }
+
+/** 주기 안의 자리 phase(0..1)에서 성대 가운데의 아래(lo)·위(up) 가장자리 떨림 몫 m(cm, 음수면 맞눌림)과 앞뒤 기울기 zip(cm) */
+export function foldMargins(phase: number, bias: number, phi: number, amp: number, shim: number, out: Margins) {
   const th = 2 * Math.PI * phase;
   out.lo = (bias + Math.sin(th)) * amp * shim;
   out.up = (bias + Math.sin(th - phi)) * amp * shim;
+  // 세게 모아 누른 성대는 길이 전체가 한꺼번에 맞닿는다: 닫힘 치우침이 0으로 가면 기울기도 사라진다
+  out.zip = FOLD_ZIP * (bias <= 0 ? 0 : bias >= ZIP_FULL ? 1 : bias / ZIP_FULL) * amp * shim;
   return out;
 }
 
-/** 길이 방향 y(0..1)에서 두 성대 사이 틈(cm) */
-export function foldGap(w: number, m: number, y: number): number {
-  const v = w * y + m * Math.sin(Math.PI * y);
+/** 길이 방향 y(0..1)에서 두 성대 사이 틈(cm). zip은 앞뒤 기울기(foldMargins) */
+export function foldGap(w: number, m: number, y: number, zip = 0): number {
+  const v = w * y + (m + zip * (2 * y - 1)) * Math.sin(Math.PI * y);
   return v > 0 ? v : 0;
 }
 
-/** 막성 성문의 넓이(cm²). q는 두 가장자리 중 좁은 쪽의 몫(min(lo, up)) */
-export function slitArea(w: number, q: number, len: number): number {
+/** 막성 성문의 넓이(cm²). q는 두 가장자리 중 좁은 쪽의 몫(min(lo, up)), zip은 앞뒤 기울기 */
+export function slitArea(w: number, q: number, len: number, zip = 0): number {
   let acc: number;
-  if (q >= 0) acc = q * 0.6366197723675814 + w * 0.5;
+  if (q >= zip) acc = q * 0.6366197723675814 + w * 0.5; // 어디도 닿지 않는다: 앞뒤 기울기는 더하면 0
   else {
     acc = 0;
-    for (let j = 0; j < FOLD_GP; j++) { const v = FOLD_GS[j] * q + w * FOLD_GY[j]; if (v > 0) acc += v; }
+    for (let j = 0; j < FOLD_GP; j++) { const v = FOLD_GS[j] * q + FOLD_GZ[j] * zip + w * FOLD_GY[j]; if (v > 0) acc += v; }
     acc /= FOLD_GP;
   }
   return len * acc;
