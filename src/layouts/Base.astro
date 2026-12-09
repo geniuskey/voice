@@ -96,10 +96,10 @@ const siteName = L("숨 — 공기로 빚은 목소리", "Soom — a voice made 
       <nav class="nav" aria-label={L("주 메뉴", "Main menu")}>
         {tabs.map(([id, name]) => <a href={`${P("/")}#${id}`} data-open-tab={id}>{name}</a>)}
         <span class="nav-sep" aria-hidden="true"></span>
-        <a class="keep" href={P("/how/")} aria-current={koPath.startsWith("/how") ? "page" : undefined}><Icon name="book" size={16} />{L("원리", "How it works")}</a>
+        <a class="keep" href={P("/how/")} aria-current={koPath.startsWith("/how") ? "page" : undefined}><Icon name="book" size={16} /><span class="nav-long">{L("원리", "How it works")}</span><span class="nav-short">{L("원리", "How")}</span></a>
       </nav>
       <div class="head-actions">
-        {!noindex && <a class="lang-switch" href={otherPath} hreflang={L("en", "ko")} lang={L("en", "ko")} data-tip={L("Read in English", "한국어로 보기")}><Icon name="globe" size={16} /><span>{L("EN", "한국어")}</span></a>}
+        {!noindex && <a class="lang-switch" href={otherPath} hreflang={L("en", "ko")} lang={L("en", "ko")} aria-label={L("English", "한국어")} data-tip={L("Read in English", "한국어로 보기")}><Icon name="globe" size={16} /><span>{L("EN", "한국어")}</span></a>}
         {home && <button class="icon-btn kbd-only" id="keys-open" type="button" aria-label={L("단축키 보기", "Keyboard shortcuts")} data-tip={L("단축키 (?)", "Shortcuts (?)")}><Icon name="keyboard" size={19} /></button>}
         <button class="icon-btn" id="theme" type="button" aria-label={L("어두운 화면으로", "Switch to dark theme")} data-tip={L("밝은 화면 · 어두운 화면", "Light · dark")}>
           <Icon name="moon" size={19} class="theme-moon" />

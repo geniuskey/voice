@@ -23,6 +23,7 @@ import { REF_LENGTH } from "../speech/vowelspace.ts";
 import { initTour } from "./tour.ts";
 import { lowerResolution, resolution } from "./views/canvas.ts";
 import { track, trackOnce } from "./track.ts";
+import { L } from "../i18n.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -159,15 +160,15 @@ function initVoices() {
   const quick = $("quick-voice");
   on.voice((v) => {
     box.querySelectorAll<HTMLElement>("[data-voice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.voice === v.id)));
-    quick.textContent = `목소리 · ${v.name}`;
+    quick.textContent = L(`목소리 · ${v.name}`, `Voice · ${v.name}`);
   });
 }
 
 /** 기체 고르기: 공기·헬륨·SF6. 음속과 밀도가 엔진 안에서 실제로 바뀐다 */
 const GAS_SAID: Record<string, string> = {
-  he: "헬륨을 마셨어요. 음높이는 그대로고 울림만 올라가요",
-  sf6: "SF6을 마셨어요. 소리가 느려져 울림이 내려가요",
-  air: "다시 공기예요",
+  he: L("헬륨을 마셨어요. 음높이는 그대로고 울림만 올라가요", "Helium inhaled. Same pitch, the resonances just shoot up"),
+  sf6: L("SF6을 마셨어요. 소리가 느려져 울림이 내려가요", "SF₆ inhaled. Sound slows down, so the resonances sink"),
+  air: L("다시 공기예요", "Back to plain air"),
 };
 function initGas() {
   const btns = [...document.querySelectorAll<HTMLButtonElement>("#gas [data-gas]")];
@@ -203,11 +204,13 @@ function initPower() {
     btn.setAttribute("aria-pressed", String(on));
     btn.classList.toggle("starting", s === "starting");
     btn.classList.toggle("error", err);
-    label.textContent = on ? "소리 끄기" : s === "starting" ? "켜는 중…" : "소리 켜기";
+    label.textContent = on ? L("소리 끄기", "Sound off") : s === "starting" ? L("켜는 중…", "Starting…") : L("소리 켜기", "Sound on");
     const rate = audio.ctx?.sampleRate ?? 48000;
-    btn.dataset.tip = on ? `엔진 실행 중 · ${(rate / 1000).toFixed(1)} kHz · 누르면 꺼져요` : "오디오 엔진 켜기";
-    status.textContent = err ? `소리를 켜지 못했어요: ${s.slice(6)}` : on ? `엔진 실행 중, ${rate} Hz` : s === "suspended" ? "소리 꺼짐" : "";
-    if (err) toast("소리를 켜지 못했어요. 브라우저가 Web Audio를 지원하는지 확인해 주세요.", "err", 4200);
+    btn.dataset.tip = on ? L(`엔진 실행 중 · ${(rate / 1000).toFixed(1)} kHz · 누르면 꺼져요`, `Engine running · ${(rate / 1000).toFixed(1)} kHz · click to stop`) : L("오디오 엔진 켜기", "Start the audio engine");
+    status.textContent = err
+      ? L(`소리를 켜지 못했어요: ${s.slice(6)}`, `Couldn't start the sound: ${s.slice(6)}`)
+      : on ? L(`엔진 실행 중, ${rate} Hz`, `Engine running, ${rate} Hz`) : s === "suspended" ? L("소리 꺼짐", "Sound off") : "";
+    if (err) toast(L("소리를 켜지 못했어요. 브라우저가 Web Audio를 지원하는지 확인해 주세요.", "Couldn't start the sound. Check that your browser supports Web Audio."), "err", 4200);
     document.body.classList.toggle("audio-on", on);
   });
   vol.addEventListener("input", () => audio.setVolume(+vol.value));
@@ -230,13 +233,13 @@ function initViewControls(tract: TractView) {
   if (!panel.requestFullscreen) { fs.hidden = true; return; }
   fs.addEventListener("click", () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else panel.requestFullscreen().catch(() => toast("전체 화면을 열지 못했어요", "err"));
+    else panel.requestFullscreen().catch(() => toast(L("전체 화면을 열지 못했어요", "Couldn't go full screen"), "err"));
   });
   document.addEventListener("fullscreenchange", () => {
     const full = document.fullscreenElement === panel;
     fs.innerHTML = icon(full ? "shrink" : "expand", 17);
-    fs.setAttribute("aria-label", full ? "전체 화면 끝내기" : "전체 화면");
-    fs.dataset.tip = full ? "전체 화면 끝내기 (Esc)" : "전체 화면";
+    fs.setAttribute("aria-label", full ? L("전체 화면 끝내기", "Exit full screen") : L("전체 화면", "Full screen"));
+    fs.dataset.tip = full ? L("전체 화면 끝내기 (Esc)", "Exit full screen (Esc)") : L("전체 화면", "Full screen");
   });
 }
 
@@ -326,7 +329,7 @@ export function boot() {
     const form = $("hero-form");
     form.classList.add("shared");
     const label = form.querySelector(".quick-label");
-    if (label?.lastChild) label.lastChild.textContent = "누가 보낸 한 줄이에요. 눌러서 들어 보세요";
+    if (label?.lastChild) label.lastChild.textContent = L("누가 보낸 한 줄이에요. 눌러서 들어 보세요", "Someone sent you a line. Press to hear it");
   }
   $("hero-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -345,7 +348,7 @@ export function boot() {
   // 영상 녹화: 단면도와 스펙트로그램을 옮겨 그린다. 녹화 중에는 손잡이를 감춘다
   clip.attach($<HTMLCanvasElement>("tract"), $<HTMLCanvasElement>("spectrogram"));
   clip.onActive = (on) => { tract.handles = !on; document.body.classList.toggle("filming", on); };
-  clip.subtitle = () => [ui.voice.name, ui.params.gas > 0 ? "헬륨" : ui.params.gas < 0 ? "SF6" : ""].filter(Boolean).join(" · ");
+  clip.subtitle = () => [ui.voice.name, ui.params.gas > 0 ? L("헬륨", "Helium") : ui.params.gas < 0 ? L("SF6", "SF₆") : ""].filter(Boolean).join(" · ");
   initMicPanel($<HTMLButtonElement>("mic"), $("mirror"));
   mic.onChange((on) => { if (!on) { vmap.heard = null; syncSliders(ui.params); } else vmap.target = null; });
   // 단면도의 혀·입술 손잡이: 끌면 조음 값이 바뀌고 슬라이더도 따라온다(모음 지도의 겨냥 표시는 지운다)

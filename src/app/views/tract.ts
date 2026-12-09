@@ -14,6 +14,7 @@ import {
 } from "./paint.ts";
 import { SCOPE_GAIN, WAVE_BAND, chinkHalf, chinkSpread, chinkTail, foldEdges, mucosalWave, restFolds, slowFactor, strobeRate, widestPhase } from "./folds.ts";
 import { jawTarget, nodeDiameters, tongueGap } from "./tongue.ts";
+import { L } from "../../i18n.ts";
 
 /** 입 밖으로 나온 소리 한 조각: 글자, 나온 뒤 지난 시간과 소리 길이(초). 오래된 것부터 */
 export interface Spoken { text: string; age: number; dur: number; key: number }
@@ -53,7 +54,7 @@ export interface Snapshot {
 
 /** 단면도에서 끌 수 있는 손잡이 */
 export type HandleId = "tongue" | "tip" | "lips";
-const HANDLE_NAME: Record<HandleId, string> = { tongue: "혀 몸통", tip: "혀끝(자음)", lips: "입술" };
+const HANDLE_NAME: Record<HandleId, string> = L({ tongue: "혀 몸통", tip: "혀끝(자음)", lips: "입술" }, { tongue: "Tongue body", tip: "Tongue tip (consonants)", lips: "Lips" });
 /** 마지막으로 그린 벽: 손잡이를 끌 때 화면 좌표를 조음 값으로 거꾸로 풀 때 쓴다 */
 interface Geo { ox: number; oy: number; u: number; n: number; back: P[]; norm: P[]; drop: number[]; lipF: number[] }
 
@@ -793,25 +794,25 @@ export class TractView {
         g.drawImage(t.c, Math.round(left * dpr) / dpr, Math.round((y - fs * 1.2) * dpr) / dpr, t.w, t.h);
       };
       const tC = mid(front[Math.round(n * 0.62)], jaw(6.2, 4.4), 0.45);
-      lab("코안", [6.4, -3.05]);
-      lab("경구개", [5.6, -1.12]);
-      lab("연구개", add(mid(vUnder[VN >> 1], vTop[0] ?? vUnder[0]), [-0.2, 0.2]));
-      lab("혀", tC);
-      if (!this.spoken.length) lab("입술", [Math.max(B[0], F[0]) + 1.0, (B[1] + F[1]) / 2 + 0.15], "left");
-      lab("인두", [-2.4, 4.3], "right", [mid(back[Math.round(n * 0.3)], front[Math.round(n * 0.3)])[0], 4.2]);
+      lab(L("코안", "Nasal cavity"), [6.4, -3.05]);
+      lab(L("경구개", "Hard palate"), [5.6, -1.12]);
+      lab(L("연구개", "Soft palate"), add(mid(vUnder[VN >> 1], vTop[0] ?? vUnder[0]), [-0.2, 0.2]));
+      lab(L("혀", "Tongue"), tC);
+      if (!this.spoken.length) lab(L("입술", "Lips"), [Math.max(B[0], F[0]) + 1.0, (B[1] + F[1]) / 2 + 0.15], "left");
+      lab(L("인두", "Pharynx"), [-2.4, 4.3], "right", [mid(back[Math.round(n * 0.3)], front[Math.round(n * 0.3)])[0], 4.2]);
       const rootQ = frontAt(0.31);
-      if (roomy) lab("혀뿌리", add(rootQ.p, rootQ.n, 1.05));
+      if (roomy) lab(L("혀뿌리", "Tongue root"), add(rootQ.p, rootQ.n, 1.05));
       // 넓으면 턱 아래 빈 곳에, 좁으면 목 뒤쪽에 적는다
-      if (roomy) lab("후두덮개", [5.0, 8.3], "left", epiL[Math.round(mE * 0.6)]);
-      else lab("후두덮개", [-2.4, 7.0], "right", epiL[Math.round(mE * 0.8)]);
+      if (roomy) lab(L("후두덮개", "Epiglottis"), [5.0, 8.3], "left", epiL[Math.round(mE * 0.6)]);
+      else lab(L("후두덮개", "Epiglottis"), [-2.4, 7.0], "right", epiL[Math.round(mE * 0.8)]);
       // 후두를 내리면 기관·식도가 흐려지는 아래쪽으로 가므로 가리키는 점은 보이는 곳에 붙잡아 둔다
-      lab("기관", [4.75, 10.75], "left", [2.2, Math.min(10.6, 10.6 + ly)]);
-      lab("식도", [-2.4, 10.1], "right", [0.22, Math.min(10.0, 10.0 + ly)]);
-      lab("목뼈", [-1.25, 5.42]);
-      if (roomy) lab("소뇌", [-5.4, -3.2]);
-      lab("위에서 본 성대", [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
+      lab(L("기관", "Trachea"), [4.75, 10.75], "left", [2.2, Math.min(10.6, 10.6 + ly)]);
+      lab(L("식도", "Esophagus"), [-2.4, 10.1], "right", [0.22, Math.min(10.0, 10.0 + ly)]);
+      lab(L("목뼈", "Spine"), [-1.25, 5.42]);
+      if (roomy) lab(L("소뇌", "Cerebellum"), [-5.4, -3.2]);
+      lab(L("위에서 본 성대", "Vocal folds from above"), [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
       if (slowNote) {
-        const t = tag(`떨림은 ${slowFactor(folds.f0)}배 느리게`, fs2);
+        const t = tag(L(`떨림은 ${slowFactor(folds.f0)}배 느리게`, `slowed ${slowFactor(folds.f0)}×`), fs2);
         g.drawImage(t.c, Math.round((X(SCOPE.x) - t.w / 2) * dpr) / dpr, Math.round((scopeY + scopeR + fs + 4 + fs2 + 4 - fs2 * 1.2) * dpr) / dpr, t.w, t.h);
       }
     }
@@ -856,7 +857,7 @@ export class TractView {
       const show = this.active ?? this.hover;
       const spot = this.spots.find((p) => p.id === show);
       if (show && spot) {
-        const text = this.active && this.dragText ? this.dragText : `${HANDLE_NAME[show]} · 끌어서 움직이기`;
+        const text = this.active && this.dragText ? this.dragText : L(`${HANDLE_NAME[show]} · 끌어서 움직이기`, `${HANDLE_NAME[show]} · drag to move`);
         g.font = `650 12px ${FONT}`;
         const tw = g.measureText(text).width + 18;
         let bx = spot.x + 14, by = spot.y - 34;
@@ -1230,12 +1231,12 @@ export class TractView {
     g.fillStyle = color("--muted");
     g.font = `600 11px ${FONT}`;
     g.textAlign = "left";
-    g.fillText("성문", x0, h - 10);
+    g.fillText(L("성문", "Glottis"), x0, h - 10);
     g.textAlign = "right";
-    g.fillText("입술", x1, h - 10);
+    g.fillText(L("입술", "Lips"), x1, h - 10);
     g.textAlign = "center";
     const len = snap.lengthNow ?? snap.params.length;
-    g.fillText(`지름(cm) · ${len.toFixed(1)} cm · 후두 ${(snap.larynx ?? 0) >= 0 ? "+" : ""}${(snap.larynx ?? 0).toFixed(2)} cm`, (x0 + x1) / 2, h - 10);
+    g.fillText(L(`지름(cm) · ${len.toFixed(1)} cm · 후두 ${(snap.larynx ?? 0) >= 0 ? "+" : ""}${(snap.larynx ?? 0).toFixed(2)} cm`, `Diameter (cm) · ${len.toFixed(1)} cm · larynx ${(snap.larynx ?? 0) >= 0 ? "+" : ""}${(snap.larynx ?? 0).toFixed(2)} cm`), (x0 + x1) / 2, h - 10);
     // 눈금
     g.strokeStyle = color("--line");
     g.lineWidth = 1;
@@ -1252,7 +1253,7 @@ export class TractView {
     g.fillStyle = color("--formant-text");
     g.font = `600 10px ${FONT}`;
     g.textAlign = "center";
-    g.fillText("후두 높이로 늘고 주는 곳", (ex0 + ex1) / 2, cy + 1.6 * scale + 12);
+    g.fillText(L("후두 높이로 늘고 주는 곳", "Stretches with larynx height"), (ex0 + ex1) / 2, cy + 1.6 * scale + 12);
     for (let i = 0; i < n; i++) {
       const d = snap.diameter[i];
       g.fillStyle = this.pcol(snap.pressure[i] ?? 0);
@@ -1279,7 +1280,7 @@ export class TractView {
     g.fillStyle = color("--muted");
     g.font = `600 11px ${FONT}`;
     g.textAlign = "left";
-    g.fillText(`코안 — 연구개 ${Math.round(snap.params.velum * 100)}% 열림`, xJ, ny - scale - 6);
+    g.fillText(L(`코안 — 연구개 ${Math.round(snap.params.velum * 100)}% 열림`, `Nasal cavity — soft palate ${Math.round(snap.params.velum * 100)}% open`), xJ, ny - scale - 6);
     // 지금 나오는 소리: 입술 끝 아래에(펼친 관은 오른쪽에 자리가 없다)
     const cur = this.spoken[this.spoken.length - 1];
     if (cur && cur.age < cur.dur + 0.5) {

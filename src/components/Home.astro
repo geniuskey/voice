@@ -8,177 +8,191 @@ const { lang } = Astro.props;
 const L = tr(lang);
 /** 사이트 안 주소를 이 언어로: P("/how/") */
 const P = (path: string) => pathFor(lang, path);
-const faq = [
-  ["AI가 만든 목소리인가요?", "아니요. 녹음한 목소리도, 학습한 신경망도 쓰지 않아요. 폐에서 밀어 낸 공기가 성대 틈을 지나고 목·입·코를 지나며 울리는 과정을 압력과 흐름의 방정식으로 매 순간 계산해요. 파열음의 터짐도, ㅅ의 바람 소리도 따로 넣지 않고 공기에서 나와요. 그래서 혀를 조금만 움직여도 소리가 바로 따라 변해요. 굳이 따지면 AI보다 관악기에 가까워요. 부는 사람이 방정식일 뿐이에요."],
-  ["왜 사람보다 조금 어색하게 들리나요?", "감기 걸린 로봇 같다고요? 인정해요. 실제 성도는 3차원으로 휘어 있고 벽이 말랑하며, 혀·입술·턱이 서로 얽혀 움직여요. 여기서는 그것을 1차원 관 50여 마디와 몇 개의 조음 변수로 줄였어요. 대신 무엇이 소리를 바꾸는지 한눈에 보이고 직접 만질 수 있어요. 남의 혀를 이렇게 마음대로 주물러 볼 기회는 흔치 않아요."],
-  ["한국어 발음 규칙은 어디까지 되나요?", "연음, 받침 대표음, ㅎ 탈락·거센소리되기, 된소리되기, 비음화, 유음화, 구개음화, ㅢ·ㅖ 발음, 숫자 읽기를 적용해요. 말하기 탭에서 적힌 글자와 실제 발음([감사함니다] 같은)을 나란히 보여 줘요. 형태소를 따져야 하는 일부 예외(맑게[말께] 같은)는 아직 못 해요."],
-  ["어떤 브라우저에서 되나요?", "AudioWorklet을 지원하는 최신 크롬·엣지·사파리·파이어폭스에서 돌아가요. 처음 한 번은 '소리 켜기'를 누르거나 모음 지도·건반을 눌러야 소리가 나요(브라우저가 자동 재생을 막아요). MIDI 건반은 크롬·엣지에서 연결할 수 있어요."],
-  ["만든 소리를 써도 되나요?", "네. 말하기·노래 탭의 'WAV 저장'을 켜고 재생하면 파일로 받을 수 있어요. 자유롭게 쓰되, 실제 사람인 척하는 데는 쓰지 말아 주세요(솔직히 속을 사람도 없겠지만요)."],
-  ["한자나 영어 문장도 읽나요?", "영어는 자주 쓰는 단어 사전과 철자 규칙으로, 일본어는 가나로 읽어요. 한자는 읽지 못하니 한글이나 가나로 적어 주세요. 정확한 발음을 원하면 IPA 입력을 켜고 국제음성기호로 적으면 돼요."],
-  ["헬륨을 마시면 왜 목소리가 높아지나요?", "사실 음높이는 그대로예요. 성대가 1초에 몇 번 떠는지는 성대 조직이 정하지, 그 사이를 지나는 기체가 정하지 않거든요. 바뀌는 것은 입안의 울림이에요. 헬륨 속에서는 소리가 공기보다 훨씬 빨라서 성도라는 관의 공명 주파수(포먼트)가 그만큼 올라가요. 도구 막대의 '마신 기체'를 헬륨으로 바꾸면 음높이 숫자는 가만히 있고 F1·F2·F3만 올라가는 것을 볼 수 있어요. SF6은 반대로 소리가 느려져 울림이 내려가요. 진짜 헬륨은 산소가 없어 위험하니 여기서만 마셔요."],
-  ["마이크로 들은 제 목소리는 어디로 가나요?", "어디로도 안 가요. '내 목소리 비추기'를 켜면 마이크 소리를 이 브라우저 안에서만 분석해요. 녹음하지도, 서버로 보내지도 않아요. 선형 예측이라는 방법으로 포먼트 F1·F2·F3를 재고, 그 소리를 낼 혀와 입술 모양을 모음 표에서 찾아 단면도에 비춰요. F3로는 성도 길이도 어림해요. 조용한 곳에서 '아—, 이—, 우—' 하고 길게 낼 때 가장 잘 맞고, 자음이나 빠른 말은 따라가지 못해요."],
-  ["숨은 안 차나요?", "안 차요. 폐가 방정식이라 압력이 줄지 않거든요. 연주 탭에서 '숨 계속 내쉬기'를 켜 두면 사람이라면 얼굴이 파래질 길이를 태연하게 내쉬어요. 따라 하지는 마세요."],
-  ["이상한 말을 시켜도 되나요?", "돼요. 표준 발음법에는 예외가 없어서 무슨 말이든 또박또박 읽어요. 모든 계산은 이 브라우저 안에서만 돌아가니 무엇을 시켰는지 저희는 몰라요. 다만 스피커 음량과 옆자리 동료의 시선은 책임지지 못해요."],
+const faq: [string, string][] = [
+  [L("AI가 만든 목소리인가요?", "Is this an AI voice?"), L("아니요. 녹음한 목소리도, 학습한 신경망도 쓰지 않아요. 폐에서 밀어 낸 공기가 성대 틈을 지나고 목·입·코를 지나며 울리는 과정을 압력과 흐름의 방정식으로 매 순간 계산해요. 파열음의 터짐도, ㅅ의 바람 소리도 따로 넣지 않고 공기에서 나와요. 그래서 혀를 조금만 움직여도 소리가 바로 따라 변해요. 굳이 따지면 AI보다 관악기에 가까워요. 부는 사람이 방정식일 뿐이에요.", "No. There are no recorded voices and no trained neural networks. Air pushed out of the lungs squeezes through the gap between the vocal folds and rings through the throat, mouth and nose, and every moment of that is computed from equations of pressure and flow. The pop of a \"p\" and the hiss of an \"s\" aren't pasted in either. They come out of the air. That's why the sound follows even the smallest move of the tongue. If anything, it's closer to a wind instrument than to AI. The player just happens to be an equation.")],
+  [L("왜 사람보다 조금 어색하게 들리나요?", "Why does it sound a bit off compared to a person?"), L("감기 걸린 로봇 같다고요? 인정해요. 실제 성도는 3차원으로 휘어 있고 벽이 말랑하며, 혀·입술·턱이 서로 얽혀 움직여요. 여기서는 그것을 1차원 관 50여 마디와 몇 개의 조음 변수로 줄였어요. 대신 무엇이 소리를 바꾸는지 한눈에 보이고 직접 만질 수 있어요. 남의 혀를 이렇게 마음대로 주물러 볼 기회는 흔치 않아요.", "Like a robot with a cold? Fair. A real vocal tract curves in three dimensions, has squishy walls, and its tongue, lips and jaw all move in a tangle. Here that's boiled down to a 1D tube of about 50 segments and a handful of articulation controls. In exchange, you can see exactly what changes the sound and get your hands on it. It's not every day you get to knead someone else's tongue like this.")],
+  [L("한국어 발음 규칙은 어디까지 되나요?", "Which Korean pronunciation rules does it handle?"), L("연음, 받침 대표음, ㅎ 탈락·거센소리되기, 된소리되기, 비음화, 유음화, 구개음화, ㅢ·ㅖ 발음, 숫자 읽기를 적용해요. 말하기 탭에서 적힌 글자와 실제 발음([감사함니다] 같은)을 나란히 보여 줘요. 형태소를 따져야 하는 일부 예외(맑게[말께] 같은)는 아직 못 해요.", "Korean isn't said the way it's spelled, so the engine first rewrites the text the way people actually say it. It handles linking across syllables, final-consonant simplification, dropping and merging of ㅎ, tensing, nasalization, liquidization, palatalization, how ㅢ and ㅖ are said, and reading numbers aloud. The Speak tab shows the written text next to what's spoken (감사합니다 \"thank you\" comes out as [감사함니다]). A few exceptions that depend on word structure (like 맑게 → [말께]) aren't handled yet.")],
+  [L("어떤 브라우저에서 되나요?", "Which browsers does it work in?"), L("AudioWorklet을 지원하는 최신 크롬·엣지·사파리·파이어폭스에서 돌아가요. 처음 한 번은 '소리 켜기'를 누르거나 모음 지도·건반을 눌러야 소리가 나요(브라우저가 자동 재생을 막아요). MIDI 건반은 크롬·엣지에서 연결할 수 있어요.", "Recent Chrome, Edge, Safari and Firefox, or anything with AudioWorklet. The first time, press \"Sound on\" or touch the vowel map or the keys to get sound (browsers block autoplay). MIDI keyboards can be connected in Chrome and Edge.")],
+  [L("만든 소리를 써도 되나요?", "Can I use the sounds I make?"), L("네. 말하기·노래 탭의 'WAV 저장'을 켜고 재생하면 파일로 받을 수 있어요. 자유롭게 쓰되, 실제 사람인 척하는 데는 쓰지 말아 주세요(솔직히 속을 사람도 없겠지만요).", "Yes. Turn on \"Save WAV\" in the Speak or Sing tab, press play, and you'll get a file. Use it however you like, just don't pass it off as a real person (not that anyone would fall for it).")],
+  [L("한자나 영어 문장도 읽나요?", "What languages can it read?"), L("영어는 자주 쓰는 단어 사전과 철자 규칙으로, 일본어는 가나로 읽어요. 한자는 읽지 못하니 한글이나 가나로 적어 주세요. 정확한 발음을 원하면 IPA 입력을 켜고 국제음성기호로 적으면 돼요.", "English, using a dictionary of common words plus spelling rules, so rare words and names can come out a little creative. Japanese in kana. Korean in Hangul, with its pronunciation rules. It can't read Chinese characters, so write those in kana or Hangul. For exact pronunciation, turn on IPA input and write in the International Phonetic Alphabet.")],
+  [L("헬륨을 마시면 왜 목소리가 높아지나요?", "Why does helium make your voice go up?"), L("사실 음높이는 그대로예요. 성대가 1초에 몇 번 떠는지는 성대 조직이 정하지, 그 사이를 지나는 기체가 정하지 않거든요. 바뀌는 것은 입안의 울림이에요. 헬륨 속에서는 소리가 공기보다 훨씬 빨라서 성도라는 관의 공명 주파수(포먼트)가 그만큼 올라가요. 도구 막대의 '마신 기체'를 헬륨으로 바꾸면 음높이 숫자는 가만히 있고 F1·F2·F3만 올라가는 것을 볼 수 있어요. SF6은 반대로 소리가 느려져 울림이 내려가요. 진짜 헬륨은 산소가 없어 위험하니 여기서만 마셔요.", "Actually, the pitch stays put. How many times a second the vocal folds vibrate is set by the fold tissue, not by the gas passing between them. What changes is the resonance in your mouth. Sound travels much faster in helium than in air, so the resonant frequencies (formants) of the vocal tract tube go up by the same factor. Switch \"Gas inhaled\" in the toolbar to Helium and watch the pitch number sit still while F1, F2 and F3 climb. SF₆ does the opposite: sound slows down and the resonances drop. Real helium has no oxygen in it and is dangerous, so only inhale it here.")],
+  [L("마이크로 들은 제 목소리는 어디로 가나요?", "Where does my voice go when the mic listens?"), L("어디로도 안 가요. '내 목소리 비추기'를 켜면 마이크 소리를 이 브라우저 안에서만 분석해요. 녹음하지도, 서버로 보내지도 않아요. 선형 예측이라는 방법으로 포먼트 F1·F2·F3를 재고, 그 소리를 낼 혀와 입술 모양을 모음 표에서 찾아 단면도에 비춰요. F3로는 성도 길이도 어림해요. 조용한 곳에서 '아—, 이—, 우—' 하고 길게 낼 때 가장 잘 맞고, 자음이나 빠른 말은 따라가지 못해요.", "Nowhere. With \"Mirror my voice\" on, the mic sound is analyzed only inside this browser. It isn't recorded or sent to a server. It measures formants F1, F2 and F3 with a method called linear prediction, looks up the tongue and lip shape that would make that sound in a vowel table, and shows it in the section view. It also estimates your vocal tract length from F3. It works best in a quiet room with long \"ahh, eee, ooo\" sounds. It can't keep up with consonants or fast speech.")],
+  [L("숨은 안 차나요?", "Doesn't it run out of breath?"), L("안 차요. 폐가 방정식이라 압력이 줄지 않거든요. 연주 탭에서 '숨 계속 내쉬기'를 켜 두면 사람이라면 얼굴이 파래질 길이를 태연하게 내쉬어요. 따라 하지는 마세요.", "Nope. Its lungs are an equation, so the pressure never drops. Turn on \"Keep exhaling\" in the Play tab and it will calmly exhale for long enough to turn a human blue. Please don't try to keep up.")],
+  [L("이상한 말을 시켜도 되나요?", "Can I make it say weird stuff?"), L("돼요. 표준 발음법에는 예외가 없어서 무슨 말이든 또박또박 읽어요. 모든 계산은 이 브라우저 안에서만 돌아가니 무엇을 시켰는지 저희는 몰라요. 다만 스피커 음량과 옆자리 동료의 시선은 책임지지 못해요.", "Sure. It has no sense of embarrassment, so it reads anything you type with a perfectly straight face. Everything is computed inside this browser, so we never find out what you made it say. We can't take responsibility for your speaker volume or the looks from the next desk, though.")],
 ];
 const faqLd = { "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) };
 const features = [
-  { icon: "speech", tone: "", title: "한국어로 말하기", text: "글자를 표준 발음으로 바꾼 뒤(감사합니다 → [감사함니다]) 조음 동작으로 옮겨요. 예사·된·거센소리의 차이, 서울말 억양구 가락까지 흉내 내요. 간장 공장 공장장도 한 번에 읽어요. 꼬일 혀가 숫자라서요.", tab: "speak", link: "말하기 열기" },
-  { icon: "spectrum", tone: "amber", title: "필터가 보이는 스펙트럼", text: "지금 관 모양으로 계산한 성도 필터 곡선을 실제 소리 위에 겹쳐 그리고, 포먼트 F1·F2·F3를 숫자로 보여 줘요. 어려워 보이지만 켜 두면 일단 있어 보여요.", tab: "play", link: "연주 열기" },
-  { icon: "learn", tone: "teal", title: "10개의 짧은 강의", text: "성대 → 포먼트 → 혀 → 입술 → 코 → 파열음 → 마찰음 → 몸집 → 억양 → 흉성과 두성. 버튼을 눌러 직접 들으며 따라가요. 시험은 없어요.", tab: "learn", course: "science", link: "배우기 열기" },
-  { icon: "mic", tone: "amber", title: "보컬 트레이닝 12강", text: "숨 → 발성 → 어택 → 워밍업 → 음정 → 음역 → 모음 넓히기 → 다리 건너기 → 벨팅 → 비브라토 → 음색 → 매일 루틴. 엔진이 시범을 부르고, 마이크가 내 음정·긴 음·비브라토·음역을 재 줘요. 선생님과 달리 한숨은 안 쉬어요.", tab: "learn", course: "vocal", link: "보컬 트레이닝 열기" },
-  { icon: "music", tone: "", title: "노래와 건반", text: "음표와 가사를 적으면 그대로 불러요. 화면 건반, 컴퓨터 키보드, MIDI 건반으로 모음을 연주할 수도 있어요. 음정은 절대 안 틀려요. 감정은 장담 못 해요.", tab: "sing", link: "노래 열기" },
-  { icon: "sizes", tone: "teal", title: "체격 바꾸기", text: "성도 길이를 9–20 cm로 바꿔 어린이부터 거인까지. 음높이만이 아니라 울림(포먼트)이 함께 바뀌는 게 보여요.", tab: "", link: "" },
-  { icon: "download", tone: "amber", title: "저장하고 나누기", text: "만든 말과 노래를 WAV로 저장하고, 문장과 목소리를 담은 링크로 친구에게 보낼 수 있어요.", tab: "", link: "" },
-  { icon: "mic", tone: "teal", title: "내 목소리 비추기", text: "마이크에 '아—' 하면 그 소리를 내는 혀와 입술 모양이 단면도에 비쳐요. 모음 지도에는 내 점이 찍히고, 성도 길이도 재 줘요. 소리는 브라우저 밖으로 나가지 않아요. 남의 혀 말고 내 혀도 볼 차례예요.", tab: "play", link: "연주 열기" },
-  { icon: "wave", tone: "", title: "헬륨과 SF6", text: "성도에 채운 기체를 바꿔요. 음높이는 그대로인데 울림만 올라가거나 내려가요. 효과음을 덧씌운 게 아니라 음속과 밀도를 바꿔 다시 계산한 소리예요. 풍선은 필요 없어요.", tab: "speak", link: "말하기 열기" },
-  { icon: "film", tone: "amber", title: "말하는 단면도 영상", text: "문장을 말하거나 노래하는 머리 단면을 소리와 함께 영상으로 만들어요. 입술 앞에 글자가 하나씩 떠요. 내 이름을 시켜 보고 단체방에 던져 보세요.", tab: "speak", link: "말하기 열기" },
+  { icon: "speech", tone: "", title: L("한국어로 말하기", "Korean pronunciation rules, applied"), text: L("글자를 표준 발음으로 바꾼 뒤(감사합니다 → [감사함니다]) 조음 동작으로 옮겨요. 예사·된·거센소리의 차이, 서울말 억양구 가락까지 흉내 내요. 간장 공장 공장장도 한 번에 읽어요. 꼬일 혀가 숫자라서요.", "Korean isn't said the way it's spelled, so it first rewrites the text as spoken (감사합니다 → [감사함니다]), then turns that into tongue and lip moves. It gets lax, tense and aspirated consonants and the melody of Seoul speech. English goes through a dictionary and spelling rules. Tongue twisters are no problem. Its tongue is just a number."), tab: "speak", link: L("말하기 열기", "Open Speak") },
+  { icon: "spectrum", tone: "amber", title: L("필터가 보이는 스펙트럼", "A spectrum that shows the filter"), text: L("지금 관 모양으로 계산한 성도 필터 곡선을 실제 소리 위에 겹쳐 그리고, 포먼트 F1·F2·F3를 숫자로 보여 줘요. 어려워 보이지만 켜 두면 일단 있어 보여요.", "Draws the vocal tract filter curve, computed from the current tube shape, right over the real sound, and shows formants F1, F2 and F3 as numbers. Looks intimidating. Leave it on anyway. It makes you look like you know things."), tab: "play", link: L("연주 열기", "Open Play") },
+  { icon: "learn", tone: "teal", title: L("10개의 짧은 강의", "10 short lessons"), text: L("성대 → 포먼트 → 혀 → 입술 → 코 → 파열음 → 마찰음 → 몸집 → 억양 → 흉성과 두성. 버튼을 눌러 직접 들으며 따라가요. 시험은 없어요.", "Vocal folds → formants → tongue → lips → nose → stops → fricatives → body size → intonation → chest and head voice. Press the buttons and listen as you go. There's no test."), tab: "learn", course: "science", link: L("배우기 열기", "Open Learn") },
+  { icon: "mic", tone: "amber", title: L("보컬 트레이닝 12강", "Vocal training in 12 lessons"), text: L("숨 → 발성 → 어택 → 워밍업 → 음정 → 음역 → 모음 넓히기 → 다리 건너기 → 벨팅 → 비브라토 → 음색 → 매일 루틴. 엔진이 시범을 부르고, 마이크가 내 음정·긴 음·비브라토·음역을 재 줘요. 선생님과 달리 한숨은 안 쉬어요.", "Breath → phonation → onset → warm-up → pitch → range → opening the vowels → crossing the break → belting → vibrato → tone color → daily routine. The engine sings the demo, and the mic measures your pitch, long notes, vibrato and range. Unlike a real teacher, it never sighs."), tab: "learn", course: "vocal", link: L("보컬 트레이닝 열기", "Open Vocal training") },
+  { icon: "music", tone: "", title: L("노래와 건반", "Songs and keys"), text: L("음표와 가사를 적으면 그대로 불러요. 화면 건반, 컴퓨터 키보드, MIDI 건반으로 모음을 연주할 수도 있어요. 음정은 절대 안 틀려요. 감정은 장담 못 해요.", "Write the notes and lyrics and it sings them as written. You can also play vowels on the on-screen keys, your computer keyboard or a MIDI keyboard. It's never off pitch. Feelings not guaranteed."), tab: "sing", link: L("노래 열기", "Open Sing") },
+  { icon: "sizes", tone: "teal", title: L("체격 바꾸기", "Change body size"), text: L("성도 길이를 9–20 cm로 바꿔 어린이부터 거인까지. 음높이만이 아니라 울림(포먼트)이 함께 바뀌는 게 보여요.", "Set the vocal tract anywhere from 9 to 20 cm, from child to giant. It's not just the pitch: you can watch the resonances (formants) move too."), tab: "", link: "" },
+  { icon: "download", tone: "amber", title: L("저장하고 나누기", "Save and share"), text: L("만든 말과 노래를 WAV로 저장하고, 문장과 목소리를 담은 링크로 친구에게 보낼 수 있어요.", "Save your speech and songs as WAV, or send a friend a link with the sentence and the voice built in."), tab: "", link: "" },
+  { icon: "mic", tone: "teal", title: L("내 목소리 비추기", "Mirror my voice"), text: L("마이크에 '아—' 하면 그 소리를 내는 혀와 입술 모양이 단면도에 비쳐요. 모음 지도에는 내 점이 찍히고, 성도 길이도 재 줘요. 소리는 브라우저 밖으로 나가지 않아요. 남의 혀 말고 내 혀도 볼 차례예요.", "Say \"ahh\" into the mic and the tongue and lip shape that makes it shows up in the section view. Your dot lands on the vowel map, and it estimates your vocal tract length too. The audio never leaves the browser. You've poked at someone else's tongue long enough. Time to see yours."), tab: "play", link: L("연주 열기", "Open Play") },
+  { icon: "wave", tone: "", title: L("헬륨과 SF6", "Helium and SF₆"), text: L("성도에 채운 기체를 바꿔요. 음높이는 그대로인데 울림만 올라가거나 내려가요. 효과음을 덧씌운 게 아니라 음속과 밀도를 바꿔 다시 계산한 소리예요. 풍선은 필요 없어요.", "Change the gas filling the vocal tract. The pitch stays the same while the resonances go up or down. It's not an effect slapped on top: the sound is recomputed with a new speed of sound and density. No balloons required."), tab: "speak", link: L("말하기 열기", "Open Speak") },
+  { icon: "film", tone: "amber", title: L("말하는 단면도 영상", "Talking cross-section videos"), text: L("문장을 말하거나 노래하는 머리 단면을 소리와 함께 영상으로 만들어요. 입술 앞에 글자가 하나씩 떠요. 내 이름을 시켜 보고 단체방에 던져 보세요.", "Turn a spoken or sung line into a video of the head in cross-section, with sound. Each letter pops up in front of the lips. Make it say your name and drop it in the group chat."), tab: "speak", link: L("말하기 열기", "Open Speak") },
 ] as const;
+/** 첫 화면의 바로 들어 볼 문장 */
+const chips = L(
+  [
+    { say: "안녕하세요. 반가워요.", label: "안녕하세요" },
+    { say: "밥 먹었어? 응, 밥 먹었어.", label: "밥 먹었어?" },
+    { say: "감사합니다. 국물이 끓는다.", label: "발음 규칙" },
+    { say: "불, 뿔, 풀. 달, 딸, 탈.", label: "불 · 뿔 · 풀" },
+    { say: "간장 공장 공장장은 강 공장장이고, 된장 공장 공장장은 장 공장장이다.", label: "간장 공장" },
+    { say: "Hello. I am a voice made of air.", label: "English" },
+  ],
+  [
+    { say: "Hello. Nice to meet you.", label: "Hello" },
+    { say: "How are you? I'm fine, thanks. I'm made of air.", label: "How are you?" },
+    { say: "She sells seashells by the seashore.", label: "Tongue twister" },
+    { say: "Peter Piper picked a peck of pickled peppers.", label: "Peter Piper" },
+    { say: "안녕하세요. 반가워요.", label: "Korean: 안녕하세요" },
+    { say: "불, 뿔, 풀. 달, 딸, 탈.", label: "Korean: 불 · 뿔 · 풀" },
+  ],
+);
 ---
-<Base lang={lang} title="숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기" description="녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 마이크로 따라 하는 보컬 트레이닝, 22개의 인터랙티브 강의." jsonld={faqLd}>
+<Base lang={lang} title={L("숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기", "Soom — A voice made of air | Physically modeled voice synthesizer")} description={L("녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 마이크로 따라 하는 보컬 트레이닝, 22개의 인터랙티브 강의.", "A browser voice synthesizer that speaks and sings by simulating the vocal folds and vocal tract with physics, no recordings. English and Korean speech, live formant analysis, vocal training with your mic, and 22 interactive lessons.")} jsonld={faqLd}>
   <section class="hero wrap-wide" aria-labelledby="h-hero">
     <div class="hero-copy">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>물리 모델 음성 합성기 · Physically modelled voice</p>
-      <h1 id="h-hero">숨이 목을 지나 <em>말</em>이 되는 순간을,<br />눈으로 보고 손으로 빚어요</h1>
-      <p class="lede">녹음한 목소리는 한 조각도 없어요. 성대의 떨림과 목·입·코를 지나는 공기를 1초에 9만 6천 번 계산해 소리를 만들어요. 혀를 움직이면 모음이, 입술을 닫았다 열면 자음이 태어나요. 성우는 한 명도 고용하지 않았어요. 공기만 고용했어요(무급).</p>
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("물리 모델 음성 합성기 · Physically modelled voice", "Physically modeled voice synthesizer")}</p>
+      <h1 id="h-hero">{L("숨이 목을 지나 ", "Watch breath turn into ")}<em>{L("말", "words")}</em>{L("이 되는 순간을,", ",")}<br />{L("눈으로 보고 손으로 빚어요", "and shape them with your hands")}</h1>
+      <p class="lede">{L("녹음한 목소리는 한 조각도 없어요. 성대의 떨림과 목·입·코를 지나는 공기를 1초에 9만 6천 번 계산해 소리를 만들어요. 혀를 움직이면 모음이, 입술을 닫았다 열면 자음이 태어나요. 성우는 한 명도 고용하지 않았어요. 공기만 고용했어요(무급).", "There isn't a single scrap of recorded voice here. The vibrating vocal folds and the air moving through the throat, mouth and nose are computed 96,000 times a second, and that's the sound. Move the tongue and a vowel is born; close and open the lips and you get a consonant. We hired zero voice actors. We hired air. (Unpaid.)")}</p>
       <ul class="spec">
-        <li><Icon name="wave" size={16} /><span><b>녹음 0초</b> · 성우 0명</span></li>
-        <li><Icon name="speech" size={16} /><span><b>한국어 발음 규칙</b> 8가지</span></li>
-        <li><Icon name="globe" size={16} /><span><b>3개 언어</b> + IPA</span></li>
-        <li><Icon name="learn" size={16} /><span><b>22개 강의</b> · 보컬 트레이닝</span></li>
+        <li><Icon name="wave" size={16} /><span><b>{L("녹음 0초", "0 seconds")}</b>{L(" · 성우 0명", " of recordings · 0 voice actors")}</span></li>
+        <li><Icon name="speech" size={16} /><span><b>{L("한국어 발음 규칙", "8 Korean")}</b>{L(" 8가지", " pronunciation rules")}</span></li>
+        <li><Icon name="globe" size={16} /><span><b>{L("3개 언어", "3 languages")}</b> + IPA</span></li>
+        <li><Icon name="learn" size={16} /><span><b>{L("22개 강의", "22 lessons")}</b>{L(" · 보컬 트레이닝", " · vocal training")}</span></li>
       </ul>
     </div>
-    <form class="quick" id="hero-form" aria-label="바로 말해 보기">
-      <label class="quick-label" for="hero-say"><Icon name="speech" size={17} />한 줄 적고 들어 보기</label>
+    <form class="quick" id="hero-form" aria-label={L("바로 말해 보기", "Try it now")}>
+      <label class="quick-label" for="hero-say"><Icon name="speech" size={17} />{L("한 줄 적고 들어 보기", "Type a line and listen")}</label>
       <div class="quick-row">
-        <input id="hero-say" type="text" value="안녕하세요. 저는 폐가 없지만 숨은 쉬어요." maxlength="120" autocomplete="off" enterkeyhint="go" />
-        <button class="btn primary" type="submit"><Icon name="play" size={15} />말하기</button>
+        <input id="hero-say" type="text" value={L("안녕하세요. 저는 폐가 없지만 숨은 쉬어요.", "Hello. I have no lungs, but I never run out of breath.")} maxlength="120" autocomplete="off" enterkeyhint="go" />
+        <button class="btn primary" type="submit"><Icon name="play" size={15} />{L("말하기", "Speak")}</button>
       </div>
-      <div class="quick-chips" role="group" aria-label="바로 들어 볼 문장">
-        <button type="button" class="chip" data-say="안녕하세요. 반가워요.">안녕하세요</button>
-        <button type="button" class="chip" data-say="밥 먹었어? 응, 밥 먹었어.">밥 먹었어?</button>
-        <button type="button" class="chip" data-say="감사합니다. 국물이 끓는다.">발음 규칙</button>
-        <button type="button" class="chip" data-say="불, 뿔, 풀. 달, 딸, 탈.">불 · 뿔 · 풀</button>
-        <button type="button" class="chip" data-say="간장 공장 공장장은 강 공장장이고, 된장 공장 공장장은 장 공장장이다.">간장 공장</button>
-        <button type="button" class="chip" data-say="Hello. I am a voice made of air.">English</button>
-        <button type="button" class="chip silly" id="hero-silly" data-tip="잰말, 아재 개그, 폐 없는 목소리의 고백 중 하나를 뽑아요"><Icon name="sparkle" size={14} />아무 말</button>
+      <div class="quick-chips" role="group" aria-label={L("바로 들어 볼 문장", "Sentences to try")}>
+        {chips.map((c) => <button type="button" class="chip" data-say={c.say}>{c.label}</button>)}
+        <button type="button" class="chip silly" id="hero-silly" data-tip={L("잰말, 아재 개그, 폐 없는 목소리의 고백 중 하나를 뽑아요", "Picks a tongue twister, a dad joke, or a confession from a voice with no lungs")}><Icon name="sparkle" size={14} />{L("아무 말", "Say anything")}</button>
       </div>
       <div class="quick-foot">
-        <span id="quick-voice">목소리 · 어른 남성</span>
-        <a href="#speak" data-open-tab="speak">예문 더 보기<Icon name="arrowRight" size={14} /></a>
+        <span id="quick-voice">{L("목소리 · 어른 남성", "Voice · Adult male")}</span>
+        <a href="#speak" data-open-tab="speak">{L("예문 더 보기", "More examples")}<Icon name="arrowRight" size={14} /></a>
       </div>
       <div class="tour" id="tour" hidden>
-        <div class="tour-head"><b>처음이면 이 세 가지부터</b><button type="button" class="icon-btn xs" id="tour-close" aria-label="길잡이 닫기" data-tip="다시 보지 않기"><Icon name="close" size={14} /></button></div>
+        <div class="tour-head"><b>{L("처음이면 이 세 가지부터", "New here? Start with these three")}</b><button type="button" class="icon-btn xs" id="tour-close" aria-label={L("길잡이 닫기", "Close the guide")} data-tip={L("다시 보지 않기", "Don't show again")}><Icon name="close" size={14} /></button></div>
         <ol class="tour-steps">
-          <li data-step="vowel"><button type="button"><span class="tour-n" aria-hidden="true">1</span><span class="tour-t"><b>모음 지도 누르기</b><small>혀를 옮겨 '아·이·우'를 내요</small></span></button></li>
-          <li data-step="speak"><button type="button"><span class="tour-n" aria-hidden="true">2</span><span class="tour-t"><b>한 줄 말하기</b><small>위에 적은 문장을 읽어요</small></span></button></li>
-          <li data-step="mic"><button type="button"><span class="tour-n" aria-hidden="true">3</span><span class="tour-t"><b>내 목소리 비추기</b><small>'아—' 하면 내 혀 모양이 보여요</small></span></button></li>
+          <li data-step="vowel"><button type="button"><span class="tour-n" aria-hidden="true">1</span><span class="tour-t"><b>{L("모음 지도 누르기", "Press the vowel map")}</b><small>{L("혀를 옮겨 '아·이·우'를 내요", "Move the tongue to say \"ah, ee, oo\"")}</small></span></button></li>
+          <li data-step="speak"><button type="button"><span class="tour-n" aria-hidden="true">2</span><span class="tour-t"><b>{L("한 줄 말하기", "Speak a line")}</b><small>{L("위에 적은 문장을 읽어요", "Reads the sentence above")}</small></span></button></li>
+          <li data-step="mic"><button type="button"><span class="tour-n" aria-hidden="true">3</span><span class="tour-t"><b>{L("내 목소리 비추기", "Mirror my voice")}</b><small>{L("'아—' 하면 내 혀 모양이 보여요", "Say \"ahh\" and see your tongue shape")}</small></span></button></li>
         </ol>
-        <p class="tour-done hint" hidden>다 해 보셨어요. 다음은 <a href="/#learn" data-open-tab="learn" data-course="science">배우기</a>의 22개 강의예요.</p>
+        <p class="tour-done hint" hidden>{L("다 해 보셨어요. 다음은 ", "That's all three. Next up: the 22 lessons in ")}<a href={`${P("/")}#learn`} data-open-tab="learn" data-course="science">{L("배우기", "Learn")}</a>{L("의 22개 강의예요.", ".")}</p>
       </div>
     </form>
   </section>
 
-  <section id="studio" class="studio wrap-wide" aria-label="목소리 스튜디오">
+  <section id="studio" class="studio wrap-wide" aria-label={L("목소리 스튜디오", "Voice studio")}>
     <div class="app">
       <div class="toolbar">
         <div class="tb-group">
-          <button id="power" class="btn power" type="button" aria-pressed="false" data-tip="오디오 엔진 켜기 · 끄기"><Icon name="power" size={17} /><span class="power-label">소리 켜기</span><i class="led" aria-hidden="true"></i></button>
-          <label class="vol" data-tip="출력 음량"><Icon name="volume" size={18} /><span class="sr">음량</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9" /></label>
+          <button id="power" class="btn power" type="button" aria-pressed="false" data-tip={L("오디오 엔진 켜기 · 끄기", "Turn the audio engine on · off")}><Icon name="power" size={17} /><span class="power-label">{L("소리 켜기", "Sound on")}</span><i class="led" aria-hidden="true"></i></button>
+          <label class="vol" data-tip={L("출력 음량", "Output volume")}><Icon name="volume" size={18} /><span class="sr">{L("음량", "Volume")}</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9" /></label>
           <span id="engine-status" class="sr" role="status" aria-live="polite"></span>
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <div class="tb-group voices-wrap">
-          <span class="tb-label" id="voices-label">목소리</span>
+          <span class="tb-label" id="voices-label">{L("목소리", "Voice")}</span>
           <div id="voices" class="voices" role="group" aria-labelledby="voices-label"></div>
         </div>
         <div class="tb-group gas-wrap">
-          <span class="tb-label" id="gas-label">마신 기체</span>
+          <span class="tb-label" id="gas-label">{L("마신 기체", "Gas inhaled")}</span>
           <div id="gas" class="voices gas" role="group" aria-labelledby="gas-label">
-            <button type="button" data-gas="-0.7" aria-pressed="false" data-tip="육불화황(SF6) 70 % · 공기보다 네 배 무거워 소리가 160 m/s로 느려져요. 음높이는 그대로인데 울림이 내려가 거인처럼 들려요">SF<sub>6</sub></button>
-            <button type="button" data-gas="0" aria-pressed="true" data-tip="평소의 따뜻한 날숨 · 음속 350 m/s">공기</button>
-            <button type="button" data-gas="0.7" aria-pressed="false" data-tip="헬륨 70 % · 소리가 586 m/s로 빨라져요. 성대는 똑같이 떨고(음높이 그대로) 입안의 울림만 올라가요. 진짜 헬륨은 숨이 차니 여기서만 마셔요">헬륨</button>
+            <button type="button" data-gas="-0.7" aria-pressed="false" data-tip={L("육불화황(SF6) 70 % · 공기보다 네 배 무거워 소리가 160 m/s로 느려져요. 음높이는 그대로인데 울림이 내려가 거인처럼 들려요", "Sulfur hexafluoride (SF₆) 70 % · four times heavier than air, so sound slows to 160 m/s. The pitch stays the same, the resonances drop, and you sound like a giant")}>SF<sub>6</sub></button>
+            <button type="button" data-gas="0" aria-pressed="true" data-tip={L("평소의 따뜻한 날숨 · 음속 350 m/s", "Your usual warm breath · speed of sound 350 m/s")}>{L("공기", "Air")}</button>
+            <button type="button" data-gas="0.7" aria-pressed="false" data-tip={L("헬륨 70 % · 소리가 586 m/s로 빨라져요. 성대는 똑같이 떨고(음높이 그대로) 입안의 울림만 올라가요. 진짜 헬륨은 숨이 차니 여기서만 마셔요", "Helium 70 % · sound speeds up to 586 m/s. The vocal folds vibrate exactly the same (same pitch); only the resonances in your mouth go up. Real helium leaves you gasping, so only inhale it here")}>{L("헬륨", "Helium")}</button>
           </div>
         </div>
-        <dl class="readout" aria-label="지금 소리">
-          <div class="ro pitch"><dt>음높이</dt><dd><b id="ro-pitch">—</b><small>Hz</small><span id="ro-note" class="ro-note"></span></dd></div>
+        <dl class="readout" aria-label={L("지금 소리", "Current sound")}>
+          <div class="ro pitch"><dt>{L("음높이", "Pitch")}</dt><dd><b id="ro-pitch">—</b><small>Hz</small><span id="ro-note" class="ro-note"></span></dd></div>
           <div class="ro f"><dt>F1</dt><dd><b id="ro-f1">—</b><small>Hz</small></dd></div>
           <div class="ro f"><dt>F2</dt><dd><b id="ro-f2">—</b><small>Hz</small></dd></div>
           <div class="ro f"><dt>F3</dt><dd><b id="ro-f3">—</b><small>Hz</small></dd></div>
-          <div class="ro"><dt>성도 길이</dt><dd><b id="ro-len">—</b><small>cm</small></dd></div>
-          <div class="ro gas-c" data-tip="성도를 채운 기체 속 소리의 빠르기. 울림(포먼트)은 이 값에 비례해요"><dt>음속</dt><dd><b id="ro-c">350</b><small>m/s</small></dd></div>
-          <div class="ro level"><dt>출력</dt><dd><span class="meter" aria-hidden="true"><i id="ro-level"></i></span></dd></div>
-          <div class="ro load" data-tip="오디오 스레드가 시뮬레이션에 쓰는 시간 비율"><dt>부하</dt><dd><b id="ro-load">—</b></dd></div>
+          <div class="ro"><dt>{L("성도 길이", "Tract length")}</dt><dd><b id="ro-len">—</b><small>cm</small></dd></div>
+          <div class="ro gas-c" data-tip={L("성도를 채운 기체 속 소리의 빠르기. 울림(포먼트)은 이 값에 비례해요", "How fast sound travels in the gas filling the vocal tract. The resonances (formants) scale with it")}><dt>{L("음속", "Speed of sound")}</dt><dd><b id="ro-c">350</b><small>m/s</small></dd></div>
+          <div class="ro level"><dt>{L("출력", "Output")}</dt><dd><span class="meter" aria-hidden="true"><i id="ro-level"></i></span></dd></div>
+          <div class="ro load" data-tip={L("오디오 스레드가 시뮬레이션에 쓰는 시간 비율", "Share of the audio thread's time spent on the simulation")}><dt>{L("부하", "Load")}</dt><dd><b id="ro-load">—</b></dd></div>
         </dl>
       </div>
 
       <div class="workspace">
         <figure class="mod m-tract" id="m-tract">
           <header class="mod-head">
-            <h2>성도 단면</h2>
-            <button class="icon-btn xs tip-btn" type="button" aria-label="성도 단면 설명" data-tip="머리와 목을 한가운데서 자른 단면이에요. 동그란 손잡이로 혀 몸통·혀끝·입술을 끌어 움직일 수 있어요. 공기 길이 환하게 빛날수록 소리 압력이 커요. 펼친 관은 같은 성도를 곧게 편 모양이에요."><Icon name="info" size={15} /></button>
+            <h2>{L("성도 단면", "Vocal tract section")}</h2>
+            <button class="icon-btn xs tip-btn" type="button" aria-label={L("성도 단면 설명", "About the vocal tract section")} data-tip={L("머리와 목을 한가운데서 자른 단면이에요. 동그란 손잡이로 혀 몸통·혀끝·입술을 끌어 움직일 수 있어요. 공기 길이 환하게 빛날수록 소리 압력이 커요. 펼친 관은 같은 성도를 곧게 편 모양이에요.", "A slice right down the middle of the head and neck. Drag the round handles to move the tongue body, tongue tip and lips. The brighter the airway glows, the higher the sound pressure. Straightened tube shows the same vocal tract pulled straight.")}><Icon name="info" size={15} /></button>
             <div class="mod-actions">
-              <div class="seg" role="group" aria-label="보기 방식">
-                <button type="button" data-view="sagittal" aria-pressed="true">단면</button>
-                <button type="button" data-view="tube" aria-pressed="false">펼친 관</button>
+              <div class="seg" role="group" aria-label={L("보기 방식", "View")}>
+                <button type="button" data-view="sagittal" aria-pressed="true">{L("단면", "Section")}</button>
+                <button type="button" data-view="tube" aria-pressed="false">{L("펼친 관", "Straightened tube")}</button>
               </div>
-              <button id="mic" class="btn xs quiet mic-btn" type="button" aria-pressed="false" data-tip="마이크 거울: 내 목소리를 들려주면 그 소리를 내는 혀와 입술 모양을 비춰요. 소리는 이 브라우저 안에서만 분석해요"><Icon name="mic" size={15} /><span>내 목소리 비추기</span></button>
-              <button id="labels" class="icon-btn sm" type="button" aria-pressed="true" aria-label="이름표" data-tip="이름표 켜기 · 끄기"><Icon name="tag" size={17} /></button>
-              <button id="tract-fs" class="icon-btn sm" type="button" aria-label="전체 화면" data-tip="전체 화면"><Icon name="expand" size={17} /></button>
+              <button id="mic" class="btn xs quiet mic-btn" type="button" aria-pressed="false" data-tip={L("마이크 거울: 내 목소리를 들려주면 그 소리를 내는 혀와 입술 모양을 비춰요. 소리는 이 브라우저 안에서만 분석해요", "Mic mirror: let it hear your voice and it shows the tongue and lip shape that makes that sound. The audio is analyzed only inside this browser")}><Icon name="mic" size={15} /><span>{L("내 목소리 비추기", "Mirror my voice")}</span></button>
+              <button id="labels" class="icon-btn sm" type="button" aria-pressed="true" aria-label={L("이름표", "Labels")} data-tip={L("이름표 켜기 · 끄기", "Labels on · off")}><Icon name="tag" size={17} /></button>
+              <button id="tract-fs" class="icon-btn sm" type="button" aria-label={L("전체 화면", "Full screen")} data-tip={L("전체 화면", "Full screen")}><Icon name="expand" size={17} /></button>
             </div>
           </header>
           <div class="mod-body"><div class="mirror" id="mirror" hidden aria-live="polite">
             <b class="mirror-vowel" hidden></b>
-            <div class="mirror-text"><span class="mirror-main">듣고 있어요</span><span class="mirror-sub"></span></div>
+            <div class="mirror-text"><span class="mirror-main">{L("듣고 있어요", "Listening")}</span><span class="mirror-sub"></span></div>
             <span class="mirror-level" aria-hidden="true"><i></i></span>
-          </div><canvas id="tract" role="img" aria-label="성대에서 입술까지 공기 길의 모양과 소리 압력. 혀와 입술의 손잡이를 끌어 움직일 수 있고, 같은 값은 조음 값 슬라이더로도 바꿀 수 있어요"></canvas></div>
+          </div><canvas id="tract" role="img" aria-label={L("성대에서 입술까지 공기 길의 모양과 소리 압력. 혀와 입술의 손잡이를 끌어 움직일 수 있고, 같은 값은 조음 값 슬라이더로도 바꿀 수 있어요", "The shape of the airway from the vocal folds to the lips, and its sound pressure. Drag the tongue and lip handles to move them, or change the same values with the articulation sliders")}></canvas></div>
           <figcaption class="mod-foot">
-            <span class="press-scale"><i aria-hidden="true"></i>소리 압력 낮음 → 높음</span>
-            <span class="foot-note"><b>손잡이</b>를 끌어 혀·입술을 움직여 보세요 · 혀끝을 입천장에 붙였다 떼면 터져요</span>
+            <span class="press-scale"><i aria-hidden="true"></i>{L("소리 압력 낮음 → 높음", "Sound pressure low → high")}</span>
+            <span class="foot-note">{L("", "Drag the ")}<b>{L("손잡이", "handles")}</b>{L("를 끌어 혀·입술을 움직여 보세요 · 혀끝을 입천장에 붙였다 떼면 터져요", " to move the tongue and lips · touch the tongue tip to the roof of the mouth and let go for a pop")}</span>
           </figcaption>
         </figure>
 
-        <section class="mod m-insp" aria-label="조작판">
-          <div class="tabs" role="tablist" aria-label="모드">
-            <button role="tab" type="button" data-tab="play" id="tab-play" aria-controls="pane-play"><Icon name="piano" size={17} /><span>연주</span><i class="live" aria-hidden="true"></i></button>
-            <button role="tab" type="button" data-tab="speak" id="tab-speak" aria-controls="pane-speak"><Icon name="speech" size={17} /><span>말하기</span><i class="live" aria-hidden="true"></i></button>
-            <button role="tab" type="button" data-tab="sing" id="tab-sing" aria-controls="pane-sing"><Icon name="music" size={17} /><span>노래</span><i class="live" aria-hidden="true"></i></button>
-            <button role="tab" type="button" data-tab="learn" id="tab-learn" aria-controls="pane-learn"><Icon name="learn" size={17} /><span>배우기</span><i class="live" aria-hidden="true"></i></button>
+        <section class="mod m-insp" aria-label={L("조작판", "Controls")}>
+          <div class="tabs" role="tablist" aria-label={L("모드", "Mode")}>
+            <button role="tab" type="button" data-tab="play" id="tab-play" aria-controls="pane-play"><Icon name="piano" size={17} /><span>{L("연주", "Play")}</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="speak" id="tab-speak" aria-controls="pane-speak"><Icon name="speech" size={17} /><span>{L("말하기", "Speak")}</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="sing" id="tab-sing" aria-controls="pane-sing"><Icon name="music" size={17} /><span>{L("노래", "Sing")}</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="learn" id="tab-learn" aria-controls="pane-learn"><Icon name="learn" size={17} /><span>{L("배우기", "Learn")}</span><i class="live" aria-hidden="true"></i></button>
           </div>
           <div class="panes">
             <div class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
               <div id="vowel-slot"></div>
               <div class="sec">
                 <div class="row between">
-                  <label class="switch"><input id="sustain" type="checkbox" /><span class="sw" aria-hidden="true"></span>숨 계속 내쉬기</label>
-                  <span class="hint">켜 두면 숨도 안 쉬고 계속 내요</span>
+                  <label class="switch"><input id="sustain" type="checkbox" /><span class="sw" aria-hidden="true"></span>{L("숨 계속 내쉬기", "Keep exhaling")}</label>
+                  <span class="hint">{L("켜 두면 숨도 안 쉬고 계속 내요", "Keeps going without ever stopping for breath")}</span>
                 </div>
               </div>
               <div class="sec">
-                <div class="sec-head"><h3>자음</h3><span class="hint">누르고 있다가 떼 보세요 · 침은 안 튀어요</span></div>
-                <div id="cons" class="cons-chart" role="group" aria-label="자음 표: 소리 내는 자리와 방법"></div>
+                <div class="sec-head"><h3>{L("자음", "Consonants")}</h3><span class="hint">{L("누르고 있다가 떼 보세요 · 침은 안 튀어요", "Press and hold, then let go · no spit, promise")}</span></div>
+                <div id="cons" class="cons-chart" role="group" aria-label={L("자음 표: 소리 내는 자리와 방법", "Consonant chart: where and how each sound is made")}></div>
               </div>
               <div class="sec">
                 <div class="sec-head">
-                  <h3>건반</h3>
-                  <span id="reg-now" class="reg-badge" aria-live="off" data-tip="성대가 지금 떠는 방식. 건반 위 보라색 띠가 두성 구간이에요. 올라가다 띠에서 넘어가고, 내려올 때는 조금 더 낮은 음에서 흉성으로 돌아와요">흉성</span>
-                  <div class="octave push" role="group" aria-label="건반 옥타브">
-                    <button id="oct-down" class="icon-btn xs" type="button" aria-label="옥타브 내리기" data-tip="옥타브 내리기 (Z)"><Icon name="minus" size={15} /></button>
+                  <h3>{L("건반", "Keys")}</h3>
+                  <span id="reg-now" class="reg-badge" aria-live="off" data-tip={L("성대가 지금 떠는 방식. 건반 위 보라색 띠가 두성 구간이에요. 올라가다 띠에서 넘어가고, 내려올 때는 조금 더 낮은 음에서 흉성으로 돌아와요", "How the vocal folds are vibrating right now. The purple band over the keys is the head voice range. Going up, the voice flips over inside the band; coming down, it drops back to chest voice a little lower")}>{L("흉성", "Chest voice")}</span>
+                  <div class="octave push" role="group" aria-label={L("건반 옥타브", "Keyboard octave")}>
+                    <button id="oct-down" class="icon-btn xs" type="button" aria-label={L("옥타브 내리기", "Octave down")} data-tip={L("옥타브 내리기 (Z)", "Octave down (Z)")}><Icon name="minus" size={15} /></button>
                     <output id="octave" aria-live="polite">C3–C5</output>
-                    <button id="oct-up" class="icon-btn xs" type="button" aria-label="옥타브 올리기" data-tip="옥타브 올리기 (X)"><Icon name="plus" size={15} /></button>
+                    <button id="oct-up" class="icon-btn xs" type="button" aria-label={L("옥타브 올리기", "Octave up")} data-tip={L("옥타브 올리기 (X)", "Octave up (X)")}><Icon name="plus" size={15} /></button>
                   </div>
                 </div>
-                <div id="piano" class="piano show-keys" aria-label="건반"></div>
+                <div id="piano" class="piano show-keys" aria-label={L("건반", "Piano keys")}></div>
                 <div class="sec-foot">
-                  <span class="hint kbd-only"><kbd>A</kbd>–<kbd>'</kbd> 키로 연주 · <kbd>Z</kbd> <kbd>X</kbd> 옥타브</span>
+                  <span class="hint kbd-only"><kbd>A</kbd>–<kbd>'</kbd>{L(" 키로 연주 · ", " to play · ")}<kbd>Z</kbd> <kbd>X</kbd>{L(" 옥타브", " octave")}</span>
                   <span class="push"></span>
                   <span id="midi-status" class="midi-status"></span>
-                  <button id="midi" type="button" class="btn sm quiet"><Icon name="midi" size={16} /><span>MIDI 연결</span></button>
+                  <button id="midi" type="button" class="btn sm quiet"><Icon name="midi" size={16} /><span>{L("MIDI 연결", "Connect MIDI")}</span></button>
                 </div>
               </div>
               <div class="sec">
                 <div class="sec-head">
-                  <h3>조음 값</h3>
-                  <button id="reset-all" type="button" class="btn xs ghost push" data-tip="모든 값을 지금 목소리의 기본값으로"><Icon name="reset" size={14} />모두 기본값</button>
+                  <h3>{L("조음 값", "Articulation")}</h3>
+                  <button id="reset-all" type="button" class="btn xs ghost push" data-tip={L("모든 값을 지금 목소리의 기본값으로", "Reset every value to this voice's defaults")}><Icon name="reset" size={14} />{L("모두 기본값", "Reset all")}</button>
                 </div>
                 <div id="sliders"></div>
               </div>
@@ -186,93 +200,93 @@ const features = [
 
             <div class="pane" id="pane-speak" role="tabpanel" aria-labelledby="tab-speak" hidden>
               <div class="sec">
-                <div class="field-label"><label for="say">말할 문장</label><span class="hint">한국어 · English · かな</span></div>
+                <div class="field-label"><label for="say">{L("말할 문장", "What to say")}</label><span class="hint">{L("한국어 · English · かな", "English · 한국어 · かな")}</span></div>
                 <div class="editor">
-                  <textarea id="say" rows="3" spellcheck="false">안녕하세요. 저는 공기로 만든 목소리예요.</textarea>
+                  <textarea id="say" rows="3" spellcheck="false">{L("안녕하세요. 저는 공기로 만든 목소리예요.", "Hello. I am a voice made of air.")}</textarea>
                   <div class="editor-foot">
-                    <label class="switch sm" data-tip="국제음성기호로 직접 적어요. 예: ˈhɛloʊ"><input id="say-ipa" type="checkbox" /><span class="sw" aria-hidden="true"></span>IPA로 입력</label>
+                    <label class="switch sm" data-tip={L("국제음성기호로 직접 적어요. 예: ˈhɛloʊ", "Write it yourself in the International Phonetic Alphabet. E.g. ˈhɛloʊ")}><input id="say-ipa" type="checkbox" /><span class="sw" aria-hidden="true"></span>{L("IPA로 입력", "IPA input")}</label>
                   </div>
                 </div>
-                <div id="say-examples" class="examples" role="group" aria-label="예문"></div>
+                <div id="say-examples" class="examples" role="group" aria-label={L("예문", "Examples")}></div>
                 <div class="transport">
-                  <button id="say-go" type="button" class="btn primary"><Icon name="play" size={15} />말하기<span class="kbd-hint kbd-only" data-mod-enter>⌘↵</span></button>
-                  <button id="say-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>
-                  <button id="say-video" type="button" class="btn" data-tip="말하는 단면도를 소리와 함께 영상으로 만들어요. 다 되면 저장하거나 공유할 수 있어요"><Icon name="film" size={16} />영상</button>
+                  <button id="say-go" type="button" class="btn primary"><Icon name="play" size={15} />{L("말하기", "Speak")}<span class="kbd-hint kbd-only" data-mod-enter>⌘↵</span></button>
+                  <button id="say-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />{L("멈춤", "Stop")}</button>
+                  <button id="say-video" type="button" class="btn" data-tip={L("말하는 단면도를 소리와 함께 영상으로 만들어요. 다 되면 저장하거나 공유할 수 있어요", "Makes a video of the talking cross-section, with sound. When it's done you can save or share it")}><Icon name="film" size={16} />{L("영상", "Video")}</button>
                   <span class="grow"></span>
-                  <label class="switch sm" data-tip="재생이 끝나면 WAV 파일로 내려받아요"><input id="say-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>WAV 저장</label>
-                  <button id="say-share" type="button" class="icon-btn bordered sm" aria-label="링크 복사" data-tip="문장과 목소리를 담은 링크 복사"><Icon name="link" size={16} /></button>
+                  <label class="switch sm" data-tip={L("재생이 끝나면 WAV 파일로 내려받아요", "Downloads a WAV file when playback ends")}><input id="say-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>{L("WAV 저장", "Save WAV")}</label>
+                  <button id="say-share" type="button" class="icon-btn bordered sm" aria-label={L("링크 복사", "Copy link")} data-tip={L("문장과 목소리를 담은 링크 복사", "Copy a link with the sentence and voice")}><Icon name="link" size={16} /></button>
                 </div>
                 <div class="opts">
-                  <label class="opt">빠르기 <output id="say-rate-out"></output><input id="say-rate" type="range" min="0.5" max="1.8" step="0.05" value="1" /></label>
-                  <label class="opt">억양 폭 <output id="say-expr-out"></output><input id="say-expr" type="range" min="0" max="2" step="0.05" value="1" /></label>
+                  <label class="opt">{L("빠르기", "Speed")} <output id="say-rate-out"></output><input id="say-rate" type="range" min="0.5" max="1.8" step="0.05" value="1" /></label>
+                  <label class="opt">{L("억양 폭", "Intonation range")} <output id="say-expr-out"></output><input id="say-expr" type="range" min="0" max="2" step="0.05" value="1" /></label>
                 </div>
               </div>
               <div class="sec">
-                <div class="sec-head"><h3>발음과 시간표</h3></div>
+                <div class="sec-head"><h3>{L("발음과 시간표", "Pronunciation and timeline")}</h3></div>
                 <div class="pron-box">
-                  <div class="pron-row"><span class="tag">실제 발음</span><span id="say-pron" class="pron">—</span></div>
-                  <ul id="say-rules" class="rules" aria-label="적용된 발음 규칙"></ul>
+                  <div class="pron-row"><span class="tag">{L("실제 발음", "As spoken")}</span><span id="say-pron" class="pron">—</span></div>
+                  <ul id="say-rules" class="rules" aria-label={L("적용된 발음 규칙", "Pronunciation rules applied")}></ul>
                   <p id="say-info" class="hint" aria-live="polite"></p>
                 </div>
-                <div class="cv-box"><canvas id="timeline" class="cv-timeline" role="img" aria-label="음소 시간표와 억양 곡선"></canvas></div>
-                <p class="cv-cap">막대 하나가 음소 하나예요. 눌러 보면 어디서 어떻게 소리 나는지 알려 줘요. 초록 선은 음높이예요.</p>
+                <div class="cv-box"><canvas id="timeline" class="cv-timeline" role="img" aria-label={L("음소 시간표와 억양 곡선", "Phoneme timeline and intonation curve")}></canvas></div>
+                <p class="cv-cap">{L("막대 하나가 음소 하나예요. 눌러 보면 어디서 어떻게 소리 나는지 알려 줘요. 초록 선은 음높이예요.", "Each bar is one phoneme. Press one to see where and how it's made. The green line is pitch.")}</p>
               </div>
             </div>
 
             <div class="pane" id="pane-sing" role="tabpanel" aria-labelledby="tab-sing" hidden>
               <div class="sec">
-                <div class="field-label"><label for="song">노래</label></div>
+                <div class="field-label"><label for="song">{L("노래", "Song")}</label></div>
                 <div class="song-pick"><select id="song"></select><span id="song-credit" class="credit"></span></div>
                 <div class="field" style="margin-top: 14px">
-                  <div class="field-label"><label for="song-lyrics">가사</label><span class="hint">음표 하나에 한 글자 · <code>-</code> 앞 모음 늘이기</span></div>
+                  <div class="field-label"><label for="song-lyrics">{L("가사", "Lyrics")}</label><span class="hint">{L("음표 하나에 한 글자 · ", "One syllable per note · ")}<code>-</code>{L(" 앞 모음 늘이기", " holds the vowel before it")}</span></div>
                   <textarea id="song-lyrics" rows="2" spellcheck="false"></textarea>
                 </div>
                 <div class="field">
-                  <div class="field-label"><label for="song-notes">음표</label><span class="hint">C4 = 가온 도 · <code>:2</code> 두 박 · <code>R</code> 쉼표</span></div>
+                  <div class="field-label"><label for="song-notes">{L("음표", "Notes")}</label><span class="hint">{L("C4 = 가온 도 · ", "C4 = middle C · ")}<code>:2</code>{L(" 두 박 · ", " two beats · ")}<code>R</code>{L(" 쉼표", " rest")}</span></div>
                   <textarea id="song-notes" rows="3" class="mono" spellcheck="false"></textarea>
                 </div>
                 <div class="opts">
-                  <label class="opt">빠르기 <output id="song-bpm-out"></output><input id="song-bpm" type="range" min="50" max="180" step="1" value="100" /></label>
-                  <label class="opt">조옮김 <output id="song-tr-out"></output><input id="song-tr" type="range" min="-12" max="12" step="1" value="0" /></label>
-                  <label class="opt">비브라토 <output id="song-vib-out"></output><input id="song-vib" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
+                  <label class="opt">{L("빠르기", "Tempo")} <output id="song-bpm-out"></output><input id="song-bpm" type="range" min="50" max="180" step="1" value="100" /></label>
+                  <label class="opt">{L("조옮김", "Transpose")} <output id="song-tr-out"></output><input id="song-tr" type="range" min="-12" max="12" step="1" value="0" /></label>
+                  <label class="opt">{L("비브라토", "Vibrato")} <output id="song-vib-out"></output><input id="song-vib" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
                 </div>
                 <div class="duet" role="group" aria-labelledby="duet-label">
-                  <span class="duet-label" id="duet-label">두 번째 목소리</span>
+                  <span class="duet-label" id="duet-label">{L("두 번째 목소리", "Second voice")}</span>
                   <div class="seg duet-mode" id="duet-mode">
-                    <button type="button" data-duet="none" aria-pressed="true">혼자</button>
-                    <button type="button" data-duet="third" aria-pressed="false" data-tip="가락보다 음계로 세 칸 위(또는 옥타브를 옮겨 여섯 칸 아래)를 함께 불러요">3도</button>
-                    <button type="button" data-duet="sixth" aria-pressed="false" data-tip="가락보다 음계로 여섯 칸 아래(또는 세 칸 위)를 함께 불러요">6도</button>
-                    <button type="button" data-duet="octave" aria-pressed="false" data-tip="같은 가락을 옥타브 떨어져서 불러요">옥타브</button>
-                    <button type="button" data-duet="canon" aria-pressed="false" data-tip="같은 가락을 두 마디 늦게 들어가요. 돌림노래로 만든 곡에서만 돼요">돌림</button>
+                    <button type="button" data-duet="none" aria-pressed="true">{L("혼자", "Solo")}</button>
+                    <button type="button" data-duet="third" aria-pressed="false" data-tip={L("가락보다 음계로 세 칸 위(또는 옥타브를 옮겨 여섯 칸 아래)를 함께 불러요", "Sings along a third above the melody in the scale (or, moved down an octave, a sixth below)")}>{L("3도", "Third")}</button>
+                    <button type="button" data-duet="sixth" aria-pressed="false" data-tip={L("가락보다 음계로 여섯 칸 아래(또는 세 칸 위)를 함께 불러요", "Sings along a sixth below the melody in the scale (or a third above)")}>{L("6도", "Sixth")}</button>
+                    <button type="button" data-duet="octave" aria-pressed="false" data-tip={L("같은 가락을 옥타브 떨어져서 불러요", "Sings the same melody an octave apart")}>{L("옥타브", "Octave")}</button>
+                    <button type="button" data-duet="canon" aria-pressed="false" data-tip={L("같은 가락을 두 마디 늦게 들어가요. 돌림노래로 만든 곡에서만 돼요", "Comes in with the same melody two bars late. Only works for songs written as a round")}>{L("돌림", "Round")}</button>
                   </div>
-                  <select id="duet-voice" aria-label="두 번째 목소리" hidden></select>
+                  <select id="duet-voice" aria-label={L("두 번째 목소리", "Second voice")} hidden></select>
                 </div>
                 <div class="transport">
-                  <button id="song-go" type="button" class="btn primary"><Icon name="play" size={15} />부르기</button>
-                  <button id="song-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />멈춤</button>
-                  <button id="song-video" type="button" class="btn" data-tip="노래하는 단면도를 소리와 함께 영상으로 만들어요"><Icon name="film" size={16} />영상</button>
+                  <button id="song-go" type="button" class="btn primary"><Icon name="play" size={15} />{L("부르기", "Sing")}</button>
+                  <button id="song-stop" type="button" class="btn" disabled><Icon name="stop" size={14} />{L("멈춤", "Stop")}</button>
+                  <button id="song-video" type="button" class="btn" data-tip={L("노래하는 단면도를 소리와 함께 영상으로 만들어요", "Makes a video of the singing cross-section, with sound")}><Icon name="film" size={16} />{L("영상", "Video")}</button>
                   <span class="grow"></span>
-                  <label class="switch sm" data-tip="노래가 끝나면 WAV 파일로 내려받아요"><input id="song-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>WAV 저장</label>
+                  <label class="switch sm" data-tip={L("노래가 끝나면 WAV 파일로 내려받아요", "Downloads a WAV file when the song ends")}><input id="song-rec" type="checkbox" /><span class="sw" aria-hidden="true"></span>{L("WAV 저장", "Save WAV")}</label>
                 </div>
                 <p id="song-msg" class="hint" aria-live="polite" style="margin: 10px 0 0"></p>
               </div>
               <div class="sec">
-                <div class="sec-head"><h3>피아노 롤</h3><span class="hint">재생 위치를 따라 넘어가요</span></div>
-                <div class="cv-box"><canvas id="roll" class="cv-roll" role="img" aria-label="음표와 가사 피아노 롤"></canvas></div>
+                <div class="sec-head"><h3>{L("피아노 롤", "Piano roll")}</h3><span class="hint">{L("재생 위치를 따라 넘어가요", "Scrolls along with playback")}</span></div>
+                <div class="cv-box"><canvas id="roll" class="cv-roll" role="img" aria-label={L("음표와 가사 피아노 롤", "Piano roll of notes and lyrics")}></canvas></div>
               </div>
             </div>
 
             <div class="pane" id="pane-learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
-              <div class="seg course-pick" id="course-pick" role="group" aria-label="강의 과정">
-                <button type="button" data-course="science" aria-pressed="true"><Icon name="learn" size={14} />목소리의 원리</button>
-                <button type="button" data-course="vocal" aria-pressed="false"><Icon name="mic" size={14} />보컬 트레이닝</button>
+              <div class="seg course-pick" id="course-pick" role="group" aria-label={L("강의 과정", "Course")}>
+                <button type="button" data-course="science" aria-pressed="true"><Icon name="learn" size={14} />{L("목소리의 원리", "How voice works")}</button>
+                <button type="button" data-course="vocal" aria-pressed="false"><Icon name="mic" size={14} />{L("보컬 트레이닝", "Vocal training")}</button>
               </div>
               <div class="course">
                 <span class="course-count" id="lesson-count">1 / 10</span>
-                <nav id="lessons" class="steps-bar" aria-label="강의 진행"></nav>
+                <nav id="lessons" class="steps-bar" aria-label={L("강의 진행", "Lesson progress")}></nav>
               </div>
               <p class="course-stats" id="course-stats" hidden></p>
-              <select id="lesson-pick" class="lesson-pick" aria-label="강의 고르기"></select>
+              <select id="lesson-pick" class="lesson-pick" aria-label={L("강의 고르기", "Pick a lesson")}></select>
               <article id="lesson" class="lesson" aria-live="polite"></article>
             </div>
           </div>
@@ -281,50 +295,50 @@ const features = [
         <div class="views" id="views">
           <figure class="mod m-vowel" id="m-vowel">
             <header class="mod-head">
-              <h2>모음 지도</h2>
-              <button class="icon-btn xs tip-btn" type="button" aria-label="모음 지도 설명" data-tip="누르고 끌면 혀와 입술이 그 모음으로 움직여요. 붉은 점은 지금 소리에서 계산한 실제 F1·F2예요. 초점을 두고 방향키로도 움직일 수 있어요."><Icon name="info" size={15} /></button>
-              <div class="mod-actions"><label class="switch sm"><input id="vowels-all" type="checkbox" /><span class="sw" aria-hidden="true"></span>외국어 모음</label></div>
+              <h2>{L("모음 지도", "Vowel map")}</h2>
+              <button class="icon-btn xs tip-btn" type="button" aria-label={L("모음 지도 설명", "About the vowel map")} data-tip={L("누르고 끌면 혀와 입술이 그 모음으로 움직여요. 붉은 점은 지금 소리에서 계산한 실제 F1·F2예요. 초점을 두고 방향키로도 움직일 수 있어요.", "Press and drag to move the tongue and lips to that vowel. The red dot is the actual F1 and F2 measured from the current sound. You can also focus the map and use the arrow keys.")}><Icon name="info" size={15} /></button>
+              <div class="mod-actions"><label class="switch sm"><input id="vowels-all" type="checkbox" /><span class="sw" aria-hidden="true"></span>{L("외국어 모음", "More vowels")}</label></div>
             </header>
             <div class="mod-body">
-              <canvas id="vowelmap" tabindex="0" role="application" aria-label="모음 지도. 누르거나 방향키로 움직이면 그 모음 소리가 나요"></canvas>
-              <div class="coach" id="coach" hidden><Icon name="pointer" size={16} />누르고 끌어서 모음을 내 보세요</div>
+              <canvas id="vowelmap" tabindex="0" role="application" aria-label={L("모음 지도. 누르거나 방향키로 움직이면 그 모음 소리가 나요", "Vowel map. Press it or move with the arrow keys to hear that vowel")}></canvas>
+              <div class="coach" id="coach" hidden><Icon name="pointer" size={16} />{L("누르고 끌어서 모음을 내 보세요", "Press and drag to make a vowel")}</div>
             </div>
           </figure>
           <figure class="mod m-glottis">
             <header class="mod-head">
-              <h2>성문 흐름</h2>
-              <button class="icon-btn xs tip-btn" type="button" aria-label="성문 흐름 설명" data-tip="성대 사이로 지나는 공기의 양이에요. 봉우리 하나가 성대가 한 번 열린 순간이고, 음이 높을수록 봉우리가 촘촘해요. 성대 주기에 맞춰 세워 두고, 점은 단면도의 '위에서 본 성대'가 지금 보여 주는 순간이에요."><Icon name="info" size={15} /></button>
+              <h2>{L("성문 흐름", "Glottal flow")}</h2>
+              <button class="icon-btn xs tip-btn" type="button" aria-label={L("성문 흐름 설명", "About glottal flow")} data-tip={L("성대 사이로 지나는 공기의 양이에요. 봉우리 하나가 성대가 한 번 열린 순간이고, 음이 높을수록 봉우리가 촘촘해요. 성대 주기에 맞춰 세워 두고, 점은 단면도의 '위에서 본 성대'가 지금 보여 주는 순간이에요.", "How much air is passing between the vocal folds. Each hump is one opening of the folds, and the higher the note, the closer together the humps. The trace is locked to the fold cycle, and the dot marks the moment that \"Vocal folds from above\" in the section view is showing.")}><Icon name="info" size={15} /></button>
             </header>
-            <div class="mod-body"><canvas id="glottis" role="img" aria-label="성대 사이로 흐르는 공기의 파형"></canvas></div>
+            <div class="mod-body"><canvas id="glottis" role="img" aria-label={L("성대 사이로 흐르는 공기의 파형", "Waveform of the air flowing between the vocal folds")}></canvas></div>
           </figure>
         </div>
 
         <div class="scopes">
           <figure class="mod m-spectrum">
             <header class="mod-head">
-              <h2>스펙트럼</h2>
-              <span class="legend"><span><i class="lg-ink"></i>나온 소리</span><span><i class="lg-accent"></i>성도 필터</span><span><i class="lg-formant"></i>포먼트</span></span>
+              <h2>{L("스펙트럼", "Spectrum")}</h2>
+              <span class="legend"><span><i class="lg-ink"></i>{L("나온 소리", "Output")}</span><span><i class="lg-accent"></i>{L("성도 필터", "Vocal tract filter")}</span><span><i class="lg-formant"></i>{L("포먼트", "Formants")}</span></span>
             </header>
-            <div class="mod-body"><canvas id="spectrum" role="img" aria-label="주파수 스펙트럼과 성도 필터 응답"></canvas></div>
+            <div class="mod-body"><canvas id="spectrum" role="img" aria-label={L("주파수 스펙트럼과 성도 필터 응답", "Frequency spectrum and vocal tract filter response")}></canvas></div>
           </figure>
           <figure class="mod m-spectro">
             <header class="mod-head">
-              <h2>스펙트로그램</h2>
-              <span class="legend"><span>0–5 kHz · 시간이 왼쪽으로 흘러요</span></span>
+              <h2>{L("스펙트로그램", "Spectrogram")}</h2>
+              <span class="legend"><span>{L("0–5 kHz · 시간이 왼쪽으로 흘러요", "0–5 kHz · time flows to the left")}</span></span>
             </header>
-            <div class="mod-body"><canvas id="spectrogram" role="img" aria-label="시간에 따른 주파수 그림"></canvas></div>
+            <div class="mod-body"><canvas id="spectrogram" role="img" aria-label={L("시간에 따른 주파수 그림", "Frequencies over time")}></canvas></div>
           </figure>
         </div>
       </div>
     </div>
-    <noscript><p class="quick">이 실험실은 자바스크립트와 Web Audio가 필요해요. 지금은 숨죽이고 있어요. 아래에서 원리를 읽어 볼 수 있어요.</p></noscript>
+    <noscript><p class="quick">{L("이 실험실은 자바스크립트와 Web Audio가 필요해요. 지금은 숨죽이고 있어요. 아래에서 원리를 읽어 볼 수 있어요.", "This lab needs JavaScript and Web Audio. For now it's holding its breath. You can still read how it all works below.")}</p></noscript>
   </section>
 
   <section class="section wrap" aria-labelledby="h-how">
     <div class="section-head">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>음원–필터 이론</p>
-      <h2 id="h-how" class="section-title">목소리가 만들어지는 세 단계</h2>
-      <p class="section-lede">숨이 에너지를 대고, 성대가 그 흐름을 잘게 끊어 음원을 만들고, 목·입·코의 관이 필터가 되어 모음을 빚어요.</p>
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("음원–필터 이론", "Source–filter theory")}</p>
+      <h2 id="h-how" class="section-title">{L("목소리가 만들어지는 세 단계", "Three steps from breath to voice")}</h2>
+      <p class="section-lede">{L("숨이 에너지를 대고, 성대가 그 흐름을 잘게 끊어 음원을 만들고, 목·입·코의 관이 필터가 되어 모음을 빚어요.", "Breath supplies the energy, the vocal folds chop that flow into a source sound, and the tube of throat, mouth and nose acts as a filter that shapes the vowels.")}</p>
     </div>
     <ol class="flow">
       <li>
@@ -344,15 +358,15 @@ const features = [
             <path d="M180 96V22" stroke="var(--accent)" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round" />
             <path d="M172 26l8-10 8 10" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
             <g font-family="var(--font-mono)" font-size="11" fill="var(--muted)">
-              <text x="276" y="62">폐 압력</text>
-              <text x="276" y="80" fill="var(--accent-text)" font-weight="700">≈10 cmH₂O</text>
+              <text x={L("276", "272")} y="62">{L("폐 압력", "Lung pressure")}</text>
+              <text x={L("276", "272")} y="80" fill="var(--accent-text)" font-weight="700">≈10 cmH₂O</text>
             </g>
             <path d="M268 70h-14" stroke="var(--line-strong)" stroke-width="1.2" stroke-dasharray="2 3" />
           </svg>
         </span>
-        <span class="k"><b>1</b>에너지</span>
-        <h3>숨 — 폐가 밀어 올리는 공기</h3>
-        <p>폐가 공기를 밀어 올려요. 세게 밀수록 소리가 커지고, 이 압력이 모든 소리의 원료예요.</p>
+        <span class="k"><b>1</b>{L("에너지", "Energy")}</span>
+        <h3>{L("숨 — 폐가 밀어 올리는 공기", "Breath — air pushed up by the lungs")}</h3>
+        <p>{L("폐가 공기를 밀어 올려요. 세게 밀수록 소리가 커지고, 이 압력이 모든 소리의 원료예요.", "The lungs push air upward. The harder they push, the louder the sound. This pressure is the raw material for every sound you make.")}</p>
       </li>
       <li>
         <span class="art" aria-hidden="true">
@@ -372,13 +386,13 @@ const features = [
             <path d="M216 52v-6M266 52v-6M216 49h50" stroke="var(--muted)" stroke-width="1.2" fill="none" />
             <g font-family="var(--font-mono)" font-size="11" fill="var(--muted)">
               <text x="241" y="38" text-anchor="middle">1 / f₀</text>
-              <text x="178" y="150">성문 흐름 →</text>
+              <text x="178" y="150">{L("성문 흐름 →", "Glottal flow →")}</text>
             </g>
           </svg>
         </span>
-        <span class="k"><b>2</b>음원</span>
-        <h3>성대 — 공기를 잘게 끊는 문</h3>
-        <p>성대가 1초에 수백 번 열리고 닫히며 공기를 잘게 끊어요. 끊는 빠르기가 음높이, 끊는 모양이 목소리의 색이에요.</p>
+        <span class="k"><b>2</b>{L("음원", "Source")}</span>
+        <h3>{L("성대 — 공기를 잘게 끊는 문", "Vocal folds — a gate that chops the air")}</h3>
+        <p>{L("성대가 1초에 수백 번 열리고 닫히며 공기를 잘게 끊어요. 끊는 빠르기가 음높이, 끊는 모양이 목소리의 색이에요.", "The vocal folds open and close hundreds of times a second, chopping the air into puffs. How fast they chop sets the pitch. How they chop sets the color of the voice.")}</p>
       </li>
       <li>
         <span class="art" aria-hidden="true">
@@ -397,17 +411,17 @@ const features = [
             </g>
           </svg>
         </span>
-        <span class="k"><b>3</b>필터</span>
-        <h3>성도 — 소리를 거르는 관</h3>
-        <p>목·입·코가 만든 관이 어떤 높이는 키우고 어떤 높이는 줄여요. 혀와 입술로 관 모양을 바꾸면 ㅏ·ㅣ·ㅜ가 갈라져요.</p>
+        <span class="k"><b>3</b>{L("필터", "Filter")}</span>
+        <h3>{L("성도 — 소리를 거르는 관", "Vocal tract — a tube that filters the sound")}</h3>
+        <p>{L("목·입·코가 만든 관이 어떤 높이는 키우고 어떤 높이는 줄여요. 혀와 입술로 관 모양을 바꾸면 ㅏ·ㅣ·ㅜ가 갈라져요.", "The tube formed by the throat, mouth and nose boosts some frequencies and damps others. Reshape it with your tongue and lips and \"ah\", \"ee\" and \"oo\" go their separate ways.")}</p>
       </li>
     </ol>
   </section>
 
   <section class="section wrap" aria-labelledby="h-feat">
     <div class="section-head">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>기능</p>
-      <h2 id="h-feat" class="section-title">숨으로 할 수 있는 것</h2>
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("기능", "Features")}</p>
+      <h2 id="h-feat" class="section-title">{L("숨으로 할 수 있는 것", "What you can do with Soom")}</h2>
     </div>
     <div class="feature-grid">
       {features.map((f) => (
@@ -423,32 +437,32 @@ const features = [
 
   <section class="section wrap" aria-labelledby="h-faq">
     <div class="section-head">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>도움말</p>
-      <h2 id="h-faq" class="section-title">자주 묻는 질문</h2>
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("도움말", "Help")}</p>
+      <h2 id="h-faq" class="section-title">{L("자주 묻는 질문", "Frequently asked questions")}</h2>
     </div>
     <div class="faq-list">
       {faq.map(([q, a]) => (<details class="qa"><summary>{q}<Icon name="chevronDown" size={18} class="chev" /></summary><p>{a}</p></details>))}
     </div>
-    <p class="more">어떻게 계산하는지 더 알고 싶다면 <a href="/how/">원리와 참고 문헌</a>을 읽어 보세요.</p>
+    <p class="more">{L("어떻게 계산하는지 더 알고 싶다면 ", "Curious about the math? Read ")}<a href={P("/how/")}>{L("원리와 참고 문헌", "How it works, with references")}</a>{L("을 읽어 보세요.", ".")}</p>
   </section>
 
   <dialog id="keys" class="dialog" aria-labelledby="keys-title">
     <div class="dialog-head">
-      <h2 id="keys-title"><Icon name="keyboard" size={19} />단축키</h2>
-      <form method="dialog"><button class="icon-btn sm" aria-label="닫기"><Icon name="close" size={17} /></button></form>
+      <h2 id="keys-title"><Icon name="keyboard" size={19} />{L("단축키", "Keyboard shortcuts")}</h2>
+      <form method="dialog"><button class="icon-btn sm" aria-label={L("닫기", "Close")}><Icon name="close" size={17} /></button></form>
     </div>
     <div class="dialog-body">
       <table class="keys-table">
-        <tr><th colspan="2">연주</th></tr>
-        <tr><td>건반 연주 (흰건반 · 검은건반)</td><td><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>… · <kbd>W</kbd><kbd>E</kbd><kbd>T</kbd>…</td></tr>
-        <tr><td>옥타브 내리기 · 올리기</td><td><kbd>Z</kbd><kbd>X</kbd></td></tr>
-        <tr><td>모음 지도에서 혀 움직이기 (지도에 초점)</td><td><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></td></tr>
-        <tr><td>조음 값을 기본값으로</td><td>슬라이더 두 번 누르기</td></tr>
-        <tr><th colspan="2">말하기 · 노래</th></tr>
-        <tr><td>문장 말하기</td><td><kbd data-mod>⌘</kbd><kbd>Enter</kbd></td></tr>
-        <tr><td>재생 · 소리 멈추기</td><td><kbd>Esc</kbd></td></tr>
-        <tr><th colspan="2">화면</th></tr>
-        <tr><td>이 창 열기</td><td><kbd>?</kbd></td></tr>
+        <tr><th colspan="2">{L("연주", "Play")}</th></tr>
+        <tr><td>{L("건반 연주 (흰건반 · 검은건반)", "Play the keys (white · black)")}</td><td><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>… · <kbd>W</kbd><kbd>E</kbd><kbd>T</kbd>…</td></tr>
+        <tr><td>{L("옥타브 내리기 · 올리기", "Octave down · up")}</td><td><kbd>Z</kbd><kbd>X</kbd></td></tr>
+        <tr><td>{L("모음 지도에서 혀 움직이기 (지도에 초점)", "Move the tongue on the vowel map (map focused)")}</td><td><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></td></tr>
+        <tr><td>{L("조음 값을 기본값으로", "Reset an articulation value")}</td><td>{L("슬라이더 두 번 누르기", "Double-click the slider")}</td></tr>
+        <tr><th colspan="2">{L("말하기 · 노래", "Speak · Sing")}</th></tr>
+        <tr><td>{L("문장 말하기", "Speak the sentence")}</td><td><kbd data-mod>⌘</kbd><kbd>Enter</kbd></td></tr>
+        <tr><td>{L("재생 · 소리 멈추기", "Stop playback and sound")}</td><td><kbd>Esc</kbd></td></tr>
+        <tr><th colspan="2">{L("화면", "General")}</th></tr>
+        <tr><td>{L("이 창 열기", "Open this window")}</td><td><kbd>?</kbd></td></tr>
       </table>
     </div>
   </dialog>

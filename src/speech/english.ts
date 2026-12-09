@@ -40,6 +40,11 @@ const DICT: Record<string, string> = {
   auld: "ɔld", acquaintance: "əˈkweɪntəns", forgot: "fɚˈɡɑt", never: "ˈnɛvɚ", brought: "bɹɔt", mind: "maɪnd",
   lang: "læŋ", syne: "saɪn", jo: "dʒoʊ", "we'll": "wil", tak: "tɑk", cup: "kʌp", o: "oʊ", kindness: "ˈkaɪndnəs",
   yet: "jɛt",
+  // 철자 규칙으로는 틀리게 읽는 흔한 낱말
+  hundred: "ˈhʌndɹəd", then: "ðɛn", head: "hɛd", call: "kɔl", try: "tɹaɪ", joke: "dʒoʊk", tell: "tɛl", right: "ɹaɪt",
+  said: "sɛd", says: "sɛz", done: "dʌn",
+  give: "ɡɪv", live: "lɪv", put: "pʊt", full: "fʊl", pull: "pʊl", ball: "bɔl", walk: "wɔk", eye: "aɪ",
+  lungs: "lʌŋz", math: "mæθ",
 };
 
 // 철자 규칙: [패턴, IPA]. 앞에서부터 길게 맞는 것을 고른다
@@ -66,6 +71,8 @@ function bySpelling(word: string): string {
   let rest = word;
   while (rest.length) {
     let hit = false;
+    // 끝의 -le는 자음 뒤에서만 [əl](little), 모음 뒤면 마법의 e와 함께 [l](smile, mile)
+    if (rest === "le" && /[aeiouy]$/.test(word.slice(0, word.length - 2))) { ipa += "l"; break; }
     for (const [re, out] of RULES) {
       const m = rest.match(re);
       if (m) {
@@ -82,6 +89,56 @@ function bySpelling(word: string): string {
   return vowels && vowels.length > 1 ? "ˈ" + ipa : ipa;
 }
 
+// ─── 굴절 어미: -s/-es, -ed, -ing ───
+// 사전에 없는 낱말이면 어간을 사전·철자 규칙으로 읽고, 어미는 어간의 끝소리에 맞춰 붙인다
+// (picked [t], loved [d], wanted [ɪd] · cats [s], dogs [z], buses [ɪz] · moving [ɪŋ])
+const VOWEL_LETTER = /[aeiouy]/;
+const SIBILANT = /(s|z|ʃ|ʒ)$/;
+const VOICELESS = /[ptkfθsʃ]$/;
+const stressed = (ipa: string) => {
+  const v = ipa.match(/[iɪeɛæɑɔoʊuʌəɚaɝ]+/g);
+  return v && v.length > 1 && !ipa.includes("ˈ") ? "ˈ" + ipa : ipa;
+};
+/** 어간 철자 후보: 그대로, 끝 e를 되살린 것(saved → save), 겹자음을 하나로(stopped → stop) */
+function stems(stem: string): string[] {
+  const out = [stem, stem + "e"];
+  if (/([bdfgklmnprtvz])\1$/.test(stem)) out.push(stem.slice(0, -1));
+  return out;
+}
+/** 사전에 있는 어간을 먼저, 없으면 철자 규칙으로. 철자로 읽을 때는 끝 e가 빠진 꼴(pickl·danc·sav)이면 e를 붙여 읽는다 */
+function readStem(stem: string): string | null {
+  for (const c of stems(stem)) if (DICT[c]) return DICT[c];
+  if (!VOWEL_LETTER.test(stem)) return null;
+  // 겹자음이면 짧은 모음(stopped ← stop), 한 음절에 자음 하나로 끝나면 끝 e가 있던 낱말(hoped ← hope, saved ← save)
+  const st = /([bdfgklmnprtvz])\1$/.test(stem) && !/(ll|ss|zz|ff)$/.test(stem) ? stem.slice(0, -1)
+    : /(?:[^aeiou]l|[cgv]|[^aeiou]u)$/.test(stem) || /^[^aeiou]*[aeiou][^aeiouwxy]$/.test(stem) ? stem + "e" : stem;
+  return bySpelling(st).replace(/^ˈ/, "");
+}
+function inflected(w: string): string | null {
+  let m: RegExpMatchArray | null;
+  // -ed: bed·red·need·hundred 같은 낱말은 어미가 아니다
+  if ((m = w.match(/^(.{2,})ed$/)) && !/eed$/.test(w) && VOWEL_LETTER.test(m[1].replace(/y$/, ""))) {
+    const base = readStem(m[1]);
+    if (base) return stressed(base + (/[td]$/.test(base) ? "ɪd" : VOICELESS.test(base) ? "t" : "d"));
+  }
+  // -ing: thing·king·bring·string은 어간에 모음이 없어 걸러진다
+  if ((m = w.match(/^(.{2,})ing$/)) && VOWEL_LETTER.test(m[1])) {
+    const base = readStem(m[1]);
+    if (base) return stressed(base + "ɪŋ");
+  }
+  // -es: 치찰음 철자 뒤(buses·wishes·boxes·churches)
+  if ((m = w.match(/^(.{2,}(?:s|sh|ch|x|z))es$/))) {
+    const base = DICT[m[1]] ?? (VOWEL_LETTER.test(m[1]) ? bySpelling(m[1]).replace(/^ˈ/, "") : null);
+    if (base) return stressed(base + "ɪz");
+  }
+  // -s: glass·bus·this·gas처럼 s로 끝나는 낱말은 걸러 낸다
+  if ((m = w.match(/^(.{2,})s$/)) && !/(ss|us|is|as|os)$/.test(w)) {
+    const base = DICT[m[1]] ?? (VOWEL_LETTER.test(m[1]) ? bySpelling(m[1]).replace(/^ˈ/, "") : null);
+    if (base) return stressed(base + (SIBILANT.test(base) ? "ɪz" : VOICELESS.test(base) ? "s" : "z"));
+  }
+  return null;
+}
+
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
 export function englishToIpa(text: string): string {
@@ -90,7 +147,7 @@ export function englishToIpa(text: string): string {
     .replace(/\d/g, (d) => ` ${ONES[+d]} `)
     .split(/[^a-z']+/)
     .filter(Boolean)
-    .map((w) => DICT[w] ?? DICT[w.replace(/'s$/, "")] ?? bySpelling(w.replace(/'/g, "")))
+    .map((w) => DICT[w] ?? DICT[w.replace(/'s$/, "")] ?? inflected(w.replace(/'/g, "")) ?? bySpelling(w.replace(/'/g, "")))
     .join(" ");
 }
 

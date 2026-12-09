@@ -9,6 +9,7 @@ import { hzToMidi, noteName } from "../speech/songs.ts";
 import { audio } from "./audio.ts";
 import { ensureAudio, on, setParams, soundOff, stopPlayback, ui } from "./studio.ts";
 import { toast } from "./ui.ts";
+import { L } from "../i18n.ts";
 
 interface State {
   stream: MediaStream;
@@ -59,7 +60,7 @@ export async function startMic(quiet = false) {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     } catch (err) {
       const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
-      toast(denied ? "마이크를 쓸 수 없어요. 주소창의 마이크 권한을 허용해 주세요" : "마이크를 찾지 못했어요", "err", 4200);
+      toast(denied ? L("마이크를 쓸 수 없어요. 주소창의 마이크 권한을 허용해 주세요", "Can't use the microphone. Allow mic access from the address bar") : L("마이크를 찾지 못했어요", "No microphone found"), "err", 4200);
       return;
     }
     const ctx = audio.ctx;
@@ -145,7 +146,7 @@ export function initMicPanel(btn: HTMLButtonElement, panel: HTMLElement) {
     btn.setAttribute("aria-pressed", String(on));
     panel.hidden = !on;
     document.body.classList.toggle("mic-on", on);
-    if (on && !mic.quiet) toast("듣고 있어요. 아— 이— 우— 하고 길게 내 보세요");
+    if (on && !mic.quiet) toast(L("듣고 있어요. 아— 이— 우— 하고 길게 내 보세요", "Listening. Hold a long ahh, eee, ooo"));
   });
   // 엔진이 소리를 내면 마이크가 그 소리를 듣게 되니 물러난다
   on.sound(() => stopMic(true, "sound"));
@@ -158,8 +159,13 @@ export function initMicPanel(btn: HTMLButtonElement, panel: HTMLElement) {
     const sure = st.mirror.sure;
     const text = [
       fresh ? m!.vowel.label.split("·")[0] : "",
-      fresh ? `${Math.round(m!.f0)} Hz · ${noteName(Math.round(hzToMidi(m!.f0)))}` : mic.level > 0.004 ? "모음을 길게 내 보세요" : "듣고 있어요",
-      sure ? `성도 길이 약 ${st.mirror.length.toFixed(1)} cm${m ? ` · ${nearestVoice(st.mirror.length, m.f0)}에 가까워요` : ""}` : "몸집을 재는 중이에요. 아, 이, 우를 번갈아 내면 빨라요",
+      fresh ? `${Math.round(m!.f0)} Hz · ${noteName(Math.round(hzToMidi(m!.f0)))}` : mic.level > 0.004 ? L("모음을 길게 내 보세요", "Hold a vowel for a while") : L("듣고 있어요", "Listening"),
+      sure
+        ? L(
+            `성도 길이 약 ${st.mirror.length.toFixed(1)} cm${m ? ` · ${nearestVoice(st.mirror.length, m.f0)}에 가까워요` : ""}`,
+            `Vocal tract about ${st.mirror.length.toFixed(1)} cm${m ? ` · closest to ${nearestVoice(st.mirror.length, m.f0)}` : ""}`,
+          )
+        : L("몸집을 재는 중이에요. 아, 이, 우를 번갈아 내면 빨라요", "Sizing you up. Switching between ahh, eee and ooo speeds it up"),
     ];
     const key = text.join("|");
     if (key === shown) return;

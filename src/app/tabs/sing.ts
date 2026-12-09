@@ -10,6 +10,7 @@ import { PHONES, baseSymbol, type Seg } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { alpha, color, surface, FONT, MONO, type Surface } from "../views/canvas.ts";
 import { fillRange } from "../ui.ts";
+import { L } from "../../i18n.ts";
 import { clip } from "../video.ts";
 
 /** 가사를 음절(한국어)·단어(그 밖) 단위의 음소 묶음으로 */
@@ -57,7 +58,7 @@ class Roll {
       g.fillStyle = color("--muted");
       g.font = `500 12.5px ${FONT}`;
       g.textAlign = "center";
-      g.fillText("음표를 적으면 여기에 그려져요. 음치는 없어요", w / 2, h / 2);
+      g.fillText(L("음표를 적으면 여기에 그려져요. 음치는 없어요", "Write some notes and they show up here. Perfect pitch included"), w / 2, h / 2);
       return;
     }
     const ns2 = this.second.filter((n) => n.midi !== null);
@@ -181,8 +182,8 @@ export function initSing() {
   };
   const outs = () => {
     document.getElementById("song-bpm-out")!.textContent = `${bpm.value} BPM`;
-    document.getElementById("song-tr-out")!.textContent = +tr.value === 0 ? "원래 음" : `${+tr.value > 0 ? "+" : ""}${tr.value} 반음`;
-    document.getElementById("song-vib-out")!.textContent = `±${(+vib.value).toFixed(2)} 반음`;
+    document.getElementById("song-tr-out")!.textContent = +tr.value === 0 ? L("원래 음", "Original key") : L(`${+tr.value > 0 ? "+" : ""}${tr.value} 반음`, `${+tr.value > 0 ? "+" : ""}${tr.value} st`);
+    document.getElementById("song-vib-out")!.textContent = L(`±${(+vib.value).toFixed(2)} 반음`, `±${(+vib.value).toFixed(2)} st`);
   };
   const build = () => {
     const { notes, errors } = parseNotes(notesTa.value);
@@ -192,7 +193,11 @@ export function initSing() {
     const withLyrics = notes.map((n) => (n.midi === null ? n : { ...n, lyric: units[u++] }));
     const singing = withLyrics.filter((n) => n.midi !== null).length;
     const sung = units.filter((x) => x !== "-").length;
-    msg.textContent = errors.length ? `읽지 못한 음표: ${errors.slice(0, 5).join(" ")}` : singing !== units.length ? `음표 ${singing}개, 가사 ${units.length}칸 — 개수를 맞추면 더 자연스러워요` : `음표 ${singing}개 · 가사 ${sung}음절`;
+    msg.textContent = errors.length
+      ? L(`읽지 못한 음표: ${errors.slice(0, 5).join(" ")}`, `Couldn't read these notes: ${errors.slice(0, 5).join(" ")}`)
+      : singing !== units.length
+        ? L(`음표 ${singing}개, 가사 ${units.length}칸 — 개수를 맞추면 더 자연스러워요`, `${singing} notes, ${units.length} lyric slots — match the counts for a smoother take`)
+        : L(`음표 ${singing}개 · 가사 ${sung}음절`, `${singing} notes · ${sung} syllables`);
     return { notes: withLyrics, units };
   };
   /** 첫 목소리가 실제로 부르는 음(조옮김과 목소리 옥타브까지 더한 음) */

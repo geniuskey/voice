@@ -2,6 +2,7 @@
 // 기준 모음의 조음값을 거리 가중으로 섞어, 끌면 혀와 입술이 그 모음 쪽으로 움직인다.
 import { ANCHORS, blendVowel, type Anchor } from "../../speech/vowelspace.ts";
 import { alpha, color, surface, FONT, MONO, type Surface } from "./canvas.ts";
+import { L } from "../../i18n.ts";
 
 export { ANCHORS, type Anchor };
 
@@ -99,12 +100,12 @@ export class VowelMap {
     // 방향 안내는 그림 바깥 여백에(모음 이름과 겹치지 않게)
     g.font = `600 10.5px ${FONT}`;
     g.fillStyle = color("--muted");
-    g.fillText("← 혀 앞쪽", b.x0 + 2, b.y0 - 6);
+    g.fillText(L("← 혀 앞쪽", "← Tongue front"), b.x0 + 2, b.y0 - 6);
     g.textAlign = "right";
-    g.fillText("혀 뒤쪽 →", b.x1 - 2, b.y0 - 6);
+    g.fillText(L("혀 뒤쪽 →", "Tongue back →"), b.x1 - 2, b.y0 - 6);
     g.textAlign = "left";
     g.fillStyle = color("--faint");
-    g.fillText("↓ 입을 벌릴수록", b.x0 + 8, b.y1 - 8);
+    g.fillText(L("↓ 입을 벌릴수록", "↓ Mouth more open"), b.x0 + 8, b.y1 - 8);
     // 한국어 모음이 차지하는 공간(모음 사각도)
     const ko = ANCHORS.filter((a) => a.ko);
     const ring = ["i", "e", "a", "ʌ", "o", "u", "ɯ"].map((s) => ko.find((a) => a.sym === s)).filter(Boolean) as Anchor[];
@@ -125,9 +126,11 @@ export class VowelMap {
       const x = this.X(a.F2), y = this.Y(a.F1);
       g.textAlign = "center";
       if (a.ko) {
-        const wide = a.label.length > 1;
+        // 영어 화면에서는 IPA를 크게, 한글은 아래에 작게
+        const main = L(a.label, a.sym), sub = L(`[${a.sym}]`, a.label);
+        const wide = main.length > 1;
         g.font = `700 ${wide ? 12 : 14}px ${FONT}`;
-        const pw = Math.max(26, g.measureText(a.label).width + 12);
+        const pw = Math.max(26, g.measureText(main).width + 12);
         g.beginPath();
         g.roundRect(x - pw / 2, y - 13, pw, 26, 13);
         g.fillStyle = color("--surface");
@@ -136,10 +139,10 @@ export class VowelMap {
         g.lineWidth = 1;
         g.stroke();
         g.fillStyle = color("--ink");
-        g.fillText(a.label, x, y + (wide ? 4.5 : 5));
-        g.font = `500 9.5px ${MONO}`;
+        g.fillText(main, x, y + (wide ? 4.5 : 5));
+        g.font = `500 9.5px ${L(MONO, FONT)}`;
         g.fillStyle = color("--muted");
-        g.fillText(`[${a.sym}]`, x, y + 25);
+        g.fillText(sub, x, y + 25);
       } else {
         g.fillStyle = color("--muted");
         g.font = `500 11px ${MONO}`;
@@ -196,7 +199,7 @@ export class VowelMap {
         g.beginPath(); g.arc(x, y, 8, 0, Math.PI * 2); g.fillStyle = color("--nasal"); g.fill();
         g.strokeStyle = color("--surface"); g.lineWidth = 2; g.stroke();
         g.font = `750 10px ${FONT}`; g.textAlign = "center"; g.fillStyle = color("--surface");
-        g.fillText("나", x, y + 3.5);
+        g.fillText(L("나", "Me"), x, y + 3.5);
       }
     }
     if (this.target) {

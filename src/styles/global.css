@@ -141,10 +141,10 @@ main:focus { outline: none; }
 .logo { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
 .logo:hover { color: var(--ink); }
 .logo .mark { border-radius: 9px; box-shadow: var(--shadow-sm); }
-.logo-word { font-weight: 800; font-size: 21px; letter-spacing: -0.04em; line-height: 1; }
+.logo-word { font-weight: 800; font-size: 21px; letter-spacing: -0.04em; line-height: 1; white-space: nowrap; }
 .logo-tag { font-size: 12.5px; font-weight: 600; color: var(--muted); padding-left: 10px; border-left: 1px solid var(--line-strong); line-height: 1.1; }
 .nav { display: flex; gap: 2px; margin-left: auto; }
-.nav a { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; padding: 7px 12px; border-radius: 10px; font-weight: 650; font-size: 14.5px; color: var(--muted); transition: color 0.15s, background 0.15s; }
+.nav a { white-space: nowrap; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; padding: 7px 12px; border-radius: 10px; font-weight: 650; font-size: 14.5px; color: var(--muted); transition: color 0.15s, background 0.15s; }
 .nav a .ic { opacity: 0.85; }
 .nav a:hover { color: var(--ink); background: color-mix(in srgb, var(--surface-3) 70%, transparent); }
 .nav a[aria-current] { color: var(--ink); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
@@ -179,7 +179,7 @@ main:focus { outline: none; }
 }
 .icon-btn:hover { background: var(--surface-3); color: var(--ink); }
 .icon-btn[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); }
-.lang-switch { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 650; text-decoration: none; }
+.lang-switch { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 650; text-decoration: none; }
 .lang-switch:hover { background: var(--surface-3); color: var(--ink); }
 .lang-switch:focus-visible { outline: none; box-shadow: var(--ring); }
 .icon-btn.bordered { border-color: var(--line); background: var(--surface); }
@@ -440,6 +440,7 @@ canvas { display: block; }
 
 /* 자음 표: 자리(열) × 방법(행) */
 .cons-chart { display: grid; grid-template-columns: 44px repeat(4, minmax(0, 1fr)); gap: 5px; }
+:root[lang="en"] .cons-chart { grid-template-columns: 66px repeat(4, minmax(0, 1fr)); }
 .cons-h { font-size: 11px; font-weight: 700; color: var(--muted); text-align: center; align-self: end; padding-bottom: 1px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cons-r { font-size: 11.5px; font-weight: 700; color: var(--muted); align-self: center; line-height: 1.15; }
 .cons-r small { display: block; font-size: 10px; font-weight: 600; color: var(--faint); }
@@ -581,6 +582,9 @@ canvas { display: block; }
 .watch b { color: var(--formant-text); display: block; font-size: 12.5px; margin-bottom: 1px; }
 /* 과정 고르기 · 쓴 숨 · 마이크 연습(보컬 트레이닝) */
 .course-pick { display: flex; margin-bottom: 12px; }
+.nav-short { display: none; }
+/* 강의를 바꿀 때 제목으로 옮긴 초점은 읽기 프로그램용이라 테두리를 그리지 않는다 */
+.lesson h3:focus:not(:focus-visible) { outline: none; box-shadow: none; }
 .duet { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 2px 0 12px; }
 .duet-label { font-size: 12.5px; font-weight: 650; color: var(--ink-2); }
 .duet-mode button { height: 28px; padding: 0 10px; font-size: 12.5px; }
@@ -802,6 +806,11 @@ canvas { display: block; }
   .logo-tag { display: none; }
   .nav a:not(.keep) { display: none; }
   .nav-sep { display: none; }
+  /* 좁은 화면에서는 언어 단추를 지구본만, 영어의 긴 '원리' 이름은 줄인다 */
+  .lang-switch span { display: none; }
+  .lang-switch { padding: 0 8px; }
+  .nav .keep .nav-long { display: none; }
+  .nav .keep .nav-short { display: inline; }
   .hero { padding: 26px 4px 20px; }
   .hero h1 { font-size: clamp(29px, 8.4vw, 38px); }
   .spec { gap: 6px 14px; margin-top: 16px; }

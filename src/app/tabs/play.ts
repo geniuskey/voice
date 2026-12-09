@@ -8,6 +8,7 @@ import { ensureAudio, on, setParams, soundOff, soundOn, ui } from "../studio.ts"
 import type { VowelMap } from "../views/vowelmap.ts";
 import { icon, type IconName } from "../icons.ts";
 import { fillRange, isTyping, toast } from "../ui.ts";
+import { L } from "../../i18n.ts";
 
 interface Ctl {
   key: ParamKey | "breathLevel";
@@ -24,45 +25,46 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 /** 성구 값 → 지금 몸집에서 두성으로 넘어가는 음 */
 function regLabel(v: number) {
   const hz = passaggio(ui.params.length, v);
-  if (hz > 1100) return "늘 흉성";
-  const at = `${noteName(Math.round(hzToMidi(hz)))}부터 두성`;
-  return Math.abs(v) < 0.005 ? `저절로 · ${at}` : at;
+  if (hz > 1100) return L("늘 흉성", "Always chest voice");
+  const n = noteName(Math.round(hzToMidi(hz)));
+  const at = L(`${n}부터 두성`, `Head voice from ${n}`);
+  return Math.abs(v) < 0.005 ? L(`저절로 · ${at}`, `Auto · ${at}`) : at;
 }
 const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
   {
-    title: "성대 · 숨",
+    title: L("성대 · 숨", "Vocal folds · breath"),
     icon: "lungs",
     items: [
-      { key: "pitch", name: "음높이", hint: "성대가 1초에 떨리는 횟수", min: 50, max: 1100, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
-      { key: "breathLevel", name: "숨(폐 압력)", hint: "세게 내쉴수록 소리가 커져요. 폐활량 걱정은 없어요", min: 0.1, max: 1, step: 0.01, fmt: pct },
-      { key: "tension", name: "성대 긴장", hint: "느슨하면 부드럽고, 조이면 밝고 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요(된소리·속삭임)", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "register", name: "성구(흉성·두성)", hint: "성대가 떠는 방식. 음을 올리면 두껍게 떠는 흉성에서 얇게 늘여 가장자리만 떠는 두성으로 저절로 넘어가요. 오른쪽으로 밀면 더 낮은 음부터 두성, 왼쪽으로 밀면 높은 음까지 흉성으로 버텨요. 긴장을 올리면 단단한 두성, 내리면 숨 섞인 가성", min: -1, max: 1, step: 0.01, fmt: regLabel },
-      { key: "aspiration", name: "숨소리", hint: "성대 뒤쪽(연골 사이) 틈으로 새는 바람", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "voice", name: "성대 모음", hint: "성대를 붙이는 정도. 벌리면 떨림이 잦아들고 숨만 지나가요(무성음·ㅎ)", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "rough", name: "거칠기", hint: "주기마다 흔들리는 정도(지터·시머). 올리면 노래방 세 시간 뒤 목소리", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "vibrato", name: "비브라토", hint: "음높이를 주기적으로 흔들어요(반음 단위). 조금이면 성악가, 많으면 염소", min: 0, max: 1.2, step: 0.01, fmt: (v) => `±${v.toFixed(2)} 반음` },
-      { key: "vibratoRate", name: "비브라토 빠르기", hint: "초당 흔들림 횟수", min: 3, max: 8, step: 0.1, fmt: (v) => `${v.toFixed(1)} Hz` },
+      { key: "pitch", name: L("음높이", "Pitch"), hint: L("성대가 1초에 떨리는 횟수", "How many times the vocal folds vibrate per second"), min: 50, max: 1100, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
+      { key: "breathLevel", name: L("숨(폐 압력)", "Breath (lung pressure)"), hint: L("세게 내쉴수록 소리가 커져요. 폐활량 걱정은 없어요", "Blow harder, get louder. No lung capacity required"), min: 0.1, max: 1, step: 0.01, fmt: pct },
+      { key: "tension", name: L("성대 긴장", "Fold tension"), hint: L("느슨하면 부드럽고, 조이면 밝고 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요(된소리·속삭임)", "Loose is soft, tight is bright and edgy. Squeeze all the way and the folds lock shut and stop vibrating (tense consonants, whisper)"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "register", name: L("성구(흉성·두성)", "Register (chest · head)"), hint: L("성대가 떠는 방식. 음을 올리면 두껍게 떠는 흉성에서 얇게 늘여 가장자리만 떠는 두성으로 저절로 넘어가요. 오른쪽으로 밀면 더 낮은 음부터 두성, 왼쪽으로 밀면 높은 음까지 흉성으로 버텨요. 긴장을 올리면 단단한 두성, 내리면 숨 섞인 가성", "How the folds vibrate. As pitch rises they flip on their own from thick chest voice (M1) to thin, stretched head voice (M2) where only the edges move. Slide right to flip lower, left to hang on to chest voice higher. More tension gives a firm head voice, less gives a breathy falsetto"), min: -1, max: 1, step: 0.01, fmt: regLabel },
+      { key: "aspiration", name: L("숨소리", "Breathiness"), hint: L("성대 뒤쪽(연골 사이) 틈으로 새는 바람", "Air leaking through the gap at the back of the folds, between the cartilages"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "voice", name: L("성대 모음", "Fold closure"), hint: L("성대를 붙이는 정도. 벌리면 떨림이 잦아들고 숨만 지나가요(무성음·ㅎ)", "How close the folds are. Open them and the buzz fades to plain breath (voiceless sounds, h)"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "rough", name: L("거칠기", "Roughness"), hint: L("주기마다 흔들리는 정도(지터·시머). 올리면 노래방 세 시간 뒤 목소리", "Cycle-to-cycle wobble (jitter and shimmer). Turn it up for your voice after three hours of karaoke"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "vibrato", name: L("비브라토", "Vibrato"), hint: L("음높이를 주기적으로 흔들어요(반음 단위). 조금이면 성악가, 많으면 염소", "Wobbles the pitch, in semitones. A little is opera, a lot is goat"), min: 0, max: 1.2, step: 0.01, fmt: (v) => L(`±${v.toFixed(2)} 반음`, `±${v.toFixed(2)} st`) },
+      { key: "vibratoRate", name: L("비브라토 빠르기", "Vibrato rate"), hint: L("초당 흔들림 횟수", "Wobbles per second"), min: 3, max: 8, step: 0.1, fmt: (v) => `${v.toFixed(1)} Hz` },
     ],
   },
   {
-    title: "혀 · 입술 · 코",
+    title: L("혀 · 입술 · 코", "Tongue · lips · nose"),
     icon: "speech",
     items: [
-      { key: "tongueX", name: "혀 위치", hint: "혀가 가장 좁히는 곳(왼쪽 = 인두, 오른쪽 = 입천장)", min: 0.15, max: 0.85, step: 0.005, fmt: (v) => (v < 0.35 ? "인두 쪽" : v < 0.55 ? "여린입천장" : v < 0.7 ? "센입천장 뒤" : "센입천장") + ` ${pct(v)}` },
-      { key: "tongueD", name: "혀 틈", hint: "좁힌 곳의 지름. 작을수록 혀가 높이 붙어요", min: 0.25, max: 2.2, step: 0.01, fmt: (v) => `${v.toFixed(2)} cm` },
-      { key: "lips", name: "입술 벌림", hint: "0이면 입술이 닫혀요", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "round", name: "입술 둥글림", hint: "내밀고 오므려요(ㅗ·ㅜ)", min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "velum", name: "연구개(코)", hint: "열면 소리가 코로도 나가요(콧소리 애교 모드)", min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "tongueX", name: L("혀 위치", "Tongue position"), hint: L("혀가 가장 좁히는 곳(왼쪽 = 인두, 오른쪽 = 입천장)", "Where the tongue squeezes the tract most (left = throat, right = roof of the mouth)"), min: 0.15, max: 0.85, step: 0.005, fmt: (v) => (v < 0.35 ? L("인두 쪽", "Throat") : v < 0.55 ? L("여린입천장", "Soft palate") : v < 0.7 ? L("센입천장 뒤", "Back of hard palate") : L("센입천장", "Hard palate")) + ` ${pct(v)}` },
+      { key: "tongueD", name: L("혀 틈", "Tongue gap"), hint: L("좁힌 곳의 지름. 작을수록 혀가 높이 붙어요", "Width at the narrowest point. Smaller means the tongue sits higher"), min: 0.25, max: 2.2, step: 0.01, fmt: (v) => `${v.toFixed(2)} cm` },
+      { key: "lips", name: L("입술 벌림", "Lip opening"), hint: L("0이면 입술이 닫혀요", "At 0 the lips are closed"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "round", name: L("입술 둥글림", "Lip rounding"), hint: L("내밀고 오므려요(ㅗ·ㅜ)", "Pout and round them (oh, oo)"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "velum", name: L("연구개(코)", "Soft palate (nose)"), hint: L("열면 소리가 코로도 나가요(콧소리 애교 모드)", "Open it and sound goes out the nose too (head cold mode)"), min: 0, max: 1, step: 0.01, fmt: pct },
     ],
   },
   {
-    title: "자음 협착 · 후두 · 체격",
+    title: L("자음 협착 · 후두 · 체격", "Consonants · larynx · body size"),
     icon: "sizes",
     items: [
-      { key: "tipPos", name: "협착 위치", hint: "혀끝·혀몸이 막는 곳(성문 0 → 입술 1)", min: 0.4, max: 0.97, step: 0.005, fmt: (v) => (v > 0.9 ? "이" : v > 0.86 ? "잇몸" : v > 0.79 ? "잇몸 뒤" : v > 0.7 ? "센입천장" : v > 0.6 ? "여린입천장" : "목젖") },
-      { key: "tipDia", name: "협착 틈", hint: "0이면 막힘, 오른쪽 끝은 협착 없음", min: 0, max: TIP_OFF, step: 0.01, fmt: (v) => (v >= TIP_OFF - 0.01 ? "없음" : v < 0.04 ? "막힘" : `${v.toFixed(2)} cm`) },
-      { key: "larynx", name: "후두 높이", hint: "음높이·모음을 따라 저절로 오르내리고, 여기서 더 올리거나 내려요. 내리면 성도가 길어져 소리가 굵고 어두워져요", min: -1.5, max: 1.5, step: 0.01, fmt: (v) => (Math.abs(v) < 0.005 ? "저절로" : `${v > 0 ? "+" : ""}${v.toFixed(2)} cm`) },
-      { key: "length", name: "체격(성도 길이)", hint: "성대에서 입술까지의 쉬는 길이. 길면 낮고 굵은 울림", min: 9, max: 20, step: 0.1, fmt: (v) => `${v.toFixed(1)} cm` },
+      { key: "tipPos", name: L("협착 위치", "Constriction place"), hint: L("혀끝·혀몸이 막는 곳(성문 0 → 입술 1)", "Where the tongue tip or body closes off (glottis 0 → lips 1)"), min: 0.4, max: 0.97, step: 0.005, fmt: (v) => (v > 0.9 ? L("이", "Teeth") : v > 0.86 ? L("잇몸", "Gum ridge") : v > 0.79 ? L("잇몸 뒤", "Behind gum ridge") : v > 0.7 ? L("센입천장", "Hard palate") : v > 0.6 ? L("여린입천장", "Soft palate") : L("목젖", "Uvula")) },
+      { key: "tipDia", name: L("협착 틈", "Constriction gap"), hint: L("0이면 막힘, 오른쪽 끝은 협착 없음", "0 is fully closed, far right is wide open"), min: 0, max: TIP_OFF, step: 0.01, fmt: (v) => (v >= TIP_OFF - 0.01 ? L("없음", "None") : v < 0.04 ? L("막힘", "Closed") : `${v.toFixed(2)} cm`) },
+      { key: "larynx", name: L("후두 높이", "Larynx height"), hint: L("음높이·모음을 따라 저절로 오르내리고, 여기서 더 올리거나 내려요. 내리면 성도가 길어져 소리가 굵고 어두워져요", "Rises and falls on its own with pitch and vowel; this nudges it further. Lower it and the tract gets longer, so the sound gets deeper and darker"), min: -1.5, max: 1.5, step: 0.01, fmt: (v) => (Math.abs(v) < 0.005 ? L("저절로", "Auto") : `${v > 0 ? "+" : ""}${v.toFixed(2)} cm`) },
+      { key: "length", name: L("체격(성도 길이)", "Body size (tract length)"), hint: L("성대에서 입술까지의 쉬는 길이. 길면 낮고 굵은 울림", "Resting length from vocal folds to lips. Longer means a lower, fuller ring"), min: 9, max: 20, step: 0.1, fmt: (v) => `${v.toFixed(1)} cm` },
     ],
   },
 ];
@@ -126,7 +128,7 @@ function buildSliders(root: HTMLElement) {
       const id = `ctl-${c.key}`;
       const row = document.createElement("div");
       row.className = "prm";
-      row.innerHTML = `<label for="${id}" data-tip="${c.hint}">${c.name}${icon("info", 13)}</label><output for="${id}" data-tip="눌러서 기본값으로"></output>
+      row.innerHTML = `<label for="${id}" data-tip="${c.hint}">${c.name}${icon("info", 13)}</label><output for="${id}" data-tip="${L("눌러서 기본값으로", "Click to reset")}"></output>
         <input id="${id}" type="range" min="${c.log ? 0 : c.min}" max="${c.log ? LOG_STEPS : c.max}" step="${c.log ? 1 : c.step ?? 0.01}" aria-describedby="${id}-h" />
         <span id="${id}-h" class="sr">${c.hint}</span>`;
       body.append(row);
@@ -151,14 +153,14 @@ function buildSliders(root: HTMLElement) {
     }
     const tools = document.createElement("div");
     tools.className = "pgroup-tools";
-    tools.innerHTML = `<button type="button" class="btn xs ghost">${icon("reset", 13)}이 묶음 기본값</button>`;
+    tools.innerHTML = `<button type="button" class="btn xs ghost">${icon("reset", 13)}${L("이 묶음 기본값", "Reset this group")}</button>`;
     tools.querySelector("button")!.addEventListener("click", () => resetRows(mine));
     body.append(tools);
     root.append(d);
   });
   document.getElementById("reset-all")?.addEventListener("click", () => {
     resetRows(rows);
-    toast(`${ui.voice.name} 기본값으로 되돌렸어요. 혀도 제자리로`);
+    toast(L(`${ui.voice.name} 기본값으로 되돌렸어요. 혀도 제자리로`, `Back to ${ui.voice.name} defaults. Tongue's back home too`));
   });
 }
 
@@ -189,13 +191,13 @@ const C: Record<string, Cons> = {
   ㅌ: { label: "ㅌ", ipa: "tʰ", set: { tipPos: 0.89, tipDia: 0, velum: 0, voice: 0 }, burst: true, asp: true },
   ㅋ: { label: "ㅋ", ipa: "kʰ", set: { tipPos: 0.65, tipDia: 0, velum: 0, voice: 0 }, burst: true, asp: true },
 };
-const PLACES = ["두 입술", "잇몸", "여린입천장", "성문"];
+const PLACES = [L("두 입술", "Lips"), L("잇몸", "Gum ridge"), L("여린입천장", "Soft palate"), L("성문", "Glottis")];
 const MANNERS: { name: string; sub?: string; full: string; cells: (string | null)[] }[] = [
-  { name: "예사", sub: "파열", full: "예사 파열음", cells: ["ㅂ", "ㄷ", "ㄱ", null] },
-  { name: "거센", sub: "파열", full: "거센 파열음", cells: ["ㅍ", "ㅌ", "ㅋ", null] },
-  { name: "비음", full: "비음(콧소리)", cells: ["ㅁ", "ㄴ", "ㅇ", null] },
-  { name: "마찰", full: "마찰음", cells: [null, "ㅅ", null, "ㅎ"] },
-  { name: "유음", full: "유음(흐름소리)", cells: [null, "ㄹ", null, null] },
+  { name: L("예사", "Lax"), sub: L("파열", "stop"), full: L("예사 파열음", "lax stop"), cells: ["ㅂ", "ㄷ", "ㄱ", null] },
+  { name: L("거센", "Aspirated"), sub: L("파열", "stop"), full: L("거센 파열음", "aspirated stop"), cells: ["ㅍ", "ㅌ", "ㅋ", null] },
+  { name: L("비음", "Nasal"), full: L("비음(콧소리)", "nasal"), cells: ["ㅁ", "ㄴ", "ㅇ", null] },
+  { name: L("마찰", "Fricative"), full: L("마찰음", "fricative"), cells: [null, "ㅅ", null, "ㅎ"] },
+  { name: L("유음", "Liquid"), full: L("유음(흐름소리)", "liquid"), cells: [null, "ㄹ", null, null] },
 ];
 
 function buildConsonants(root: HTMLElement) {
@@ -234,7 +236,7 @@ function consButton(c: Cons, where: string) {
   b.className = "cons" + (c.nasal ? " nasal" : "");
   b.innerHTML = `<b>${c.label}</b><small>${c.ipa}</small>`;
   b.setAttribute("aria-label", `${c.label} [${c.ipa}] ${where}`);
-  b.dataset.tip = `${where} · ${c.burst ? "누르면 막고, 떼면 터뜨려요" : "누르는 동안 소리가 바뀌어요"}`;
+  b.dataset.tip = `${where} · ${c.burst ? L("누르면 막고, 떼면 터뜨려요", "Press to close, release to pop") : L("누르는 동안 소리가 바뀌어요", "Changes the sound while held")}`;
   let saved: Partial<Params> | null = null;
   const down = async (e: Event) => {
     e.preventDefault();
@@ -446,7 +448,7 @@ export function tickRegister(p: Params, register: number | undefined, voiced: bo
   const key = `${head ? "h" : "c"}${voiced ? 1 : 0}`;
   if (key === regShown) return;
   regShown = key;
-  regEl.textContent = head ? "두성" : "흉성";
+  regEl.textContent = head ? L("두성", "Head voice") : L("흉성", "Chest voice");
   regEl.classList.toggle("head", head);
   regEl.classList.toggle("live", voiced);
 }
@@ -454,9 +456,9 @@ export function tickRegister(p: Params, register: number | undefined, voiced: bo
 async function connectMidi(btn: HTMLButtonElement, status: HTMLElement) {
   const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
   const label = btn.querySelector("span")!;
-  if (!nav.requestMIDIAccess) { status.textContent = "이 브라우저는 MIDI를 지원하지 않아요"; return; }
+  if (!nav.requestMIDIAccess) { status.textContent = L("이 브라우저는 MIDI를 지원하지 않아요", "This browser doesn't support MIDI"); return; }
   try {
-    status.textContent = "연결하는 중…";
+    status.textContent = L("연결하는 중…", "Connecting…");
     status.classList.remove("ok");
     const access = await nav.requestMIDIAccess();
     await ensureAudio();
@@ -476,15 +478,15 @@ async function connectMidi(btn: HTMLButtonElement, status: HTMLElement) {
           } else if (cmd === 0xb0 && d1 === 1) setParams({ vibrato: (d2 / 127) * 0.8 }, 0.05);
         };
       });
-      status.textContent = count ? `입력 ${count}개 연결됨` : "MIDI 기기를 꽂아 주세요";
+      status.textContent = count ? L(`입력 ${count}개 연결됨`, `${count} input${count > 1 ? "s" : ""} connected`) : L("MIDI 기기를 꽂아 주세요", "Plug in a MIDI device");
       status.classList.toggle("ok", count > 0);
-      label.textContent = count ? "MIDI 연결됨" : "다시 찾기";
-      if (count) { toast(`MIDI 입력 ${count}개를 연결했어요`); trackOnce("midi_connect", { inputs: count }); }
+      label.textContent = count ? L("MIDI 연결됨", "MIDI connected") : L("다시 찾기", "Look again");
+      if (count) { toast(L(`MIDI 입력 ${count}개를 연결했어요`, `Connected ${count} MIDI input${count > 1 ? "s" : ""}`)); trackOnce("midi_connect", { inputs: count }); }
     };
     access.onstatechange = bind;
     bind();
   } catch {
-    status.textContent = "MIDI 접근이 막혔어요(브라우저 권한을 확인해 주세요)";
+    status.textContent = L("MIDI 접근이 막혔어요(브라우저 권한을 확인해 주세요)", "MIDI access was blocked (check your browser permissions)");
   }
 }
 

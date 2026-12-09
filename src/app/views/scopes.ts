@@ -1,5 +1,6 @@
 // 스펙트럼·스펙트로그램·성문 파형
 import { alpha, color, surface, FONT, MONO, type Surface } from "./canvas.ts";
+import { L } from "../../i18n.ts";
 
 export const FMAX = 5000;
 
@@ -221,7 +222,7 @@ export class SpectrogramView {
       g.fillStyle = color("--faint");
       g.fillText(`${f / 1000}k`, 6, y + 3.5);
     }
-    if (this.quiet > W) emptyNote(g, live ? "소리를 내면 시간에 따라 흘러가요" : "소리를 켜면 시간에 따라 흘러가요", w / 2, h / 2);
+    if (this.quiet > W) emptyNote(g, live ? L("소리를 내면 시간에 따라 흘러가요", "Make a sound and watch it scroll by") : L("소리를 켜면 시간에 따라 흘러가요", "Turn on sound and watch it scroll by"), w / 2, h / 2);
   }
 }
 
@@ -290,7 +291,7 @@ export class GlottisView {
       }
     }
     // 상태 표시
-    const state = breath < -0.02 ? "들숨" : breath < 0.02 ? "숨 멈춤" : vib < 0.08 ? "떨림 없음 · 숨만 지나가요" : "성대가 떨리는 중";
+    const state = breath < -0.02 ? L("들숨", "Inhaling") : breath < 0.02 ? L("숨 멈춤", "Breath held") : vib < 0.08 ? L("떨림 없음 · 숨만 지나가요", "No vibration · only breath") : L("성대가 떨리는 중", "Vocal folds vibrating");
     g.font = `650 11px ${FONT}`;
     g.textAlign = "left";
     g.fillStyle = vib >= 0.08 && breath >= 0.02 ? color("--accent-text") : color("--muted");
@@ -298,7 +299,7 @@ export class GlottisView {
     g.font = `500 10px ${FONT}`;
     g.fillStyle = color("--faint");
     g.textAlign = "right";
-    g.fillText("닫힘", w - 2, y0 - 4);
-    if (!live) emptyNote(g, w > 300 ? "소리를 켜면 성대의 움직임이 보여요" : "소리를 켜 보세요", w / 2, (top + y0) / 2 + 4);
+    g.fillText(L("닫힘", "Closed"), w - 2, y0 - 4);
+    if (!live) emptyNote(g, w > 300 ? L("소리를 켜면 성대의 움직임이 보여요", "Turn on sound to see the vocal folds move") : L("소리를 켜 보세요", "Turn on sound"), w / 2, (top + y0) / 2 + 4);
   }
 }

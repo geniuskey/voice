@@ -1,5 +1,6 @@
 // 음소 목록: 각 음소가 성도를 어떻게 움직이는지(조음 목표)를 정의한다.
 import vowelTable from "./vowels.json" with { type: "json" };
+import { L } from "../i18n.ts";
 
 export type Manner =
   | "vowel" | "glide" | "stop" | "affricate" | "fricative" | "nasal" | "flap" | "lateral" | "approx" | "h";
@@ -25,9 +26,11 @@ export const PLACE_X: Record<Place, number> = {
 };
 
 export const PLACE_KO: Record<Place, string> = {
-  bilabial: "두 입술", labiodental: "입술·이", dental: "이", alveolar: "잇몸", postalveolar: "잇몸 뒤",
-  alveolopalatal: "센입천장 앞", retroflex: "혀끝 말림", palatal: "센입천장", velar: "여린입천장",
-  uvular: "목젖", glottal: "성문",
+  bilabial: L("두 입술", "both lips"), labiodental: L("입술·이", "lip and teeth"), dental: L("이", "teeth"),
+  alveolar: L("잇몸", "gum ridge"), postalveolar: L("잇몸 뒤", "behind the gum ridge"),
+  alveolopalatal: L("센입천장 앞", "front of the hard palate"), retroflex: L("혀끝 말림", "curled tongue tip"),
+  palatal: L("센입천장", "hard palate"), velar: L("여린입천장", "soft palate"),
+  uvular: L("목젖", "uvula"), glottal: L("성문", "glottis"),
 };
 
 const VT = vowelTable as Record<string, VowelShape & { F: number[] }>;
@@ -43,43 +46,43 @@ const c = (manner: Manner, place: Place, lar: Laryngeal, name: string): PhoneDef
 
 export const PHONES: Record<string, PhoneDef> = {
   // 모음
-  i: vowel("i", "ㅣ 앞 높은 모음"), e: vowel("e", "ㅔ 앞 중간 모음"), "ɛ": vowel("ɛ", "앞 반낮은 모음"),
-  a: vowel("a", "ㅏ 낮은 모음"), "ʌ": vowel("ʌ", "ㅓ 뒤 반낮은 모음"), o: vowel("o", "ㅗ 뒤 둥근 모음"),
-  u: vowel("u", "ㅜ 뒤 높은 둥근 모음"), "ɯ": vowel("ɯ", "ㅡ 뒤 높은 평순 모음"), "æ": vowel("æ", "앞 낮은 모음"),
-  "ɑ": vowel("ɑ", "뒤 낮은 모음"), "ɔ": vowel("ɔ", "뒤 반낮은 둥근 모음"), "ɪ": vowel("ɪ", "느슨한 ㅣ"),
-  "ʊ": vowel("ʊ", "느슨한 ㅜ"), "ə": vowel("ə", "중설 모음(슈와)"), y: vowel("y", "ㅟ 앞 둥근 모음"),
-  "ø": vowel("ø", "ㅚ 앞 둥근 모음"),
+  i: vowel("i", L("ㅣ 앞 높은 모음", "front high vowel, like ee")), e: vowel("e", L("ㅔ 앞 중간 모음", "front mid vowel, like ay")), "ɛ": vowel("ɛ", L("앞 반낮은 모음", "front open-mid vowel, as in bed")),
+  a: vowel("a", L("ㅏ 낮은 모음", "low vowel, like ah")), "ʌ": vowel("ʌ", L("ㅓ 뒤 반낮은 모음", "back open-mid vowel, Korean eo")), o: vowel("o", L("ㅗ 뒤 둥근 모음", "back rounded vowel, like oh")),
+  u: vowel("u", L("ㅜ 뒤 높은 둥근 모음", "back high rounded vowel, like oo")), "ɯ": vowel("ɯ", L("ㅡ 뒤 높은 평순 모음", "back high unrounded vowel, Korean eu")), "æ": vowel("æ", L("앞 낮은 모음", "front low vowel, as in cat")),
+  "ɑ": vowel("ɑ", L("뒤 낮은 모음", "back low vowel, as in father")), "ɔ": vowel("ɔ", L("뒤 반낮은 둥근 모음", "back open-mid rounded vowel, as in thought")), "ɪ": vowel("ɪ", L("느슨한 ㅣ", "lax ee, as in sit")),
+  "ʊ": vowel("ʊ", L("느슨한 ㅜ", "lax oo, as in book")), "ə": vowel("ə", L("중설 모음(슈와)", "central vowel (schwa)")), y: vowel("y", L("ㅟ 앞 둥근 모음", "front rounded vowel, like French u")),
+  "ø": vowel("ø", L("ㅚ 앞 둥근 모음", "front rounded mid vowel, like French eu")),
   // 반모음
-  j: { manner: "glide", lar: "voiced", shape: { ...V("i"), tongueD: 0.42 }, name: "반모음 j" },
-  w: { manner: "glide", lar: "voiced", shape: { ...V("u"), round: 1, lips: 0.28 }, name: "반모음 w" },
-  "ɰ": { manner: "glide", lar: "voiced", shape: { ...V("ɯ"), tongueD: 0.5 }, name: "반모음 ɰ" },
+  j: { manner: "glide", lar: "voiced", shape: { ...V("i"), tongueD: 0.42 }, name: L("반모음 j", "glide j (y)") },
+  w: { manner: "glide", lar: "voiced", shape: { ...V("u"), round: 1, lips: 0.28 }, name: L("반모음 w", "glide w") },
+  "ɰ": { manner: "glide", lar: "voiced", shape: { ...V("ɯ"), tongueD: 0.5 }, name: L("반모음 ɰ", "glide ɰ (Korean ui)") },
   // 파열음
-  p: c("stop", "bilabial", "lenis", "ㅂ 예사소리"), "p͈": c("stop", "bilabial", "tense", "ㅃ 된소리"),
-  "pʰ": c("stop", "bilabial", "asp", "ㅍ 거센소리"), b: c("stop", "bilabial", "voiced", "유성 b"),
-  t: c("stop", "alveolar", "lenis", "ㄷ 예사소리"), "t͈": c("stop", "alveolar", "tense", "ㄸ 된소리"),
-  "tʰ": c("stop", "alveolar", "asp", "ㅌ 거센소리"), d: c("stop", "alveolar", "voiced", "유성 d"),
-  k: c("stop", "velar", "lenis", "ㄱ 예사소리"), "k͈": c("stop", "velar", "tense", "ㄲ 된소리"),
-  "kʰ": c("stop", "velar", "asp", "ㅋ 거센소리"), g: c("stop", "velar", "voiced", "유성 g"),
-  "ʔ": c("stop", "glottal", "voiceless", "성문 파열음"),
+  p: c("stop", "bilabial", "lenis", L("ㅂ 예사소리", "ㅂ lax")), "p͈": c("stop", "bilabial", "tense", L("ㅃ 된소리", "ㅃ tense")),
+  "pʰ": c("stop", "bilabial", "asp", L("ㅍ 거센소리", "ㅍ aspirated")), b: c("stop", "bilabial", "voiced", L("유성 b", "voiced b")),
+  t: c("stop", "alveolar", "lenis", L("ㄷ 예사소리", "ㄷ lax")), "t͈": c("stop", "alveolar", "tense", L("ㄸ 된소리", "ㄸ tense")),
+  "tʰ": c("stop", "alveolar", "asp", L("ㅌ 거센소리", "ㅌ aspirated")), d: c("stop", "alveolar", "voiced", L("유성 d", "voiced d")),
+  k: c("stop", "velar", "lenis", L("ㄱ 예사소리", "ㄱ lax")), "k͈": c("stop", "velar", "tense", L("ㄲ 된소리", "ㄲ tense")),
+  "kʰ": c("stop", "velar", "asp", L("ㅋ 거센소리", "ㅋ aspirated")), g: c("stop", "velar", "voiced", L("유성 g", "voiced g")),
+  "ʔ": c("stop", "glottal", "voiceless", L("성문 파열음", "glottal stop")),
   // 파찰음
-  "tɕ": c("affricate", "alveolopalatal", "lenis", "ㅈ 예사소리"), "tɕ͈": c("affricate", "alveolopalatal", "tense", "ㅉ 된소리"),
-  "tɕʰ": c("affricate", "alveolopalatal", "asp", "ㅊ 거센소리"), "dʑ": c("affricate", "alveolopalatal", "voiced", "유성 ㅈ"),
+  "tɕ": c("affricate", "alveolopalatal", "lenis", L("ㅈ 예사소리", "ㅈ lax")), "tɕ͈": c("affricate", "alveolopalatal", "tense", L("ㅉ 된소리", "ㅉ tense")),
+  "tɕʰ": c("affricate", "alveolopalatal", "asp", L("ㅊ 거센소리", "ㅊ aspirated")), "dʑ": c("affricate", "alveolopalatal", "voiced", L("유성 ㅈ", "voiced ㅈ")),
   "tʃ": c("affricate", "postalveolar", "voiceless", "ch"), "dʒ": c("affricate", "postalveolar", "voiced", "j"),
   ts: c("affricate", "alveolar", "voiceless", "ts"), dz: c("affricate", "alveolar", "voiced", "dz"),
   // 마찰음
   s: c("fricative", "alveolar", "lenis", "ㅅ"), "s͈": c("fricative", "alveolar", "tense", "ㅆ"),
-  "ɕ": c("fricative", "alveolopalatal", "lenis", "ㅅ(이 앞)"), "ɕ͈": c("fricative", "alveolopalatal", "tense", "ㅆ(이 앞)"),
+  "ɕ": c("fricative", "alveolopalatal", "lenis", L("ㅅ(이 앞)", "ㅅ (before i)")), "ɕ͈": c("fricative", "alveolopalatal", "tense", L("ㅆ(이 앞)", "ㅆ (before i)")),
   z: c("fricative", "alveolar", "voiced", "z"), "ʃ": c("fricative", "postalveolar", "voiceless", "sh"),
   "ʒ": c("fricative", "postalveolar", "voiced", "zh"), f: c("fricative", "labiodental", "voiceless", "f"),
   v: c("fricative", "labiodental", "voiced", "v"), "θ": c("fricative", "dental", "voiceless", "th"),
   "ð": c("fricative", "dental", "voiced", "voiced th"), x: c("fricative", "velar", "voiceless", "kh"),
-  "ç": c("fricative", "palatal", "voiceless", "히"), "ɸ": c("fricative", "bilabial", "voiceless", "후(일본어 f)"),
-  h: { manner: "h", lar: "voiceless", place: "glottal", name: "ㅎ 성문 마찰음" },
+  "ç": c("fricative", "palatal", "voiceless", L("히", "Japanese hi")), "ɸ": c("fricative", "bilabial", "voiceless", L("후(일본어 f)", "Japanese fu")),
+  h: { manner: "h", lar: "voiceless", place: "glottal", name: L("ㅎ 성문 마찰음", "h, glottal fricative") },
   // 비음·유음
-  m: c("nasal", "bilabial", "voiced", "ㅁ 비음"), n: c("nasal", "alveolar", "voiced", "ㄴ 비음"),
-  "ŋ": c("nasal", "velar", "voiced", "ㅇ 받침 비음"), "ɲ": c("nasal", "palatal", "voiced", "니 비음"),
-  "ɾ": c("flap", "alveolar", "voiced", "ㄹ 탄설음"), l: c("lateral", "alveolar", "voiced", "ㄹ 설측음"),
-  "ɹ": { manner: "approx", lar: "voiced", place: "retroflex", shape: { tongueX: 0.55, tongueD: 0.9, round: 0.45, lips: 0.55 }, name: "영어 r" },
+  m: c("nasal", "bilabial", "voiced", L("ㅁ 비음", "m, nasal")), n: c("nasal", "alveolar", "voiced", L("ㄴ 비음", "n, nasal")),
+  "ŋ": c("nasal", "velar", "voiced", L("ㅇ 받침 비음", "ng, nasal")), "ɲ": c("nasal", "palatal", "voiced", L("니 비음", "palatal nasal, ny")),
+  "ɾ": c("flap", "alveolar", "voiced", L("ㄹ 탄설음", "ㄹ flap")), l: c("lateral", "alveolar", "voiced", L("ㄹ 설측음", "ㄹ lateral, l")),
+  "ɹ": { manner: "approx", lar: "voiced", place: "retroflex", shape: { tongueX: 0.55, tongueD: 0.9, round: 0.45, lips: 0.55 }, name: L("영어 r", "English r") },
 };
 
 /** 받침 파열음: 터뜨리지 않고 닫은 채 끝낸다 */

@@ -3,14 +3,15 @@
 import { TIP_OFF, type Params } from "../engine/model.ts";
 import { setParams, soundOff, soundOn, ui } from "./studio.ts";
 import type { HandleId, TractView } from "./views/tract.ts";
+import { L } from "../i18n.ts";
 
 type P = [number, number];
 interface Drag { id: HandleId; pointer: number; offset: P; start: P; lips0: number; round0: number }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const pct = (v: number) => `${Math.round(v * 100)}%`;
-const tonguePlace = (x: number) => (x < 0.35 ? "인두 쪽" : x < 0.55 ? "여린입천장" : x < 0.7 ? "센입천장 뒤" : "센입천장");
-const tipPlace = (x: number) => (x > 0.9 ? "이" : x > 0.86 ? "잇몸" : x > 0.79 ? "잇몸 뒤" : x > 0.7 ? "센입천장" : "여린입천장");
+const tonguePlace = (x: number) => (x < 0.35 ? L("인두 쪽", "throat") : x < 0.55 ? L("여린입천장", "soft palate") : x < 0.7 ? L("센입천장 뒤", "back of hard palate") : L("센입천장", "hard palate"));
+const tipPlace = (x: number) => (x > 0.9 ? L("이", "teeth") : x > 0.86 ? L("잇몸", "gum ridge") : x > 0.79 ? L("잇몸 뒤", "behind gum ridge") : x > 0.7 ? L("센입천장", "hard palate") : L("여린입천장", "soft palate"));
 
 /**
  * onChange: 값이 바뀔 때(슬라이더를 따라 움직이게), onStart: 잡기 시작할 때
@@ -34,7 +35,7 @@ export function initTractDrag(view: TractView, onChange: () => void, onStart?: (
       const lips = clamp(drag.lips0 + (q[1] - drag.start[1]) / 1.4, 0, 1);
       const round = clamp(drag.round0 + (q[0] - drag.start[0]) / 0.9, 0, 1);
       set = { lips, round };
-      view.dragText = `입술 벌림 ${pct(lips)} · 둥글림 ${pct(round)}`;
+      view.dragText = L(`입술 벌림 ${pct(lips)} · 둥글림 ${pct(round)}`, `Lips open ${pct(lips)} · rounded ${pct(round)}`);
     } else {
       // 혀는 손잡이를 잡은 자리 그대로 따라온다(잡는 순간 튀지 않게 처음 어긋남을 더한다)
       const t: P = [q[0] + drag.offset[0], q[1] + drag.offset[1]];
@@ -43,14 +44,18 @@ export function initTractDrag(view: TractView, onChange: () => void, onStart?: (
         if (!r) return;
         const tongueX = clamp(r.s, 0.15, 0.85), tongueD = clamp(r.d, 0.25, 2.2);
         set = { tongueX, tongueD };
-        view.dragText = `혀 ${tonguePlace(tongueX)} · 틈 ${tongueD.toFixed(2)} cm`;
+        view.dragText = L(`혀 ${tonguePlace(tongueX)} · 틈 ${tongueD.toFixed(2)} cm`, `Tongue at ${tonguePlace(tongueX)} · gap ${tongueD.toFixed(2)} cm`);
       } else {
         const r = view.wallAt(t, 0.6, 0.96);
         if (!r) return;
         const tipPos = clamp(r.s, 0.6, 0.96);
         const tipDia = r.d > 1.6 ? TIP_OFF : r.d < 0.06 ? 0 : r.d;
         set = { tipPos, tipDia };
-        view.dragText = tipDia >= TIP_OFF ? "혀끝 · 닿지 않음" : tipDia === 0 ? `${tipPlace(tipPos)} 막힘 · 떼면 터져요` : `${tipPlace(tipPos)} · 틈 ${tipDia.toFixed(2)} cm`;
+        view.dragText = tipDia >= TIP_OFF
+          ? L("혀끝 · 닿지 않음", "Tongue tip · not touching")
+          : tipDia === 0
+            ? L(`${tipPlace(tipPos)} 막힘 · 떼면 터져요`, `Closed at ${tipPlace(tipPos)} · let go to pop`)
+            : L(`${tipPlace(tipPos)} · 틈 ${tipDia.toFixed(2)} cm`, `At ${tipPlace(tipPos)} · gap ${tipDia.toFixed(2)} cm`);
       }
     }
     setParams(set, drag.id === "tip" ? 0.012 : 0.03);

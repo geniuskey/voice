@@ -6,6 +6,7 @@ import { track } from "./track.ts";
 import { color, FONT, MONO } from "./views/canvas.ts";
 import { icon } from "./icons.ts";
 import { toast } from "./ui.ts";
+import { L } from "../i18n.ts";
 
 const SIZE = 1080;
 const TYPES = ['video/mp4;codecs="avc1.42E01E,mp4a.40.2"', "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
@@ -59,7 +60,7 @@ class Clip {
     this.drop();
     const type = pickType(), sound = audio.outputStream();
     if (!type || !sound || !this.tract) {
-      toast("이 브라우저는 영상 녹화를 지원하지 않아요. WAV 저장을 써 보세요", "err", 4200);
+      toast(L("이 브라우저는 영상 녹화를 지원하지 않아요. WAV 저장을 써 보세요", "This browser can't record video. Try Save WAV instead"), "err", 4200);
       return false;
     }
     if (!this.cv) {
@@ -77,7 +78,7 @@ class Clip {
       rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 5_000_000, audioBitsPerSecond: 160_000 });
     } catch {
       this.onActive?.(false);
-      toast("영상 녹화를 시작하지 못했어요", "err");
+      toast(L("영상 녹화를 시작하지 못했어요", "Couldn't start recording the video"), "err");
       return false;
     }
     rec.ondataavailable = (e) => { if (e.data.size) this.chunks.push(e.data); };
@@ -89,7 +90,7 @@ class Clip {
       const blob = new Blob(this.chunks, { type: rec.mimeType || type });
       this.chunks = [];
       if (blob.size > 2000) showClip(blob, this.caption);
-      else toast("영상이 비어 있어요. 다시 해 보세요", "err");
+      else toast(L("영상이 비어 있어요. 다시 해 보세요", "The video came out empty. Give it another go"), "err");
     };
     this.rec = rec;
     rec.start();
@@ -128,10 +129,12 @@ class Clip {
     g.textAlign = "left";
     g.fillStyle = color("--ink");
     g.font = `800 46px ${FONT}`;
-    g.fillText("숨", pad, 86);
+    const mark = L("숨", "Soom");
+    g.fillText(mark, pad, 86);
+    const after = pad + Math.max(62, g.measureText(mark).width + 16);
     g.fillStyle = color("--muted");
     g.font = `600 25px ${FONT}`;
-    g.fillText("공기로 빚은 목소리", pad + 62, 84);
+    g.fillText(L("공기로 빚은 목소리", "A voice made of air"), after, 84);
     g.textAlign = "right";
     g.font = `600 22px ${MONO}`;
     g.fillStyle = color("--accent-text");
@@ -166,7 +169,7 @@ class Clip {
     g.fillStyle = color("--muted");
     g.font = `500 21px ${FONT}`;
     const sub = this.subtitle();
-    g.fillText(`${sub ? sub + " · " : ""}녹음 0초, 물리로 계산한 목소리`, S / 2, 1056);
+    g.fillText(`${sub ? sub + " · " : ""}${L("녹음 0초, 물리로 계산한 목소리", "Zero seconds of recording, all physics")}`, S / 2, 1056);
   }
 }
 
@@ -183,14 +186,14 @@ function showClip(blob: Blob, caption: string) {
     dlg.setAttribute("aria-labelledby", "clip-title");
     dlg.innerHTML = `
       <div class="dialog-head">
-        <h2 id="clip-title">${icon("film", 19)}영상이 다 됐어요</h2>
-        <form method="dialog"><button class="icon-btn sm" aria-label="닫기">${icon("close", 17)}</button></form>
+        <h2 id="clip-title">${icon("film", 19)}${L("영상이 다 됐어요", "Your video is ready")}</h2>
+        <form method="dialog"><button class="icon-btn sm" aria-label="${L("닫기", "Close")}">${icon("close", 17)}</button></form>
       </div>
       <div class="dialog-body">
         <video class="clip-video" controls playsinline loop></video>
         <div class="clip-actions">
-          <button type="button" class="btn primary" data-act="save">${icon("download", 16)}저장</button>
-          <button type="button" class="btn" data-act="share" hidden>${icon("share", 16)}공유</button>
+          <button type="button" class="btn primary" data-act="save">${icon("download", 16)}${L("저장", "Save")}</button>
+          <button type="button" class="btn" data-act="share" hidden>${icon("share", 16)}${L("공유", "Share")}</button>
           <span class="hint clip-note"></span>
         </div>
       </div>`;
@@ -214,9 +217,9 @@ function showClip(blob: Blob, caption: string) {
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   share.hidden = !canShare;
   share.onclick = async () => {
-    try { await navigator.share({ files: [file], title: "숨 — 공기로 빚은 목소리", text: caption }); track("share_video"); } catch { /* 닫았거나 막혔다 */ }
+    try { await navigator.share({ files: [file], title: L("숨 — 공기로 빚은 목소리", "Soom — a voice made of air"), text: caption }); track("share_video"); } catch { /* 닫았거나 막혔다 */ }
   };
-  dlg.querySelector(".clip-note")!.textContent = `${ext.toUpperCase()} · ${(blob.size / 1e6).toFixed(1)} MB${ext === "webm" ? " · 일부 메신저는 MP4만 받아요" : ""}`;
+  dlg.querySelector(".clip-note")!.textContent = `${ext.toUpperCase()} · ${(blob.size / 1e6).toFixed(1)} MB${ext === "webm" ? L(" · 일부 메신저는 MP4만 받아요", " · some messaging apps only take MP4") : ""}`;
   if (!dlg.open) dlg.showModal();
   video.play().catch(() => {});
 }

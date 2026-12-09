@@ -36,7 +36,8 @@
 | `src/speech/` | 한국어·영어·가나·IPA를 음소로 바꾸고(G2P), 음소를 시간별 조음 키프레임으로 바꾸는 플래너, 목소리와 노래 데이터, 보컬 강의의 시범 키프레임(`drills.ts`), 두 번째 목소리의 화음 성부(`harmony.ts`) |
 | `src/app/` | 화면: 오디오 연결, 캔버스 뷰(단면도의 혀·턱 모양은 `views/tongue.ts`, 성대는 `views/folds.ts`), 탭, 아이콘(`icons.ts`)과 말풍선·알림(`ui.ts`), 마이크 연습 상자(`practice.ts`) |
 | `src/components/` | 로고와 아이콘 Astro 컴포넌트 |
-| `src/pages/` | `/`(스튜디오), `/how/`(원리와 참고 문헌), 404 |
+| `src/pages/` | `/`(스튜디오), `/how/`(원리와 참고 문헌)와 영어판 `/en/`·`/en/how/`, 두 언어 404. 페이지 내용은 `src/components/Home.astro`·`How.astro` 하나씩이고 `lang`만 달리 받아요 |
+| `src/i18n.ts` | 두 언어 도우미. 화면 문자열은 쓰는 자리에 `L("한국어", "English")`로 함께 적고, 브라우저는 `<html lang>`을 보고 골라요(테스트는 한국어) |
 | `scripts/` | 테스트(`engine`·`physics`·`speech`·`gas`·`listen`·`vocal`: 보컬 강의에서 하는 말을 엔진으로 재고, 엔진이 부른 소리로 연습 판정을 확인, `tongue`: 말하는 동안 그린 혀가 뾰족하게 솟지 않고 엔진보다 넓게 열리지 않는지, `folds`: 그린 성대가 엔진이 소리에 쓴 성문 넓이와 같고 목소리마다 다르게 떠는지, `harmony`: 조 찾기·음계 안의 3도·6도·두 엔진을 섞은 소리, `progress`: 강의 진도와 연습 기록), 모음 모양 맞추기(`formants.ts`), 오프라인 렌더(`render.ts`), OG 이미지(`og.mjs`), 엔진 빠르기 재기(`bench.ts`) |
 
 ## 명령
@@ -48,9 +49,15 @@ npm test           # 엔진·발음 테스트
 npm run build      # dist/에 정적 사이트 생성
 npm run bench      # 엔진 빠르기: 경우·목소리마다 128표본 블록 하나에 쓰는 시간과 휴대폰 어림
 npm run formants   # 모음 모양을 목표 포먼트에 다시 맞추기(약 10초, vowels.json 갱신)
-npm run og         # public/og.png와 apple-touch-icon.png 다시 그리기
+npm run og         # public/og.png·og-en.png와 apple-touch-icon.png 다시 그리기
 npm run deploy     # 테스트 → 빌드 → Cloudflare Workers(정적 자산)로 배포
 ```
+
+## 두 언어
+
+- 한국어는 `/`, 영어는 `/en/`이에요. 머리 막대의 언어 단추가 같은 페이지의 다른 언어로 데려가요.
+- 페이지마다 `hreflang`(ko·en·x-default)을 달고, 사이트맵에도 언어 짝을 넣어요. 영어 페이지의 공유 이미지는 `public/og-en.png`예요(`npm run og`).
+- 새 문구를 넣을 때는 두 언어를 함께 적어요. 영어 예문은 영어 사전에 있는 낱말로 써야 또박또박 읽어요(`parseText(...).skipped`로 확인).
 
 ## 배포
 

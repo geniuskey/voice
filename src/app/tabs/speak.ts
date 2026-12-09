@@ -9,8 +9,9 @@ import { toast } from "../ui.ts";
 import { clip } from "../video.ts";
 import { icon } from "../icons.ts";
 import { pickSilly } from "../../speech/silly.ts";
+import { L } from "../../i18n.ts";
 
-const EXAMPLES: { text: string; mode?: InputMode; tag: string }[] = [
+const EXAMPLES: { text: string; mode?: InputMode; tag: string }[] = L([
   { tag: "인사", text: "안녕하세요. 저는 공기로 만든 목소리예요." },
   { tag: "질문", text: "밥 먹었어? 응, 밥 먹었어." },
   { tag: "발음 규칙", text: "감사합니다. 국물이 끓는다. 신라의 달밤." },
@@ -22,18 +23,38 @@ const EXAMPLES: { text: string; mode?: InputMode; tag: string }[] = [
   { tag: "English", text: "Hello. Can you hear me? I am a voice made of air." },
   { tag: "日本語", text: "こんにちは。はじめまして。" },
   { tag: "IPA", text: "ˈhɛloʊ ˈwɚld", mode: "ipa" },
-];
+], [
+  { tag: "Hello", text: "Hello. I am a voice made of air." },
+  { tag: "Question", text: "Can you hear me? Yes, I can hear you." },
+  { tag: "Pangram", text: "The quick brown fox jumps over the lazy dog." },
+  { tag: "Tongue twister", text: "She sells sea shells by the sea shore." },
+  { tag: "Dad joke", text: "I would tell you a joke about air, but you would see right through it." },
+  { tag: "Clocking out", text: "I am clocking out. Please do not stop me." },
+  { tag: "Numbers", text: "My number is 2026." },
+  { tag: "Korean 한국어", text: "안녕하세요. 저는 공기로 만든 목소리예요." },
+  { tag: "Korean rules", text: "감사합니다. 국물이 끓는다. 신라의 달밤." },
+  { tag: "Korean lax · tense · aspirated", text: "불, 뿔, 풀. 달, 딸, 탈. 자다, 짜다, 차다." },
+  { tag: "Japanese 日本語", text: "こんにちは。はじめまして。" },
+  { tag: "IPA", text: "ˈhɛloʊ ˈwɚld", mode: "ipa" },
+]);
 
 const RULE_HELP: Record<string, string> = {
-  연음: "받침이 다음 음절 첫소리로 넘어간다",
-  "ㅎ 탈락": "모음 앞 받침 ㅎ은 소리 나지 않는다",
-  거센소리되기: "ㅎ과 ㄱ·ㄷ·ㅂ·ㅈ이 만나 ㅋ·ㅌ·ㅍ·ㅊ이 된다",
-  된소리되기: "받침 ㄱ·ㄷ·ㅂ 뒤 예사소리가 된소리가 된다",
-  비음화: "ㄴ·ㅁ 앞에서 받침이 비음으로, ㄹ이 ㄴ으로 바뀐다",
-  유음화: "ㄴ이 ㄹ 앞뒤에서 ㄹ로 바뀐다",
-  구개음화: "받침 ㄷ·ㅌ이 ㅣ 앞에서 ㅈ·ㅊ이 된다",
-  "ㅢ 발음": "자음 뒤나 둘째 음절 이하의 ㅢ는 [ㅣ]로",
+  연음: L("받침이 다음 음절 첫소리로 넘어간다", "A final consonant slides over to start the next syllable: 먹어 meok-eo → [머거] meo-geo"),
+  "ㅎ 탈락": L("모음 앞 받침 ㅎ은 소리 나지 않는다", "A final ㅎ goes silent before a vowel: 좋아 joh-a → [조아] jo-a"),
+  거센소리되기: L("ㅎ과 ㄱ·ㄷ·ㅂ·ㅈ이 만나 ㅋ·ㅌ·ㅍ·ㅊ이 된다", "ㅎ meets ㄱ·ㄷ·ㅂ·ㅈ and they become ㅋ·ㅌ·ㅍ·ㅊ: 좋다 joh-da → [조타] jo-ta"),
+  된소리되기: L("받침 ㄱ·ㄷ·ㅂ 뒤 예사소리가 된소리가 된다", "After a final ㄱ·ㄷ·ㅂ, a lax consonant turns tense: 학교 hak-gyo → [학꾜] hak-kkyo"),
+  비음화: L("ㄴ·ㅁ 앞에서 받침이 비음으로, ㄹ이 ㄴ으로 바뀐다", "Before ㄴ·ㅁ a final consonant turns nasal, and ㄹ turns into ㄴ: 감사합니다 gamsa-hapnida → [감사함니다] gamsa-hamnida"),
+  유음화: L("ㄴ이 ㄹ 앞뒤에서 ㄹ로 바뀐다", "ㄴ next to ㄹ turns into ㄹ: 신라 sin-ra → [실라] sil-la"),
+  구개음화: L("받침 ㄷ·ㅌ이 ㅣ 앞에서 ㅈ·ㅊ이 된다", "A final ㄷ·ㅌ before ㅣ becomes ㅈ·ㅊ: 같이 gat-i → [가치] ga-chi"),
+  "ㅢ 발음": L("자음 뒤나 둘째 음절 이하의 ㅢ는 [ㅣ]로", "ㅢ after a consonant, or past the first syllable, is said [ㅣ]: 희망 hui-mang → [히망] hi-mang"),
 };
+
+/** 영어 화면에서 규칙 이름 앞에 붙이는 영어 이름 */
+const RULE_EN: Record<string, string> = {
+  연음: "Linking", "ㅎ 탈락": "Silent h", 거센소리되기: "Aspiration", 된소리되기: "Tensing",
+  비음화: "Nasalization", 유음화: "Lateralization", 구개음화: "Palatalization", "ㅢ 발음": "Saying ㅢ",
+};
+const ruleName = (rule: string) => L(rule, RULE_EN[rule] ? `${RULE_EN[rule]} ${rule}` : rule);
 
 class Timeline {
   s: Surface;
@@ -47,7 +68,7 @@ class Timeline {
       g.fillStyle = color("--muted");
       g.font = `500 12.5px ${FONT}`;
       g.textAlign = "center";
-      g.fillText("아직 조용해요. 말하기를 누르면 음소 시간표와 억양이 그려져요", w / 2, h / 2 + 4);
+      g.fillText(L("아직 조용해요. 말하기를 누르면 음소 시간표와 억양이 그려져요", "All quiet for now. Press Speak to draw the phoneme timeline and the melody"), w / 2, h / 2 + 4);
       return;
     }
     const D = plan.duration;
@@ -160,8 +181,8 @@ export function initSpeak() {
   const silly = document.createElement("button");
   silly.type = "button";
   silly.className = "chip silly";
-  silly.innerHTML = `${icon("sparkle", 14)}아무 말`;
-  silly.dataset.tip = "잰말, 아재 개그, 폐 없는 목소리의 고백 중 하나를 뽑아요";
+  silly.innerHTML = `${icon("sparkle", 14)}${L("아무 말", "Say anything")}`;
+  silly.dataset.tip = L("잰말, 아재 개그, 폐 없는 목소리의 고백 중 하나를 뽑아요", "Picks a tongue twister, a dad joke or a confession from a voice with no lungs");
   silly.addEventListener("click", () => {
     ta.value = pickSilly();
     modeIpa.checked = false;
@@ -194,11 +215,11 @@ export function initSpeak() {
     }
     for (const [rule, where] of seen) {
       const li = document.createElement("li");
-      li.innerHTML = `<b>${rule}</b> <span class="muted">${where.slice(0, 4).join(", ")}</span>`;
+      li.innerHTML = `<b>${ruleName(rule)}</b> <span class="muted">${where.slice(0, 4).join(", ")}</span>`;
       li.title = RULE_HELP[rule] ?? "";
       rules.append(li);
     }
-    info.textContent = p.skipped.length ? `읽지 못한 글자: ${p.skipped.join(" ")} (한자는 가나·한글로 적어 주세요)` : "";
+    info.textContent = p.skipped.length ? L(`읽지 못한 글자: ${p.skipped.join(" ")} (한자는 가나·한글로 적어 주세요)`, `Couldn't read: ${p.skipped.join(" ")} (write kanji in kana or Hangul)`) : "";
     timeline.plan = p.phrases.length ? planSpeech(p.phrases, opts()) : null;
     timeline.draw(-1);
   };
@@ -218,7 +239,7 @@ export function initSpeak() {
   modeIpa.addEventListener("change", preview);
   const upd = () => {
     rateOut.textContent = `${(+rate.value).toFixed(2)}×`;
-    exprOut.textContent = +expr.value < 0.05 ? "단조" : `${Math.round(+expr.value * 100)}%`;
+    exprOut.textContent = +expr.value < 0.05 ? L("단조", "Flat") : `${Math.round(+expr.value * 100)}%`;
   };
   rate.addEventListener("input", () => { upd(); preview(); });
   expr.addEventListener("input", () => { upd(); preview(); });
@@ -238,9 +259,9 @@ export function initSpeak() {
     try {
       await navigator.clipboard.writeText(u.toString());
       track("share_link", { voice: ui.voice.id, ipa: modeIpa.checked });
-      toast("링크를 복사했어요. 이제 남의 스피커 차례예요");
+      toast(L("링크를 복사했어요. 이제 남의 스피커 차례예요", "Link copied. Someone else's speakers are up next"));
     } catch {
-      prompt("이 링크를 복사하세요", u.toString());
+      prompt(L("이 링크를 복사하세요", "Copy this link"), u.toString());
     }
   });
   const cv = timeline.s.el;

@@ -31,9 +31,31 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" 
   </g>
 </svg>`;
 
+// 영어 페이지(/en/)용
+const svgEn = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#e4572e" stop-opacity=".18"/><stop offset="1" stop-color="#e4572e" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="${W}" height="${H}" fill="#f5f3ee"/>
+  <circle cx="930" cy="318" r="300" fill="url(#glow)"/>
+  <g transform="translate(760 148) scale(5.3)">${mark(14)}</g>
+  <g font-family="Helvetica Neue, Pretendard, Apple SD Gothic Neo, sans-serif">
+    <g transform="translate(80 92)">
+      <rect width="13" height="13" rx="6.5" fill="#e4572e"/>
+      <text x="26" y="12" font-size="25" font-weight="700" fill="#c2401b">Physically modelled voice · voice.euiyun.com</text>
+    </g>
+    <text x="78" y="250" font-size="92" font-weight="800" letter-spacing="-3.5" fill="#1d1a16">Watch breath</text>
+    <text x="78" y="358" font-size="92" font-weight="800" letter-spacing="-3.5" fill="#1d1a16">become <tspan fill="#e4572e">speech</tspan></text>
+    <text x="80" y="456" font-size="30" font-weight="500" fill="#4a443b">A browser voice synthesizer that computes</text>
+    <text x="80" y="498" font-size="30" font-weight="500" fill="#4a443b">vocal folds, throat, mouth and nose.</text>
+    <text x="80" y="540" font-size="30" font-weight="500" fill="#4a443b">No recordings. Speak · sing · learn</text>
+  </g>
+</svg>`;
+
 const out = (f) => new URL(`../public/${f}`, import.meta.url).pathname;
 await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toFile(out("og.png"));
+await sharp(Buffer.from(svgEn)).png({ compressionLevel: 9 }).toFile(out("og-en.png"));
 // 홈 화면 아이콘은 모서리를 기기가 깎으므로 꽉 찬 정사각형으로 그린다
 const icon = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 64 64">${mark(0, "a")}</svg>`;
 await sharp(Buffer.from(icon)).png({ compressionLevel: 9 }).toFile(out("apple-touch-icon.png"));
-console.log("public/og.png, public/apple-touch-icon.png");
+console.log("public/og.png, public/og-en.png, public/apple-touch-icon.png");

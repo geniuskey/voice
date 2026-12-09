@@ -3,6 +3,7 @@
 //   돌림노래는 같은 가락을 몇 박 늦게 들어간다.
 // 두 번째 목소리가 편한 높이에서 부르도록 성부 전체를 옥타브 단위로 옮긴다(옥타브를 옮겨도 3도는 6도, 6도는 3도로 어울림이 그대로다).
 import type { Note } from "./planner.ts";
+import { L } from "../i18n.ts";
 
 export type HarmonyMode = "none" | "third" | "sixth" | "octave" | "canon";
 
@@ -75,9 +76,9 @@ export function fitOctave(line: Note[], center: number, mode: HarmonyMode, lead:
 }
 
 export const HARMONY_NAMES: Record<HarmonyMode, string> = {
-  none: "혼자",
-  third: "3도 화음",
-  sixth: "6도 화음",
-  octave: "옥타브",
-  canon: "돌림노래",
+  none: L("혼자", "Solo"),
+  third: L("3도 화음", "In thirds"),
+  sixth: L("6도 화음", "In sixths"),
+  octave: L("옥타브", "Octave"),
+  canon: L("돌림노래", "Round"),
 };
