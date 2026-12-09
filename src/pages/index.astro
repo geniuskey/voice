@@ -17,7 +17,8 @@ const faqLd = { "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": 
 const features = [
   { icon: "speech", tone: "", title: "한국어로 말하기", text: "글자를 표준 발음으로 바꾼 뒤(감사합니다 → [감사함니다]) 조음 동작으로 옮겨요. 예사·된·거센소리의 차이, 서울말 억양구 가락까지 흉내 내요. 간장 공장 공장장도 한 번에 읽어요. 꼬일 혀가 숫자라서요.", tab: "speak", link: "말하기 열기" },
   { icon: "spectrum", tone: "amber", title: "필터가 보이는 스펙트럼", text: "지금 관 모양으로 계산한 성도 필터 곡선을 실제 소리 위에 겹쳐 그리고, 포먼트 F1·F2·F3를 숫자로 보여 줘요. 어려워 보이지만 켜 두면 일단 있어 보여요.", tab: "play", link: "연주 열기" },
-  { icon: "learn", tone: "teal", title: "10개의 짧은 강의", text: "성대 → 포먼트 → 혀 → 입술 → 코 → 파열음 → 마찰음 → 몸집 → 억양 → 흉성과 두성. 버튼을 눌러 직접 들으며 따라가요. 시험은 없어요.", tab: "learn", link: "배우기 열기" },
+  { icon: "learn", tone: "teal", title: "10개의 짧은 강의", text: "성대 → 포먼트 → 혀 → 입술 → 코 → 파열음 → 마찰음 → 몸집 → 억양 → 흉성과 두성. 버튼을 눌러 직접 들으며 따라가요. 시험은 없어요.", tab: "learn", course: "science", link: "배우기 열기" },
+  { icon: "mic", tone: "amber", title: "보컬 트레이닝 12강", text: "숨 → 발성 → 어택 → 워밍업 → 음정 → 음역 → 모음 넓히기 → 다리 건너기 → 벨팅 → 비브라토 → 음색 → 매일 루틴. 엔진이 시범을 부르고, 마이크가 내 음정·긴 음·비브라토·음역을 재 줘요. 선생님과 달리 한숨은 안 쉬어요.", tab: "learn", course: "vocal", link: "보컬 트레이닝 열기" },
   { icon: "music", tone: "", title: "노래와 건반", text: "음표와 가사를 적으면 그대로 불러요. 화면 건반, 컴퓨터 키보드, MIDI 건반으로 모음을 연주할 수도 있어요. 음정은 절대 안 틀려요. 감정은 장담 못 해요.", tab: "sing", link: "노래 열기" },
   { icon: "sizes", tone: "teal", title: "체격 바꾸기", text: "성도 길이를 9–20 cm로 바꿔 어린이부터 거인까지. 음높이만이 아니라 울림(포먼트)이 함께 바뀌는 게 보여요.", tab: "", link: "" },
   { icon: "download", tone: "amber", title: "저장하고 나누기", text: "만든 말과 노래를 WAV로 저장하고, 문장과 목소리를 담은 링크로 친구에게 보낼 수 있어요.", tab: "", link: "" },
@@ -26,7 +27,7 @@ const features = [
   { icon: "film", tone: "amber", title: "말하는 단면도 영상", text: "문장을 말하거나 노래하는 머리 단면을 소리와 함께 영상으로 만들어요. 입술 앞에 글자가 하나씩 떠요. 내 이름을 시켜 보고 단체방에 던져 보세요.", tab: "speak", link: "말하기 열기" },
 ] as const;
 ---
-<Base title="숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기" description="녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 10개의 인터랙티브 강의." jsonld={faqLd}>
+<Base title="숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기" description="녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 마이크로 따라 하는 보컬 트레이닝, 22개의 인터랙티브 강의." jsonld={faqLd}>
   <section class="hero wrap-wide" aria-labelledby="h-hero">
     <div class="hero-copy">
       <p class="eyebrow"><span class="dot" aria-hidden="true"></span>물리 모델 음성 합성기 · Physically modelled voice</p>
@@ -36,7 +37,7 @@ const features = [
         <li><Icon name="wave" size={16} /><span><b>녹음 0초</b> · 성우 0명</span></li>
         <li><Icon name="speech" size={16} /><span><b>한국어 발음 규칙</b> 8가지</span></li>
         <li><Icon name="globe" size={16} /><span><b>3개 언어</b> + IPA</span></li>
-        <li><Icon name="learn" size={16} /><span><b>10개 강의</b></span></li>
+        <li><Icon name="learn" size={16} /><span><b>22개 강의</b> · 보컬 트레이닝</span></li>
       </ul>
     </div>
     <form class="quick" id="hero-form" aria-label="바로 말해 보기">
@@ -235,8 +236,12 @@ const features = [
             </div>
 
             <div class="pane" id="pane-learn" role="tabpanel" aria-labelledby="tab-learn" hidden>
+              <div class="seg course-pick" id="course-pick" role="group" aria-label="강의 과정">
+                <button type="button" data-course="science" aria-pressed="true"><Icon name="learn" size={14} />목소리의 원리</button>
+                <button type="button" data-course="vocal" aria-pressed="false"><Icon name="mic" size={14} />보컬 트레이닝</button>
+              </div>
               <div class="course">
-                <span class="course-count" id="lesson-count">1 / 9</span>
+                <span class="course-count" id="lesson-count">1 / 10</span>
                 <nav id="lessons" class="steps-bar" aria-label="강의 진행"></nav>
               </div>
               <select id="lesson-pick" class="lesson-pick" aria-label="강의 고르기"></select>
@@ -382,7 +387,7 @@ const features = [
           <span class="badge"><Icon name={f.icon} size={21} /></span>
           <h3>{f.title}</h3>
           <p>{f.text}</p>
-          {f.tab && <a href={`#${f.tab}`} data-open-tab={f.tab}>{f.link}<Icon name="arrowRight" size={14} /></a>}
+          {f.tab && <a href={`#${f.tab}`} data-open-tab={f.tab} data-course={f.course}>{f.link}<Icon name="arrowRight" size={14} /></a>}
         </article>
       ))}
     </div>

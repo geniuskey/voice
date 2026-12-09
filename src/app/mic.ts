@@ -2,6 +2,7 @@
 // 소리는 이 브라우저 안에서만 분석한다(녹음하지도 보내지도 않는다). 엔진은 소리를 내지 않고 모양만 따라간다.
 import { TIP_OFF } from "../engine/model.ts";
 import { FormantListener } from "../listen/formants.ts";
+import { PitchSmoother } from "../listen/pitch.ts";
 import { Mirror, type Mirrored } from "../listen/mirror.ts";
 import { VOICES } from "../speech/voices.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
@@ -24,7 +25,10 @@ interface State {
 
 let st: State | null = null;
 let starting = false;
-const listeners: ((on: boolean) => void)[] = [];
+/** 꺼진 까닭: 사람이 껐거나("user"), 엔진이 소리를 내려고 물러났거나("sound") */
+export type MicStop = "user" | "sound";
+const listeners: ((on: boolean, why: MicStop) => void)[] = [];
+const smoother = new PitchSmoother();
 
 export const mic = {
   get on() { return st !== null; },
@@ -32,14 +36,19 @@ export const mic = {
   heard: null as Mirrored | null,
   heardAt: 0,
   level: 0,
-  onChange(f: (on: boolean) => void) { listeners.push(f); },
+  /** 지금 들리는 음높이 Hz(목소리가 없으면 0). 모음을 알아보기 전에도 나온다: 보컬 연습이 쓴다 */
+  pitch: 0,
+  /** 안내 알림 없이 켰다(보컬 연습이 켠 마이크) */
+  quiet: false,
+  onChange(f: (on: boolean, why: MicStop) => void) { listeners.push(f); },
 };
 
 export const micSupported = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
-export async function startMic() {
+export async function startMic(quiet = false) {
   if (st || starting) return;
   starting = true;
+  mic.quiet = quiet;
   try {
     stopPlayback();
     soundOff(true);
@@ -67,15 +76,17 @@ export async function startMic() {
     // 내 입안에는 공기가 들어 있다: 헬륨·SF6을 마신 채였으면 거울을 보는 동안은 공기로 둔다
     if (ui.params.gas) setParams({ gas: 0 }, 0);
     mic.heard = null;
+    mic.pitch = 0;
+    smoother.reset();
     // 권한 창이 뜬 사이에 누가 마이크를 뽑았거나 권한을 거두면 끈다
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stopMic());
-    for (const f of listeners) f(true);
+    for (const f of listeners) f(true, "user");
   } finally {
     starting = false;
   }
 }
 
-export function stopMic(restore = true) {
+export function stopMic(restore = true, why: MicStop = "user") {
   if (!st) return;
   const s = st;
   st = null;
@@ -83,11 +94,12 @@ export function stopMic(restore = true) {
   s.stream.getTracks().forEach((t) => t.stop());
   mic.heard = null;
   mic.level = 0;
+  mic.pitch = 0;
   if (restore) {
     setParams({ length: s.before.length, pitch: s.before.pitch }, 0.1);
     if (s.before.gas) setParams({ gas: s.before.gas }, 0);
   }
-  for (const f of listeners) f(false);
+  for (const f of listeners) f(false, why);
 }
 
 /** 화면 프레임마다: 마이크 소리를 분석해 성도 모양에 옮긴다 */
@@ -96,6 +108,7 @@ export function tickMic(now: number) {
   st.an.getFloatTimeDomainData(st.buf);
   const h = st.listener.analyze(st.buf);
   mic.level = h.level;
+  mic.pitch = smoother.push(h.voiced ? h.f0 : 0);
   // 마이크마다 음량이 다르다: 방의 바닥 소음보다 몇 배 큰 소리만 듣는다
   st.floor = Math.min(st.floor * 1.003 + 1e-6, Math.max(h.level, 2e-4));
   st.listener.gate = Math.max(0.002, Math.min(0.012, st.floor * 4));
@@ -132,10 +145,10 @@ export function initMicPanel(btn: HTMLButtonElement, panel: HTMLElement) {
     btn.setAttribute("aria-pressed", String(on));
     panel.hidden = !on;
     document.body.classList.toggle("mic-on", on);
-    if (on) toast("듣고 있어요. 아— 이— 우— 하고 길게 내 보세요");
+    if (on && !mic.quiet) toast("듣고 있어요. 아— 이— 우— 하고 길게 내 보세요");
   });
   // 엔진이 소리를 내면 마이크가 그 소리를 듣게 되니 물러난다
-  on.sound(() => stopMic());
+  on.sound(() => stopMic(true, "sound"));
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopMic(); });
   let shown = "";
   setInterval(() => {

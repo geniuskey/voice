@@ -552,6 +552,46 @@ canvas { display: block; }
 .watch { display: flex; gap: 10px; background: color-mix(in srgb, var(--formant) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--formant) 28%, transparent); padding: 11px 13px; border-radius: var(--radius-md); font-size: 14px; line-height: 1.6; color: var(--ink-2); margin: 0; }
 .watch .ic { color: var(--formant-text); margin-top: 2px; }
 .watch b { color: var(--formant-text); display: block; font-size: 12.5px; margin-bottom: 1px; }
+/* 과정 고르기 · 쓴 숨 · 마이크 연습(보컬 트레이닝) */
+.course-pick { display: flex; margin-bottom: 12px; }
+.course-pick button { flex: 1; justify-content: center; height: 30px; font-size: 13px; }
+.air { display: flex; gap: 10px; align-items: flex-start; margin: -6px 0 14px; padding: 10px 13px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--nasal) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--nasal) 26%, transparent); font-size: 14px; line-height: 1.6; }
+.air[hidden] { display: none; }
+.air .ic { color: var(--nasal); margin-top: 3px; flex: none; }
+.air b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.practice { margin: 0 0 14px; padding: 13px 14px 12px; border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface-2); display: grid; gap: 10px; }
+.practice[hidden] { display: none; }
+.practice.live { border-color: var(--nasal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--nasal) 14%, transparent); }
+.practice-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.practice-head b { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.practice-head b .ic { color: var(--nasal); }
+.practice-mic[aria-pressed="true"] { background: color-mix(in srgb, var(--nasal) 16%, var(--surface)); border-color: var(--nasal); }
+.practice-mic[aria-pressed="true"] .ic { color: var(--nasal); animation: mic-pulse 1.4s ease-in-out infinite; }
+.lesson .practice p { margin: 0; }
+.lesson .practice-how { font-size: 14px; line-height: 1.6; }
+.lesson .practice-note { font-size: 12px; line-height: 1.45; color: var(--muted); }
+.lesson .practice-read { font-size: 14px; line-height: 1.55; min-height: 1.55em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.practice-body { display: grid; gap: 10px; }
+.practice-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.practice .pkey { display: inline-flex; align-items: center; gap: 4px; margin: 0 auto 0 2px; }
+.practice .pkey-name { font: 650 12.5px var(--font-mono); min-width: 5.4em; text-align: center; }
+.ladder { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(34px, 1fr)); gap: 4px; }
+.ladder li { position: relative; overflow: hidden; display: grid; place-items: center; height: 38px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); transition: border-color 0.15s, color 0.15s, background 0.15s; }
+.ladder li b { position: relative; z-index: 1; font-size: 13.5px; font-weight: 700; }
+.ladder li i { position: absolute; left: 0; bottom: 0; top: 0; width: 100%; transform-origin: left; transform: scaleX(var(--held, 0)); background: color-mix(in srgb, var(--ok) 26%, transparent); }
+.ladder li.now { border-color: var(--accent); color: var(--ink); box-shadow: var(--ring); }
+.ladder li.done { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: var(--ink); }
+.ladder li.done i { display: none; }
+.tuner { position: relative; height: 34px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; padding: 0 9px; font-size: 11.5px; color: var(--faint); overflow: hidden; }
+.tuner-zone { position: absolute; left: 15%; width: 70%; top: 0; bottom: 0; background: color-mix(in srgb, var(--ok) 13%, transparent); border-inline: 1px dashed color-mix(in srgb, var(--ok) 50%, transparent); }
+.tuner-needle { position: absolute; left: 50%; top: 4px; bottom: 4px; width: 4px; margin-left: -2px; border-radius: 3px; background: var(--accent); transition: left 0.09s linear, background 0.15s, opacity 0.2s; }
+.tuner.ok .tuner-needle { background: var(--ok); }
+.tuner.off .tuner-needle { opacity: 0.18; }
+.tuner span { position: relative; }
+.pm { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding: 4px 2px 0; }
+.pm-big { font: 750 30px/1.1 var(--font-mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pm-big small { font: 650 14px var(--font-sans); margin-left: 3px; color: var(--muted); }
+.pm-sub { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lesson-nav { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
 
 /* ─── 설명 구역 ─── */

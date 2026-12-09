@@ -78,8 +78,8 @@ export class FormantListener {
     const level = Math.sqrt(e / (W + 1));
     if (level < this.gate) return { level, voiced: false, f0: 0, F: [] };
 
-    // ── 음높이: 정규화 자기상관(55–520 Hz) ──
-    const kMin = Math.floor(fs / 520), kMax = Math.min(W - 40, Math.ceil(fs / 55));
+    // ── 음높이: 정규화 자기상관(55–1000 Hz: 노래하는 높은 음까지) ──
+    const kMin = Math.floor(fs / 1000), kMax = Math.min(W - 40, Math.ceil(fs / 55));
     let best = 0, bestK = 0;
     const ac = (k: number) => {
       let s = 0, ea = 0, eb = 0;

@@ -1,4 +1,5 @@
-// 배우기 탭: 성대에서 억양까지, 버튼을 눌러 직접 들으며 배우는 짧은 강의
+// 배우기 탭: 버튼을 눌러 직접 들으며 배우는 짧은 강의. 과정은 둘이다:
+//   목소리의 원리(성대에서 억양까지, 이 파일) · 보컬 트레이닝(숨에서 매일 루틴까지, vocal.ts)
 import type { Keyframe } from "../../engine/core.ts";
 import { TIP_OFF, passaggio, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
@@ -7,6 +8,9 @@ import { planSpeech, WHISPER } from "../../speech/planner.ts";
 import { applyVoice, on, playPlan, setParams, ui } from "../studio.ts";
 import { icon } from "../icons.ts";
 import { VOICES } from "../../speech/voices.ts";
+import { audio } from "../audio.ts";
+import { mountPractice, type PracticeHost, type PracticeSpec } from "../practice.ts";
+import { VOCAL_LESSONS } from "./vocal.ts";
 
 type Shape = { tongueX: number; tongueD: number; round: number; lips: number };
 const V = vowels as Record<string, Shape & { F: number[] }>;
@@ -32,7 +36,14 @@ function say(text: string) {
   playPlan("speech", plan);
 }
 
-interface Lesson { title: string; body: string; watch: string; actions: { label: string; run: () => void }[] }
+export interface Lesson {
+  title: string; body: string; watch: string;
+  actions: { label: string; run: () => void }[];
+  /** 시범이 끝나면 그 소리에 쓴 숨의 양을 보여 준다 */
+  air?: boolean;
+  /** 마이크로 따라 하는 연습 */
+  practice?: { spec: PracticeSpec; host?: PracticeHost };
+}
 
 const LESSONS: Lesson[] = [
   {
@@ -139,35 +150,68 @@ const LESSONS: Lesson[] = [
   },
 ];
 
+interface Course { id: string; name: string; kicker: string; lessons: Lesson[]; end: string; store: string }
+const COURSES: Course[] = [
+  { id: "science", name: "목소리의 원리", kicker: "강의", lessons: LESSONS, store: "soom.lesson", end: "마지막 강의예요. 수료증은 없지만 혀는 생겼어요. 보컬 트레이닝 과정으로 넘어가거나, 연주 탭에서 직접 빚어 보세요." },
+  { id: "vocal", name: "보컬 트레이닝", kicker: "보컬", lessons: VOCAL_LESSONS, store: "soom.lesson.vocal", end: "마지막 강의예요. 엔진이 대신 불러 줄 수는 있어도 대신 연습해 줄 수는 없어요. 남은 건 매일의 5분이에요." },
+];
+/** 어른이 한 숨에 노래로 쓸 수 있는 공기(L): 폐활량의 3분의 2쯤 */
+const ONE_BREATH = 3;
+const NO_HOST: PracticeHost = { root: () => 60, shift() {}, listen() {} };
+
 export function initLearn() {
   const bar = document.getElementById("lessons")!;
   const pick = document.getElementById("lesson-pick") as HTMLSelectElement;
   const count = document.getElementById("lesson-count")!;
   const body = document.getElementById("lesson")!;
-  bar.style.setProperty("--n", String(LESSONS.length));
-  const steps: HTMLButtonElement[] = [];
+  const courseBtns = [...document.querySelectorAll<HTMLButtonElement>("#course-pick [data-course]")];
+  let course = COURSES[0];
+  let steps: HTMLButtonElement[] = [];
+  let unmount = () => {};
   // 누른 데모는 실제로 재생이 시작될 때 켜고, 끝나면 끈다
   let pending: HTMLElement | null = null;
   let playing: HTMLElement | null = null;
+  // 쓴 숨: 시범이 도는 동안 엔진의 성문을 지나간 공기를 더한다
+  const air = { el: null as HTMLElement | null, on: false, vol: 0, sec: 0, last: 0 };
+  audio.onAnalysis((a) => {
+    if (!air.on) return;
+    const dt = Math.min(0.1, Math.max(0, a.time - air.last));
+    air.last = a.time;
+    if (a.flow > 0.01 && a.params.breath > 0.02) { air.vol += a.flow * dt; air.sec += dt; }
+  });
   on.play((p) => {
-    if (p && pending) { playing?.classList.remove("on"); playing = pending; pending = null; playing.classList.add("on"); }
-    else if (!p) { playing?.classList.remove("on"); playing = null; }
+    if (p && pending) {
+      playing?.classList.remove("on"); playing = pending; pending = null; playing.classList.add("on");
+      Object.assign(air, { on: !!air.el, vol: 0, sec: 0, last: audio.last?.time ?? 0 });
+    } else if (!p) {
+      playing?.classList.remove("on"); playing = null;
+      if (air.on && air.el?.isConnected && air.sec > 0.3) {
+        const rate = air.vol / air.sec;
+        air.el.hidden = false;
+        air.el.querySelector("span")!.innerHTML = `<b>쓴 숨 ${air.vol.toFixed(2)} L</b> · 1초에 ${rate.toFixed(2)} L씩 ${air.sec.toFixed(1)}초. 이 소리로는 한 숨(약 ${ONE_BREATH} L)에 ${Math.round(ONE_BREATH / rate)}초쯤 가요.`;
+      }
+      air.on = false;
+    }
   });
 
   const show = (i: number, focus = false) => {
-    const l = LESSONS[i];
+    const all = course.lessons, l = all[i];
     const title = l.title.replace(/^\d+\.\s*/, "");
     pending = null;
+    unmount();
+    unmount = () => {};
     steps.forEach((b, j) => {
       b.setAttribute("aria-current", j === i ? "step" : "false");
       b.classList.toggle("done", j < i);
     });
     pick.value = String(i);
-    count.textContent = `${i + 1} / ${LESSONS.length}`;
-    body.innerHTML = `<p class="lesson-kicker">${icon("learn", 15)}강의 ${i + 1}</p><h3 tabindex="-1">${title}</h3><p>${l.body}</p>
+    count.textContent = `${i + 1} / ${all.length}`;
+    body.innerHTML = `<p class="lesson-kicker">${icon(course.id === "vocal" ? "mic" : "learn", 15)}${course.kicker} ${i + 1}</p><h3 tabindex="-1">${title}</h3><p>${l.body}</p>
       <div class="demos"></div><div class="demos compact"></div>
+      ${l.air ? `<p class="air" hidden>${icon("lungs", 17)}<span></span></p>` : ""}
+      ${l.practice ? `<section class="practice" aria-label="마이크로 따라 하기"></section>` : ""}
       <p class="watch">${icon("eye", 17)}<span><b>살펴볼 것</b>${l.watch}</span></p>
-      <div class="lesson-nav">${i > 0 ? `<button type="button" class="btn sm ghost" data-go="${i - 1}">${icon("chevronLeft", 16)}이전</button>` : "<span></span>"}${i < LESSONS.length - 1 ? `<button type="button" class="btn sm" data-go="${i + 1}">다음 강의${icon("chevronRight", 16)}</button>` : `<span class="hint">마지막 강의예요. 수료증은 없지만 혀는 생겼어요. 연주 탭에서 직접 빚어 보세요.</span>`}</div>`;
+      <div class="lesson-nav">${i > 0 ? `<button type="button" class="btn sm ghost" data-go="${i - 1}">${icon("chevronLeft", 16)}이전</button>` : "<span></span>"}${i < all.length - 1 ? `<button type="button" class="btn sm" data-go="${i + 1}">다음 강의${icon("chevronRight", 16)}</button>` : `<span class="hint">${course.end}</span>`}</div>`;
     const [wide, compact] = body.querySelectorAll<HTMLElement>(".demos");
     for (const a of l.actions) {
       const short = a.label.length <= 2;
@@ -183,26 +227,45 @@ export function initLearn() {
     }
     if (!compact.children.length) compact.remove();
     if (!wide.children.length) wide.remove();
+    air.el = body.querySelector<HTMLElement>(".air");
+    air.on = false;
+    if (l.practice) unmount = mountPractice(body.querySelector<HTMLElement>(".practice")!, l.practice.spec, l.practice.host ?? NO_HOST);
     body.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => b.addEventListener("click", () => show(+b.dataset.go!, true)));
     if (focus) {
       body.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
       document.querySelector(".panes")?.scrollTo({ top: 0, behavior: "smooth" });
     }
-    try { localStorage.setItem("soom.lesson", String(i)); } catch {}
+    try { localStorage.setItem(course.store, String(i)); } catch {}
   };
-  LESSONS.forEach((l, i) => {
-    const title = l.title.replace(/^\d+\.\s*/, "");
-    const b = document.createElement("button");
-    b.type = "button";
-    b.dataset.tip = `${i + 1}. ${title}`;
-    b.setAttribute("aria-label", `강의 ${i + 1}: ${title}`);
-    b.addEventListener("click", () => show(i, true));
-    bar.append(b);
-    steps.push(b);
-    pick.append(new Option(`${i + 1}. ${title}`, String(i)));
-  });
+
+  /** 과정을 바꾼다: 진행 막대와 고르기 목록을 다시 짜고, 그 과정에서 보던 강의로 간다 */
+  const open = (id: string, focus = false) => {
+    course = COURSES.find((c) => c.id === id) ?? COURSES[0];
+    for (const b of courseBtns) b.setAttribute("aria-pressed", String(b.dataset.course === course.id));
+    bar.replaceChildren();
+    pick.replaceChildren();
+    bar.style.setProperty("--n", String(course.lessons.length));
+    steps = course.lessons.map((l, i) => {
+      const title = l.title.replace(/^\d+\.\s*/, "");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.tip = `${i + 1}. ${title}`;
+      b.setAttribute("aria-label", `${course.kicker} ${i + 1}: ${title}`);
+      b.addEventListener("click", () => show(i, true));
+      bar.append(b);
+      pick.append(new Option(`${i + 1}. ${title}`, String(i)));
+      return b;
+    });
+    let start = 0;
+    try { start = Math.min(course.lessons.length - 1, +(localStorage.getItem(course.store) ?? 0) || 0); } catch {}
+    try { localStorage.setItem("soom.course", course.id); } catch {}
+    show(start, focus);
+  };
+  for (const b of courseBtns) b.addEventListener("click", () => open(b.dataset.course!, true));
+  // 첫 화면의 '보컬 트레이닝 열기' 같은 링크: 탭은 main.ts가 열고, 여기서는 과정을 고른다
+  document.querySelectorAll<HTMLAnchorElement>("a[data-course]").forEach((a) => a.addEventListener("click", () => open(a.dataset.course!)));
   pick.addEventListener("change", () => show(+pick.value, true));
-  let start = 0;
-  try { start = Math.min(LESSONS.length - 1, +(localStorage.getItem("soom.lesson") ?? 0) || 0); } catch {}
-  show(start);
+  let first = "science";
+  try { first = localStorage.getItem("soom.course") || first; } catch {}
+  open(first);
 }
