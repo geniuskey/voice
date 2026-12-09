@@ -1,12 +1,18 @@
 ---
 import Base from "../layouts/Base.astro";
 import Icon from "../components/Icon.astro";
+// 404는 한 장뿐이라 두 언어를 함께 적는다
 ---
-<Base title="페이지를 찾지 못했어요 | 숨" description="찾는 페이지가 없어요." noindex>
+<Base title="페이지를 찾지 못했어요 · Page not found | 숨" description="찾는 페이지가 없어요. The page you were looking for isn't here." noindex>
   <section class="article wrap" style="padding: 72px 0 40px">
     <p class="eyebrow"><span class="dot" aria-hidden="true"></span>404</p>
     <h1>여기엔 공기만 있어요</h1>
     <p>성대도, 혀도, 찾으시는 페이지도 없어요. 주소가 바뀌었거나 처음부터 없던 페이지예요. 공기는 스튜디오에 가야 쓸모가 생기니, 돌아가서 목소리를 만들어 보세요.</p>
     <p class="row"><a class="btn primary" href="/"><Icon name="play" size={15} />스튜디오로 가기</a><a class="btn" href="/how/"><Icon name="book" size={16} />원리 읽기</a></p>
+    <div lang="en" style="margin-top: 40px">
+      <h2>Nothing here but air</h2>
+      <p>No vocal folds, no tongue, and no page either. The address changed, or it never existed. Air only becomes useful in the studio, so head back and make a voice.</p>
+      <p class="row"><a class="btn primary" href="/en/"><Icon name="play" size={15} />Go to the studio</a><a class="btn" href="/en/how/"><Icon name="book" size={16} />How it works</a></p>
+    </div>
   </section>
 </Base>

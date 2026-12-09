@@ -4,10 +4,17 @@ import "@fontsource-variable/jetbrains-mono";
 import "../styles/global.css";
 import Icon from "../components/Icon.astro";
 import Logo from "../components/Logo.astro";
-interface Props { title: string; description: string; noindex?: boolean; jsonld?: object }
-const { title, description, noindex, jsonld } = Astro.props;
+import { tr, pathFor, type Lang } from "../i18n.ts";
+interface Props { title: string; description: string; noindex?: boolean; jsonld?: object; lang?: Lang }
+const { title, description, noindex, jsonld, lang = "ko" } = Astro.props;
+const L = tr(lang);
+const P = (p: string) => pathFor(lang, p);
 const path = Astro.url.pathname;
-const home = path === "/";
+const home = path === "/" || path === "/en/";
+// 같은 페이지의 다른 언어 주소(hreflang과 언어 바꾸기 단추)
+const koPath = path.startsWith("/en/") ? path.slice(3) : path;
+const enPath = pathFor("en", koPath);
+const otherPath = lang === "en" ? koPath : enPath;
 const canonical = new URL(path, Astro.site).href;
 const og = new URL("/og.png", Astro.site).href;
 const SITE = Astro.site!.href;
@@ -15,8 +22,8 @@ const ORG = { "@type": "Organization", "@id": "https://euiyun.com/#org", name: "
 const graph: object[] = [];
 if (home) {
   graph.push(
-    { "@type": "WebSite", "@id": `${SITE}#site`, name: "숨 — 공기로 빚은 목소리", alternateName: "Soom Voice Lab", url: SITE, inLanguage: "ko", publisher: { "@id": ORG["@id"] } },
-    { "@type": "WebApplication", name: "숨 — 물리 모델 목소리 합성기", url: SITE, applicationCategory: "EducationalApplication", operatingSystem: "웹 브라우저", inLanguage: "ko", description, isAccessibleForFree: true, offers: { "@type": "Offer", price: 0, priceCurrency: "KRW" }, publisher: { "@id": ORG["@id"] } },
+    { "@type": "WebSite", "@id": `${SITE}#site`, name: "숨 — 공기로 빚은 목소리", alternateName: "Soom — a voice made of air", url: SITE, inLanguage: ["ko", "en"], publisher: { "@id": ORG["@id"] } },
+    { "@type": "WebApplication", name: L("숨 — 물리 모델 목소리 합성기", "Soom — physically modelled voice synthesizer"), url: canonical, applicationCategory: "EducationalApplication", operatingSystem: L("웹 브라우저", "Web browser"), inLanguage: lang, description, isAccessibleForFree: true, offers: { "@type": "Offer", price: 0, priceCurrency: L("KRW", "USD") }, publisher: { "@id": ORG["@id"] } },
     ORG,
   );
 }
@@ -24,29 +31,34 @@ if (jsonld) graph.push(jsonld);
 const ld = graph.length ? { "@context": "https://schema.org", "@graph": graph } : null;
 // 첫 화면에서는 탭을 바로 열고, 다른 페이지에서는 스튜디오의 그 탭으로 간다
 const tabs = [
-  ["play", "연주"],
-  ["speak", "말하기"],
-  ["sing", "노래"],
-  ["learn", "배우기"],
+  ["play", L("연주", "Play")],
+  ["speak", L("말하기", "Speak")],
+  ["sing", L("노래", "Sing")],
+  ["learn", L("배우기", "Learn")],
 ] as const;
+const siteName = L("숨 — 공기로 빚은 목소리", "Soom — a voice made of air");
 ---
 <!doctype html>
-<html lang="ko">
+<html lang={lang}>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>{title}</title>
   <meta name="description" content={description} />
   {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+  {!noindex && <link rel="alternate" hreflang="ko" href={new URL(koPath, Astro.site).href} />}
+  {!noindex && <link rel="alternate" hreflang="en" href={new URL(enPath, Astro.site).href} />}
+  {!noindex && <link rel="alternate" hreflang="x-default" href={new URL(koPath, Astro.site).href} />}
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="숨 — 공기로 빚은 목소리" />
+  <meta property="og:site_name" content={siteName} />
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
   <meta property="og:url" content={canonical} />
-  <meta property="og:image" content={og} />
+  <meta property="og:image" content={lang === "en" ? new URL("/og-en.png", Astro.site).href : og} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:locale" content={L("ko_KR", "en_US")} />
+  <meta property="og:locale:alternate" content={L("en_US", "ko_KR")} />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#12110f" media="(prefers-color-scheme: dark)" />
@@ -73,22 +85,23 @@ const tabs = [
   </script>
 </head>
 <body>
-  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <a class="skip" href="#main">{L("본문으로 건너뛰기", "Skip to content")}</a>
   <header class="site-head">
     <div class="wrap-wide head-row">
-      <a class="logo" href="/" aria-label="숨 처음으로">
+      <a class="logo" href={P("/")} aria-label={L("숨 처음으로", "Soom home")}>
         <Logo size={32} />
-        <span class="logo-word">숨</span>
-        <span class="logo-tag">공기로 빚은 목소리</span>
+        <span class="logo-word">{L("숨", "Soom")}</span>
+        <span class="logo-tag">{L("공기로 빚은 목소리", "A voice made of air")}</span>
       </a>
-      <nav class="nav" aria-label="주 메뉴">
-        {tabs.map(([id, name]) => <a href={`/#${id}`} data-open-tab={id}>{name}</a>)}
+      <nav class="nav" aria-label={L("주 메뉴", "Main menu")}>
+        {tabs.map(([id, name]) => <a href={`${P("/")}#${id}`} data-open-tab={id}>{name}</a>)}
         <span class="nav-sep" aria-hidden="true"></span>
-        <a class="keep" href="/how/" aria-current={path.startsWith("/how") ? "page" : undefined}><Icon name="book" size={16} />원리</a>
+        <a class="keep" href={P("/how/")} aria-current={koPath.startsWith("/how") ? "page" : undefined}><Icon name="book" size={16} />{L("원리", "How it works")}</a>
       </nav>
       <div class="head-actions">
-        {home && <button class="icon-btn kbd-only" id="keys-open" type="button" aria-label="단축키 보기" data-tip="단축키 (?)"><Icon name="keyboard" size={19} /></button>}
-        <button class="icon-btn" id="theme" type="button" aria-label="어두운 화면으로" data-tip="밝은 화면 · 어두운 화면">
+        {!noindex && <a class="lang-switch" href={otherPath} hreflang={L("en", "ko")} lang={L("en", "ko")} data-tip={L("Read in English", "한국어로 보기")}><Icon name="globe" size={16} /><span>{L("EN", "한국어")}</span></a>}
+        {home && <button class="icon-btn kbd-only" id="keys-open" type="button" aria-label={L("단축키 보기", "Keyboard shortcuts")} data-tip={L("단축키 (?)", "Shortcuts (?)")}><Icon name="keyboard" size={19} /></button>}
+        <button class="icon-btn" id="theme" type="button" aria-label={L("어두운 화면으로", "Switch to dark theme")} data-tip={L("밝은 화면 · 어두운 화면", "Light · dark")}>
           <Icon name="moon" size={19} class="theme-moon" />
           <Icon name="sun" size={19} class="theme-sun" />
         </button>
@@ -101,23 +114,24 @@ const tabs = [
   <footer class="foot">
     <div class="wrap foot-grid">
       <div>
-        <a class="logo" href="/" aria-label="숨 처음으로"><Logo size={28} /><span class="logo-word">숨</span></a>
-        <p>녹음한 목소리 없이, 성대와 목·입·코를 물리로 시뮬레이션해서 소리를 만드는 실험실이에요. 모든 계산은 이 브라우저 안에서만 돌아가고 아무 소리도 서버로 보내지 않아요. 무슨 말을 시키셨는지 저희는 몰라요. 알고 싶지도 않아요.</p>
+        <a class="logo" href={P("/")} aria-label={L("숨 처음으로", "Soom home")}><Logo size={28} /><span class="logo-word">{L("숨", "Soom")}</span></a>
+        <p>{L("녹음한 목소리 없이, 성대와 목·입·코를 물리로 시뮬레이션해서 소리를 만드는 실험실이에요. 모든 계산은 이 브라우저 안에서만 돌아가고 아무 소리도 서버로 보내지 않아요. 무슨 말을 시키셨는지 저희는 몰라요. 알고 싶지도 않아요.", "A lab that makes sound without a single recorded voice, by simulating the vocal folds, throat, mouth and nose with physics. Every calculation runs inside this browser and no sound is ever sent to a server. We have no idea what you made it say. We'd rather not know.")}</p>
       </div>
       <div>
-        <h2>둘러보기</h2>
+        <h2>{L("둘러보기", "Explore")}</h2>
         <ul>
-          <li><a href="/#learn" data-open-tab="learn"><Icon name="learn" size={16} />배우기: 강의와 보컬 트레이닝</a></li>
-          <li><a href="/#speak" data-open-tab="speak"><Icon name="speech" size={16} />한국어 말하기</a></li>
-          <li><a href="/how/"><Icon name="book" size={16} />원리와 참고 문헌</a></li>
+          <li><a href={`${P("/")}#learn`} data-open-tab="learn"><Icon name="learn" size={16} />{L("배우기: 강의와 보컬 트레이닝", "Learn: lessons and vocal training")}</a></li>
+          <li><a href={`${P("/")}#speak`} data-open-tab="speak"><Icon name="speech" size={16} />{L("한국어 말하기", "Speak English, Korean or Japanese")}</a></li>
+          <li><a href={P("/how/")}><Icon name="book" size={16} />{L("원리와 참고 문헌", "How it works and references")}</a></li>
+          <li><a href={otherPath} hreflang={L("en", "ko")} lang={L("en", "ko")}><Icon name="globe" size={16} />{L("English", "한국어")}</a></li>
         </ul>
       </div>
       <div>
         <h2>Euiyun Lab</h2>
         <ul>
           <li><a href="https://euiyun.com">euiyun.com</a></li>
-          <li><a href="https://physics.euiyun.com">물리 실험실</a></li>
-          <li><a href="https://elements.euiyun.com">원소 도감</a></li>
+          <li><a href="https://physics.euiyun.com">{L("물리 실험실", "Physics lab")}</a></li>
+          <li><a href="https://elements.euiyun.com">{L("원소 도감", "Elements")}</a></li>
         </ul>
       </div>
     </div>
@@ -130,7 +144,8 @@ const tabs = [
     const btn = document.getElementById("theme")!;
     const root = document.documentElement;
     const isDark = () => root.dataset.theme === "dark" || (!root.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
-    const label = () => btn.setAttribute("aria-label", isDark() ? "밝은 화면으로" : "어두운 화면으로");
+    const en = root.lang.startsWith("en");
+    const label = () => btn.setAttribute("aria-label", isDark() ? (en ? "Switch to light theme" : "밝은 화면으로") : (en ? "Switch to dark theme" : "어두운 화면으로"));
     label();
     btn.addEventListener("click", () => {
       root.dataset.theme = isDark() ? "light" : "dark";

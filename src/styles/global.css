@@ -179,6 +179,9 @@ main:focus { outline: none; }
 }
 .icon-btn:hover { background: var(--surface-3); color: var(--ink); }
 .icon-btn[aria-pressed="true"] { color: var(--accent-text); background: var(--accent-soft); }
+.lang-switch { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--ink-2); font-size: 13px; font-weight: 650; text-decoration: none; }
+.lang-switch:hover { background: var(--surface-3); color: var(--ink); }
+.lang-switch:focus-visible { outline: none; box-shadow: var(--ring); }
 .icon-btn.bordered { border-color: var(--line); background: var(--surface); }
 .icon-btn.sm { width: 30px; height: 30px; border-radius: 8px; }
 .icon-btn.xs { width: 26px; height: 26px; border-radius: 7px; }
