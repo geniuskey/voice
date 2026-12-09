@@ -37,12 +37,24 @@ export function laxOf(tilt: number): number {
 /** 이만큼(유성 프레임 수) 들어야 값을 내놓는다: 화면 프레임으로 1초 남짓 */
 const MIN_FRAMES = 70;
 const KEEP = 1800;
-/** 엔진이 억양 폭 1로 말할 때 음높이가 오르내리는 너비(반음, 16–84 백분위의 절반) */
-const SPREAD_REF = 2.25;
+/** 엔진이 억양 폭 1로 말할 때 음높이가 오르내리는 너비(반음, 가운데 절반(25–75 백분위)의 반 너비).
+ *  실제 마이크에서는 음높이를 잘못 읽은 프레임이 양 끝에 몰린다: 끝을 넉넉히 잘라 낸 너비를 쓴다 */
+const SPREAD_REF = 1.77;
+/** 억양 폭의 범위: 실제 말소리는 엔진보다 넓게 재어지는데, 그대로 옮기면 과장되게 들린다 */
+const EXPR_MIN = 0.8, EXPR_MAX = 1.1;
 /** 말할 때는 문장 끝으로 갈수록 음이 내려가 중앙값이 기준 음보다 낮다(억양 폭 1에 이만큼 반음). 엔진의 기준 음으로 되돌린다 */
 const DECLINE_ST = 0.95;
-// 마이크는 낮은 소리를 덜 받아 첫째 배음이 실제보다 약하게 들리곤 한다: 양 끝까지는 믿지 않는다
-const LAX_MIN = 0.2, LAX_MAX = 0.85;
+// 환산표는 엔진 소리로 만든 것이라 실제 목소리·마이크에서는 한쪽으로 치우쳐 재어진다(사람 목소리는 대개 엔진보다
+// 첫째 배음이 세다). 그래서 잰 느슨함은 가운데 쪽으로 당겨 쓰고, 양 끝까지는 가지 않는다
+const LAX_TRUST = 0.6, LAX_MIN = 0.3, LAX_MAX = 0.7;
+/** 잰 성도 길이를 믿는 정도. 나머지는 음높이로 짐작한 몸집에서 가져온다: 실제 말소리에서 F3는 자주 빗나간다 */
+const LENGTH_TRUST = 0.5;
+/** 음높이로 짐작한 성도 길이(cm): 어른 남성 112 Hz·17.2, 어른 여성 205 Hz·14.6, 어린이 270 Hz·12를 잇는다 */
+export function lengthFor(pitch: number): number {
+  const x = Math.log2(pitch), a = Math.log2(112), b = Math.log2(205), c = Math.log2(270);
+  const v = x < b ? 17.2 + ((14.6 - 17.2) * (x - a)) / (b - a) : 14.6 + ((12 - 14.6) * (x - b)) / (c - b);
+  return clamp(v, 12, 18);
+}
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const at = (sorted: number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
@@ -72,20 +84,23 @@ export class VoiceProfiler {
   read(): VoiceProfile | null {
     if (!this.ready) return null;
     const f = [...this.f0].sort((a, b) => a - b);
-    const spread = (12 * (at(f, 0.84) - at(f, 0.16))) / 2;
-    const moved = clamp(spread / SPREAD_REF, 0, 1.5);
-    const pitch = clamp(Math.pow(2, at(f, 0.5) + (DECLINE_ST * moved) / 12), 60, 420);
+    const spread = (12 * (at(f, 0.75) - at(f, 0.25))) / 2;
+    const expr = clamp(spread / SPREAD_REF, EXPR_MIN, EXPR_MAX);
+    // 엔진이 이 억양 폭으로 말했을 때 음높이의 중앙값이 들은 중앙값과 같아지는 기준 음
+    const median = Math.pow(2, at(f, 0.5));
+    const pitch = clamp(median * Math.pow(2, (DECLINE_ST * (spread < 0.3 ? 0 : expr)) / 12), 60, 420);
     let lax = 0.5;
-    if (this.tilt.length >= MIN_FRAMES / 2) lax = clamp(laxOf(at([...this.tilt].sort((a, b) => a - b), 0.5)), LAX_MIN, LAX_MAX);
+    if (this.tilt.length >= MIN_FRAMES / 2) lax = clamp(0.5 + LAX_TRUST * (laxOf(at([...this.tilt].sort((a, b) => a - b), 0.5)) - 0.5), LAX_MIN, LAX_MAX);
+    const length = LENGTH_TRUST * this.length + (1 - LENGTH_TRUST) * lengthFor(median);
     const g = glottisOf(lax);
     const r2 = (v: number) => Math.round(v * 100) / 100;
     return {
-      length: clamp(Math.round(this.length * 10) / 10, 10, 20),
+      length: clamp(Math.round(length * 10) / 10, 10, 20),
       pitch: Math.round(pitch),
       tension: r2(g.tension),
       aspiration: r2(g.aspiration),
       // 모음만 길게 낸 소리는 억양이 없다: 너무 밋밋해지지 않게 아래를 막는다
-      expr: r2(clamp(moved, 0.8, 1.3)),
+      expr: r2(expr),
     };
   }
 

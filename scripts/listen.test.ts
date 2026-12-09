@@ -7,7 +7,7 @@ import { DEFAULTS, larynxTarget, sectionsFor, type Params } from "../src/engine/
 import { tractResponse, findPeaks } from "../src/engine/response.ts";
 import { FormantListener, type Heard } from "../src/listen/formants.ts";
 import { Mirror } from "../src/listen/mirror.ts";
-import { glottisOf, laxOf, profileMoved, VoiceProfiler } from "../src/listen/profile.ts";
+import { glottisOf, laxOf, lengthFor, profileMoved, VoiceProfiler } from "../src/listen/profile.ts";
 import { planSpeech } from "../src/speech/planner.ts";
 import { parseText } from "../src/speech/text.ts";
 import { ANCHORS } from "../src/speech/vowelspace.ts";
@@ -132,18 +132,19 @@ test("내 목소리: 말하는 소리를 들으면 그 목소리의 몸집·음�
     assert.ok(got, `${v}: 값이 모이지 않음`);
     assert.ok(Math.abs(got.length - V.engine.length!) < lenTol, `${v} 길이: 실제 ${V.engine.length}, 잰 값 ${got.length}`);
     assert.ok(Math.abs(Math.log2(got.pitch / V.pitch)) < 0.07, `${v} 음높이: 실제 ${V.pitch}, 잰 값 ${got.pitch}`);
-    assert.ok(Math.abs(got.tension - V.tension) < 0.08, `${v} 긴장: 실제 ${V.tension}, 잰 값 ${got.tension}`);
-    assert.ok(Math.abs(got.aspiration - V.aspiration) < 0.09, `${v} 숨소리: 실제 ${V.aspiration}, 잰 값 ${got.aspiration}`);
+    // 성대의 결은 가운데 쪽으로 당겨 쓴다: 숨이 많이 섞인 할머니 목소리는 덜 느슨하게 나온다
+    assert.ok(Math.abs(got.tension - V.tension) < 0.09, `${v} 긴장: 실제 ${V.tension}, 잰 값 ${got.tension}`);
+    assert.ok(Math.abs(got.aspiration - V.aspiration) < 0.14, `${v} 숨소리: 실제 ${V.aspiration}, 잰 값 ${got.aspiration}`);
   }
 });
 
 test("내 목소리: 숨 섞인 목소리와 조인 목소리를 가려 듣고, 억양이 넓은 말과 밋밋한 말을 가려 듣는다", () => {
   const breathy = profile(say("male", SENTENCE, glottisOf(0.8)), 17).read()!;
   const pressed = profile(say("male", SENTENCE, glottisOf(0.25)), 17).read()!;
-  assert.ok(breathy.tension < pressed.tension - 0.12 && breathy.aspiration > pressed.aspiration + 0.08, `숨 섞임 ${JSON.stringify(breathy)}, 조임 ${JSON.stringify(pressed)}`);
+  assert.ok(breathy.tension < pressed.tension - 0.08 && breathy.aspiration > pressed.aspiration + 0.05, `숨 섞임 ${JSON.stringify(breathy)}, 조임 ${JSON.stringify(pressed)}`);
   const flat = profile(say("female", SENTENCE, { expr: 0.6 }), 15).read()!;
   const lively = profile(say("female", SENTENCE, { expr: 1.3 }), 15).read()!;
-  assert.ok(flat.expr < 0.95 && lively.expr > 1.15, `밋밋 ${flat.expr}, 넓음 ${lively.expr}`);
+  assert.ok(flat.expr < 0.95 && lively.expr > 1.05, `밋밋 ${flat.expr}, 넓음 ${lively.expr}`);
 });
 
 test("내 목소리: 모음만 길게 내도 맞추고, 조금 들어서는 값을 내놓지 않는다", () => {
@@ -158,4 +159,18 @@ test("내 목소리: 모음만 길게 내도 맞추고, 조금 들어서는 값�
   assert.equal(profileMoved(got, { ...got, pitch: got.pitch + 2 }), false);
   assert.equal(profileMoved(got, { ...got, length: got.length + 0.4 }), true);
   assert.ok(laxOf(-5) === 0 && laxOf(30) === 1 && Math.abs(laxOf(2.1) - 0.5) < 1e-9);
+});
+
+test("내 목소리: 잰 값이 한쪽 끝으로 치우쳐도 과장하지 않는다(실제 마이크에서 생기는 일)", () => {
+  // 성도는 길게, 첫째 배음은 아주 세게, 음높이는 크게 오르내리게 재어진 낮은 목소리
+  const P = new VoiceProfiler();
+  for (let i = 0; i < 400; i++) {
+    const f0 = 112 * Math.pow(2, (5 * Math.sin(i / 9)) / 12);
+    P.feed({ level: 0.1, voiced: true, f0, F: [600, 1200, 2400], tilt: 14 }, { length: 19.6, sure: true } as never);
+  }
+  const got = P.read()!;
+  assert.ok(got.expr <= 1.1, `억양 폭 ${got.expr}`);
+  assert.ok(got.tension >= 0.47 && got.aspiration <= 0.18, `긴장 ${got.tension}, 숨소리 ${got.aspiration}`);
+  assert.ok(got.length < 18.6, `길이 ${got.length}`);
+  assert.ok(Math.abs(lengthFor(112) - 17.2) < 1e-9 && Math.abs(lengthFor(205) - 14.6) < 1e-9 && lengthFor(60) === 18 && lengthFor(400) === 12);
 });
