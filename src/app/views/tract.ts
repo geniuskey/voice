@@ -12,6 +12,7 @@ import {
   blob, clamp01, curve, darken, ellipse, fillTex, getTiles, lerp, lighten, luma, mixHex, pattern, poly, rgba, ribbon, smooth, spline, stroke, trace,
   type Brush, type P,
 } from "./paint.ts";
+import { jawTarget, nodeDiameters, tongueGap } from "./tongue.ts";
 
 /** 입 밖으로 나온 소리 한 조각: 글자, 나온 뒤 지난 시간과 소리 길이(초). 오래된 것부터 */
 export interface Spoken { text: string; age: number; dur: number; key: number }
@@ -80,6 +81,14 @@ export class TractView {
   private abduct = 0.43; // 성대돌기 사이 틈(cm)
   private reg = 0; // 성구 0(흉성)..1(두성)
   private cycle = 0; // 느리게 보여 주는 떨림의 위상
+  /** 혀·입술 틈(마디 0..n): 엔진 지름, 거기서 만든 그림의 목표와 화면에 그리는 값(목표를 짧게 따라간다),
+   *  자음 협착을 받치는 언덕이 끌어 올린 정도(목표·화면) */
+  private dRaw = new Float64Array(0);
+  private gapT = new Float64Array(0);
+  private gapS = new Float64Array(0);
+  private liftT = new Float64Array(0);
+  private liftS = new Float64Array(0);
+  private jaw = -1; // 화면에 그리는 턱 내림(그림 cm). 음수면 아직 그린 적이 없다
   private last = 0;
   private sig = ""; // 마지막으로 그린 모습(같으면 다시 그리지 않는다)
   private tags = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>(); // 미리 그려 둔 이름표
@@ -200,13 +209,36 @@ export class TractView {
     const G = { ant: rise(GLOTTIS.ant), proc: rise(GLOTTIS.proc), post: rise(GLOTTIS.post) };
     const railDy = (f: number) => ly * (f <= F_HYPO ? 1 : 1 - smooth((f - F_HYPO) / (F_PORT - F_HYPO)));
 
+    // ─── 혀와 턱: 엔진의 지름에서 그릴 모양을 만든다 ───
+    // 자음 협착은 둘레를 혀가 둥글게 받쳐 올린 언덕으로 편다(tongue.ts). 분석값은 1초에 약 30번 오므로 그대로 그리면
+    // 혀가 계단처럼 튄다: 그린 틈은 목표를 약 18 ms, 무거운 턱은 약 30 ms로 따라간다(처음이나 오래 쉰 뒤에는 바로 맞춘다)
+    if (this.gapT.length !== n + 1) {
+      const z = () => new Float64Array(n + 1);
+      this.dRaw = z(); this.gapT = z(); this.gapS = z(); this.liftT = z(); this.liftS = z(); this.jaw = -1;
+    }
+    tongueGap(nodeDiameters(snap.diameter, n, this.dRaw), n, params, this.gapT, this.liftT);
+    const settle = this.jaw < 0 || dt >= 0.1;
+    const aGap = settle ? 1 : 1 - Math.exp(-dt / 0.018);
+    for (let i = 0; i <= n; i++) {
+      const e = this.gapT[i] - this.gapS[i];
+      this.gapS[i] = Math.abs(e) < 0.004 ? this.gapT[i] : this.gapS[i] + e * aGap;
+      const f = this.liftT[i] - this.liftS[i];
+      this.liftS[i] = Math.abs(f) < 0.004 ? this.liftT[i] : this.liftS[i] + f * aGap;
+    }
+    const dj = this.gapS, lifted = this.liftS;
+    // 턱: 입술 벌림을 따라 내려가고, 혀를 높이 올리는 모음과 혀로 막는 자음에서는 올라온다
+    const jawT = jawTarget(dj[n], params);
+    this.jaw = settle ? jawT : Math.abs(jawT - this.jaw) < 0.002 ? jawT : this.jaw + (jawT - this.jaw) * (1 - Math.exp(-dt / 0.03));
+    const jawDrop = this.jaw;
+
     // 달라진 것이 없으면 그대로 둔다(가만히 있을 때 배터리를 쓰지 않도록)
     let hash = n * 31 + nn;
     const eat = (v: number) => { hash = (Math.imul(hash, 16777619) ^ Math.round(v)) | 0; };
-    for (let i = 0; i < n; i++) { eat(snap.diameter[i] * 500); eat(glowOf(snap.pressure[i] ?? 0) * 48); }
+    for (let i = 0; i <= n; i++) { eat(dj[i] * 500); eat(lifted[i] * 200); }
+    for (let i = 0; i < n; i++) eat(glowOf(snap.pressure[i] ?? 0) * 48);
     if (params.velum > 0.03) for (let i = 0; i < nn; i++) eat(glowOf(snap.nosePressure[i] ?? 0) * 48);
     eat(params.velum * 400); eat(params.round * 400); eat(params.length * 100); eat(params.tipPos * 400); eat(params.tipDia * 200);
-    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(reg * 40); eat(ly * 300);
+    eat(glowOf(snap.subP ?? 0) * 48); eat(this.abduct * 600); eat(vib * 60); eat(reg * 40); eat(ly * 300); eat(jawDrop * 400);
     const sig = `${hash}|${w}x${h}@${dpr}|${layers.key}|${this.labels}|${this.handles}|${this.hover}|${this.active}|${this.dragText}|${this.spoken.map((s) => `${s.key}:${s.text}:${Math.round(s.age * 120)}`).join(",")}|${document.documentElement.dataset.theme ?? ""}|${dark}|${document.fonts?.status ?? ""}`;
     // (탭이 뒤로 갔다 오며 그림이 지워졌을 때를 대비해 1초에 한 번은 다시 그린다)
     if (sig === this.sig && !this.s.dirty && now - this.painted < 1000) return;
@@ -216,14 +248,8 @@ export class TractView {
     g.clearRect(0, 0, w, h);
 
     // ─── 움직이는 벽 ───
-    const lipD = snap.diameter[n - 1] ?? 0;
-    // 턱은 입술 벌림을 따라 내려가지만, 혀를 높이 올리는 모음(ㅣ·ㅔ)에서는 혀를 받치려고 함께 닫힌다
-    const high = smooth((1.1 - params.tongueD) / 0.6) * smooth((params.tongueX - 0.45) / 0.15);
-    const jawDrop = Math.max(0, Math.min(0.9, 0.36 * lipD - 0.12)) * K * (1 - 0.55 * high);
     // 턱이 내린 몫은 혀가 좁힌 곳 둘레에서 서서히 줄어든다. 구간마다 지름으로 정하면 좁힌 곳만 남고
     // 둘레가 꺼져서 혀가 뾰족하게 솟아 보인다: 좁힌 곳 둘레의 가장 좁은 지름을 잡고 부드럽게 편다
-    const dj = new Float64Array(n + 1);
-    for (let i = 0; i <= n; i++) dj[i] = i > 0 && i < n ? (snap.diameter[i - 1] + snap.diameter[i]) / 2 : snap.diameter[Math.min(n - 1, i)];
     const win = Math.max(2, Math.round(n * 0.06));
     const dEnv = new Float64Array(n + 1), dTmp = new Float64Array(n + 1);
     for (let i = 0; i <= n; i++) {
@@ -246,8 +272,7 @@ export class TractView {
     const back: P[] = [], front: P[] = [], norm: P[] = [], dropA: number[] = [], lipA: number[] = [];
     for (let i = 0; i <= n; i++) {
       const s = i / n;
-      const dIdx = Math.min(n - 1, i);
-      const d = i > 0 && i < n ? (snap.diameter[i - 1] + snap.diameter[dIdx]) / 2 : snap.diameter[dIdx];
+      const d = dj[i];
       const f = warp(s);
       const c = WALL.at(f);
       // 입안에서는 벽에 수직이 아니라 거의 아래쪽으로 잰다(잇몸처럼 급히 꺾이는 곳에서 선이 꼬이지 않게)
@@ -260,7 +285,8 @@ export class TractView {
       const gap = d * lerp(1, 0.55, lip) * K;
       const lift = 0.3 * (d * 0.55 - 0.33) * lip * K;
       // 턱이 내려가면 입안 앞쪽 바닥도 같이 내려간다(막힌 곳은 그대로 막혀 있다)
-      const drop = jawDrop * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(Math.min(d, dEnv[i]) / 1.2);
+      // 자음 협착을 받치는 언덕 아래의 혀도 내려가지 않는다(언덕 비탈이 턱을 따라 꺼지면 다시 뾰족해진다)
+      const drop = jawDrop * smooth((s - 0.5) / 0.38) * (1 - lip) * smooth(Math.min(d, dEnv[i]) / 1.2) * (1 - lifted[i]);
       const bx = c.x - nx * lift + params.round * 0.45 * lip, by = c.y - ny * lift + railDy(f);
       back.push([bx, by]);
       front.push([bx + nx * (gap + drop), by + ny * (gap + drop)]);
