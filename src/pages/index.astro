@@ -59,6 +59,15 @@ const features = [
         <span id="quick-voice">목소리 · 어른 남성</span>
         <a href="#speak" data-open-tab="speak">예문 더 보기<Icon name="arrowRight" size={14} /></a>
       </div>
+      <div class="tour" id="tour" hidden>
+        <div class="tour-head"><b>처음이면 이 세 가지부터</b><button type="button" class="icon-btn xs" id="tour-close" aria-label="길잡이 닫기" data-tip="다시 보지 않기"><Icon name="close" size={14} /></button></div>
+        <ol class="tour-steps">
+          <li data-step="vowel"><button type="button"><span class="tour-n" aria-hidden="true">1</span><span class="tour-t"><b>모음 지도 누르기</b><small>혀를 옮겨 '아·이·우'를 내요</small></span></button></li>
+          <li data-step="speak"><button type="button"><span class="tour-n" aria-hidden="true">2</span><span class="tour-t"><b>한 줄 말하기</b><small>위에 적은 문장을 읽어요</small></span></button></li>
+          <li data-step="mic"><button type="button"><span class="tour-n" aria-hidden="true">3</span><span class="tour-t"><b>내 목소리 비추기</b><small>'아—' 하면 내 혀 모양이 보여요</small></span></button></li>
+        </ol>
+        <p class="tour-done hint" hidden>다 해 보셨어요. 다음은 <a href="/#learn" data-open-tab="learn" data-course="science">배우기</a>의 22개 강의예요.</p>
+      </div>
     </form>
   </section>
 
@@ -244,6 +253,7 @@ const features = [
                 <span class="course-count" id="lesson-count">1 / 10</span>
                 <nav id="lessons" class="steps-bar" aria-label="강의 진행"></nav>
               </div>
+              <p class="course-stats" id="course-stats" hidden></p>
               <select id="lesson-pick" class="lesson-pick" aria-label="강의 고르기"></select>
               <article id="lesson" class="lesson" aria-live="polite"></article>
             </div>

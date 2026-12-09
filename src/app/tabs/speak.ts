@@ -3,6 +3,7 @@ import { parseText, type InputMode, type Parsed } from "../../speech/text.ts";
 import { planSpeech, type Mark, type Plan } from "../../speech/planner.ts";
 import { PHONES, PLACE_KO } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
+import { track } from "../track.ts";
 import { color, alpha, surface, FONT, type Surface } from "../views/canvas.ts";
 import { toast } from "../ui.ts";
 import { clip } from "../video.ts";
@@ -236,6 +237,7 @@ export function initSpeak() {
     if (modeIpa.checked) u.searchParams.set("ipa", "1"); else u.searchParams.delete("ipa");
     try {
       await navigator.clipboard.writeText(u.toString());
+      track("share_link", { voice: ui.voice.id, ipa: modeIpa.checked });
       toast("링크를 복사했어요. 이제 남의 스피커 차례예요");
     } catch {
       prompt("이 링크를 복사하세요", u.toString());

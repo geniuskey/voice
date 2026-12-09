@@ -3,6 +3,7 @@ import { DEFAULTS, TIP_OFF, type Params } from "../engine/model.ts";
 import type { Keyframe } from "../engine/core.ts";
 import { audio } from "./audio.ts";
 import { download } from "./wav.ts";
+import { track } from "./track.ts";
 import { clip } from "./video.ts";
 import { VOICES, voiceById, type VoicePreset } from "../speech/voices.ts";
 import type { Plan } from "../speech/planner.ts";
@@ -121,6 +122,7 @@ export function tickPlayback() {
 async function finishRecording(kind: Record, cut: boolean) {
   if (kind === "video") { clip.finish(cut); return; }
   const blob = await audio.stopRecording();
+  if (blob.size > 100) track("save_wav");
   if (blob.size > 100) download(blob, `soom-voice-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, "")}.wav`);
 }
 

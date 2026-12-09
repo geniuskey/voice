@@ -2,6 +2,7 @@
 // 화면을 녹화하는 것이 아니라, 정사각형 캔버스에 지금 그림을 매 프레임 옮겨 그리고 그 캔버스와 엔진 출력을 함께 녹화한다.
 import { audio } from "./audio.ts";
 import { download } from "./wav.ts";
+import { track } from "./track.ts";
 import { color, FONT, MONO } from "./views/canvas.ts";
 import { icon } from "./icons.ts";
 import { toast } from "./ui.ts";
@@ -209,11 +210,11 @@ function showClip(blob: Blob, caption: string) {
   video.src = url;
   const save = dlg.querySelector<HTMLButtonElement>('[data-act="save"]')!;
   const share = dlg.querySelector<HTMLButtonElement>('[data-act="share"]')!;
-  save.onclick = () => download(blob, name);
+  save.onclick = () => { track("save_video", { type: blob.type.split("/")[1]?.split(";")[0] ?? "" }); download(blob, name); };
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   share.hidden = !canShare;
   share.onclick = async () => {
-    try { await navigator.share({ files: [file], title: "숨 — 공기로 빚은 목소리", text: caption }); } catch { /* 닫았거나 막혔다 */ }
+    try { await navigator.share({ files: [file], title: "숨 — 공기로 빚은 목소리", text: caption }); track("share_video"); } catch { /* 닫았거나 막혔다 */ }
   };
   dlg.querySelector(".clip-note")!.textContent = `${ext.toUpperCase()} · ${(blob.size / 1e6).toFixed(1)} MB${ext === "webm" ? " · 일부 메신저는 MP4만 받아요" : ""}`;
   if (!dlg.open) dlg.showModal();

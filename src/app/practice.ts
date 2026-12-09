@@ -6,6 +6,8 @@ import { noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
 import { mic, micSupported, startMic, stopMic } from "./mic.ts";
 import { on } from "./studio.ts";
+import { progress } from "./progress.ts";
+import { track } from "./track.ts";
 
 export type PracticeSpec =
   | { kind: "hold" }
@@ -55,8 +57,11 @@ const HOW: Record<PracticeSpec["kind"], string> = {
   vibrato: "편한 음을 2초 넘게 길게 내 보세요. 떨림이 있으면 빠르기와 깊이를 재요.",
 };
 
+/** 연습 하나를 끝까지 해 냈을 때(기록과 진도에 남긴다) */
+type Done = (detail: Record<string, number | boolean>) => void;
+
 /** 연습 상자를 host에 그린다. 강의가 바뀌면 돌려준 함수를 불러 치운다 */
-export function mountPractice(host: HTMLElement, spec: PracticeSpec, ctx: PracticeHost): () => void {
+export function mountPractice(host: HTMLElement, spec: PracticeSpec, ctx: PracticeHost, onDone: () => void = () => {}): () => void {
   if (!micSupported()) { host.hidden = true; return () => {}; }
   wire();
   host.hidden = false;
@@ -70,7 +75,8 @@ export function mountPractice(host: HTMLElement, spec: PracticeSpec, ctx: Practi
     <p class="practice-note">소리는 이 브라우저 안에서만 분석해요. 스피커 대신 이어폰을 쓰면 더 잘 들어요.</p>`;
   const btn = host.querySelector<HTMLButtonElement>(".practice-mic")!;
   const body = host.querySelector<HTMLElement>(".practice-body")!;
-  const view = VIEWS[spec.kind](body, spec as never, ctx);
+  const done: Done = (detail) => { track("practice_result", { kind: spec.kind, ...detail }); onDone(); };
+  const view = VIEWS[spec.kind](body, spec as never, ctx, done);
   const me: Active = {
     want: false,
     el: host,
@@ -109,8 +115,8 @@ function tuner(parent: HTMLElement) {
   };
 }
 
-const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<PracticeSpec, { kind: K }>, ctx: PracticeHost) => View } = {
-  ladder(el, spec, ctx) {
+const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<PracticeSpec, { kind: K }>, ctx: PracticeHost, done: Done) => View } = {
+  ladder(el, spec, ctx, done) {
     el.innerHTML = `
       <div class="practice-row">
         <button type="button" class="btn sm" data-act="listen">${icon("play", 13)}들어 보기</button>
@@ -159,7 +165,9 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
         if (s.done) {
           needle(null);
           const e = Math.round(lad.meanError);
-          read.innerHTML = `다 맞혔어요! 평균 ${e}센트 벗어났어요${e <= 12 ? "(아주 정확해요)" : e <= 22 ? "(좋아요)" : "(통과예요. 바늘을 가운데로 더 모아 봐요)"}. <button type="button" class="btn xs" data-act="next">반음 올려서 한 번 더</button>`;
+          const rec = progress.ladder(e);
+          done({ cents: e, record: rec });
+          read.innerHTML = `다 맞혔어요! 평균 ${e}센트 벗어났어요${e <= 12 ? "(아주 정확해요)" : e <= 22 ? "(좋아요)" : "(통과예요. 바늘을 가운데로 더 모아 봐요)"}${rec ? " · 내 최고 기록이에요" : ` · 내 기록 ${progress.best().ladder}센트`}. <button type="button" class="btn xs" data-act="next">반음 올려서 한 번 더</button>`;
           return;
         }
         if (s.cents === null) { needle(null); return; }
@@ -171,13 +179,12 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
     };
   },
 
-  hold(el) {
-    let best = 0;
-    try { best = +(localStorage.getItem("soom.hold") ?? 0) || 0; } catch {}
+  hold(el, _spec, _ctx, done) {
+    const best = () => progress.best().hold ?? 0;
     el.innerHTML = `<div class="pm"><b class="pm-big">0.0<small>초</small></b><span class="pm-sub"></span></div><p class="practice-read" aria-live="polite"></p>`;
     const big = el.querySelector<HTMLElement>(".pm-big")!, sub = el.querySelector<HTMLElement>(".pm-sub")!, read = el.querySelector<HTMLElement>(".practice-read")!;
     const sus = new Sustain();
-    const bestText = () => (best ? `내 기록 ${best.toFixed(1)}초` : "기록이 아직 없어요");
+    const bestText = () => (best() ? `내 기록 ${best().toFixed(1)}초` : "기록이 아직 없어요");
     let told: object | null = null;
     sub.textContent = bestText();
     return {
@@ -193,8 +200,8 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
           told = f;
           const w = Math.round(f.wobble);
           const steady = w <= 15 ? "아주 고르게 냈어요" : w <= 30 ? "조금 흔들렸어요" : "많이 흔들렸어요. 숨을 덜 세게, 끝까지 같은 세기로 밀어 봐요";
-          const rec = f.seconds > best + 0.05;
-          if (rec) { best = f.seconds; try { localStorage.setItem("soom.hold", best.toFixed(2)); } catch {} }
+          const rec = progress.hold(f.seconds);
+          done({ seconds: Math.round(f.seconds * 10) / 10, wobble: w, record: rec });
           big.innerHTML = `${f.seconds.toFixed(1)}<small>초</small>`;
           set(sub, bestText());
           set(read, `${f.seconds.toFixed(1)}초 · ${nameOf(f.hz)} · 흔들림 ±${w}센트 — ${steady}${rec ? " · 새 기록이에요!" : ""}`);
@@ -203,25 +210,36 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
     };
   },
 
-  range(el) {
+  range(el, _spec, _ctx, done) {
     el.innerHTML = `<div class="pm"><b class="pm-big range-read">–</b><span class="pm-sub">낮은 음과 높은 음을 차례로 내 보세요</span></div><div class="practice-row"><button type="button" class="btn sm ghost" data-act="reset">${icon("reset", 14)}다시 재기</button></div>`;
     const big = el.querySelector<HTMLElement>(".range-read")!, sub = el.querySelector<HTMLElement>(".pm-sub")!;
     const rf = new RangeFinder();
+    // 음역이 반음씩 넓어질 때만 기록과 견준다(매 화면마다 저장하지 않도록). 한 옥타브를 넘기면 해 낸 것으로 친다
+    let told = 0, reported = false;
+    const recText = () => { const r = progress.best().range; return r ? `내 기록 ${nameOf(r.low)} – ${nameOf(r.high)}` : ""; };
     const paint = () => {
-      if (!rf.low) { set(big, "–"); set(sub, "낮은 음과 높은 음을 차례로 내 보세요"); return; }
+      if (!rf.low) { set(big, "–"); set(sub, ["낮은 음과 높은 음을 차례로 내 보세요", recText()].filter(Boolean).join(" · ")); return; }
       const st = Math.round(rf.semitones);
+      if (st > told) {
+        told = st;
+        const rec = progress.range(rf.semitones, rf.low, rf.high);
+        if (st >= 12 && !reported) { reported = true; done({ semitones: st, record: rec }); }
+      }
+      const r = progress.best().range;
+      const mine = !r || r.semitones <= rf.semitones + 0.5 ? (st >= 1 ? " · 내 기록이에요" : "") : ` · ${recText()}`;
       set(big, `${nameOf(rf.low)} – ${nameOf(rf.high)}`);
-      set(sub, st < 1 ? "더 낮게, 더 높게 가 봐요" : `${Math.floor(st / 12) ? `${Math.floor(st / 12)}옥타브 ` : ""}${st % 12 ? `${st % 12}반음` : ""} · ${Math.round(rf.low)}–${Math.round(rf.high)} Hz${st >= 24 ? " · 두 옥타브를 넘겼어요" : ""}`);
+      set(sub, st < 1 ? "더 낮게, 더 높게 가 봐요" : `${Math.floor(st / 12) ? `${Math.floor(st / 12)}옥타브 ` : ""}${st % 12 ? `${st % 12}반음` : ""} · ${Math.round(rf.low)}–${Math.round(rf.high)} Hz${st >= 24 ? " · 두 옥타브를 넘겼어요" : ""}${mine}`);
     };
-    el.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-act=reset]")) { rf.reset(); paint(); } });
-    return { reset() { rf.reset(); paint(); }, tick(t, f0) { rf.feed(t, f0); paint(); } };
+    const reset = () => { rf.reset(); told = 0; reported = false; paint(); };
+    el.addEventListener("click", (e) => { if ((e.target as HTMLElement).closest("[data-act=reset]")) reset(); });
+    return { reset, tick(t, f0) { rf.feed(t, f0); paint(); } };
   },
 
-  vibrato(el) {
+  vibrato(el, _spec, _ctx, done) {
     el.innerHTML = `<div class="pm"><b class="pm-big">–</b><span class="pm-sub">음을 길게 내면 재기 시작해요</span></div><p class="practice-read" aria-live="polite"></p>`;
     const big = el.querySelector<HTMLElement>(".pm-big")!, sub = el.querySelector<HTMLElement>(".pm-sub")!, read = el.querySelector<HTMLElement>(".practice-read")!;
     let track: { t: number; hz: number }[] = [];
-    let lastVoiced = 0, lastCalc = 0;
+    let lastVoiced = 0, lastCalc = 0, lastKept = -10;
     return {
       reset() { track = []; },
       tick(t, f0) {
@@ -244,6 +262,8 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
           set(read, "떨림이 없는 곧은 음이에요. 곧게 내는 것도 기술이에요. 비브라토는 숨은 그대로 밀면서 목의 힘을 풀 때 나와요.");
           return;
         }
+        // 한 번 길게 낸 음마다 한 번만 남긴다
+        if (t - lastKept > 3) { lastKept = t; progress.vibrato(v.rate, v.depth); done({ rate: Math.round(v.rate * 10) / 10, depth: Math.round(v.depth) }); }
         set(big, `${v.rate.toFixed(1)} Hz`);
         set(sub, `위아래 ±${Math.round(v.depth)}센트 · ${nameOf(track[track.length - 1].hz)}`);
         set(read, v.rate < 4.5 ? "느린 편이에요(와블 쪽). 숨을 조금 더 힘 있게 받쳐 봐요."

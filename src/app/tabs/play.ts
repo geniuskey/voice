@@ -1,5 +1,6 @@
 // 연주 탭: 슬라이더, 모음 지도, 자음 표, 건반(화면·컴퓨터 키보드·MIDI)
 import { DEFAULTS, REG_BACK, TIP_OFF, passaggio, type ParamKey, type Params } from "../../engine/model.ts";
+import { trackOnce } from "../track.ts";
 import { noteName, solfa, hzToMidi } from "../../speech/songs.ts";
 import { midiHz } from "../../speech/planner.ts";
 import { audio } from "../audio.ts";
@@ -478,7 +479,7 @@ async function connectMidi(btn: HTMLButtonElement, status: HTMLElement) {
       status.textContent = count ? `입력 ${count}개 연결됨` : "MIDI 기기를 꽂아 주세요";
       status.classList.toggle("ok", count > 0);
       label.textContent = count ? "MIDI 연결됨" : "다시 찾기";
-      if (count) toast(`MIDI 입력 ${count}개를 연결했어요`);
+      if (count) { toast(`MIDI 입력 ${count}개를 연결했어요`); trackOnce("midi_connect", { inputs: count }); }
     };
     access.onstatechange = bind;
     bind();

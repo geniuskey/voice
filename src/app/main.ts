@@ -20,6 +20,8 @@ import { initTractDrag } from "./tract-drag.ts";
 import { clip } from "./video.ts";
 import { initMicPanel, mic, tickMic } from "./mic.ts";
 import { REF_LENGTH } from "../speech/vowelspace.ts";
+import { initTour } from "./tour.ts";
+import { track, trackOnce } from "./track.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -119,7 +121,7 @@ function initTabs() {
     if (id !== "play") { stopSustain(); soundOff(true); }
   };
   tabs.forEach((t, i) => {
-    t.addEventListener("click", () => select(t.dataset.tab!));
+    t.addEventListener("click", () => { select(t.dataset.tab!); track("tab_open", { tab: t.dataset.tab! }); });
     t.addEventListener("keydown", (e) => {
       const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
       if (!d) return;
@@ -249,22 +251,6 @@ function placeVowelMap() {
   place();
 }
 
-/** 처음 온 사람에게 모음 지도를 눌러 보라고 알려 준다(한 번 누르면 다시 안 보인다) */
-function initCoach() {
-  const coach = $("coach");
-  let seen = false;
-  try { seen = localStorage.getItem("soom.coached") === "1"; } catch {}
-  if (seen) return;
-  coach.hidden = false;
-  const done = () => {
-    coach.hidden = true;
-    try { localStorage.setItem("soom.coached", "1"); } catch {}
-  };
-  const map = $("vowelmap");
-  map.addEventListener("pointerdown", done, { once: true });
-  map.addEventListener("keydown", done, { once: true });
-}
-
 function initShortcuts() {
   const dlg = $<HTMLDialogElement>("keys");
   document.querySelectorAll<HTMLElement>("[data-mod]").forEach((k) => (k.textContent = modKey));
@@ -285,6 +271,35 @@ function initShortcuts() {
   });
 }
 
+/**
+ * 방문 통계: 어떤 기능을 쓰는지만 센다(적은 문장·마이크 소리는 보내지 않는다).
+ * 여러 탭에서 생기는 일은 여기서 한꺼번에 듣고, 저장·공유처럼 한 곳에서만 생기는 일은 그 자리에서 보낸다.
+ */
+function initTracking() {
+  audio.onState((s) => {
+    if (s === "running") trackOnce("sound_on");
+    else if (s.startsWith("error")) trackOnce("sound_error", { reason: s.slice(6, 80) });
+  });
+  on.play((p) => {
+    if (!p) return;
+    const tab = document.body.dataset.tab ?? "";
+    track(p.kind === "song" ? "sing" : tab === "learn" ? "lesson_demo" : "speak", { tab, record: p.record || "none", voice: ui.voice.id, gas: document.body.dataset.gas ?? "air" });
+  });
+  let firstVoice = true;
+  on.voice((v) => { if (firstVoice) { firstVoice = false; return; } track("voice_pick", { voice: v.id }); });
+  mic.onChange((isOn, why) => {
+    if (isOn && !mic.quiet) track("mic_mirror");
+    if (!isOn && why === "user") track("mic_off");
+  });
+  document.querySelectorAll<HTMLButtonElement>("#gas [data-gas]").forEach((b) => b.addEventListener("click", () => {
+    track("gas_pick", { gas: +b.dataset.gas! > 0 ? "he" : +b.dataset.gas! < 0 ? "sf6" : "air" });
+  }));
+  $("vowelmap").addEventListener("pointerdown", () => trackOnce("vowel_map"), { once: true });
+  document.querySelectorAll<HTMLButtonElement>(".quick-chips [data-say]").forEach((b) => b.addEventListener("click", () => track("hero_chip", { chip: b.textContent?.trim().slice(0, 20) ?? "" })));
+  $("hero-silly").addEventListener("click", () => track("silly"));
+  if (new URLSearchParams(location.search).has("say")) trackOnce("shared_link_open");
+}
+
 export function boot() {
   const tract = new TractView($<HTMLCanvasElement>("tract"));
   const spectrum = new SpectrumView($<HTMLCanvasElement>("spectrum"));
@@ -293,6 +308,7 @@ export function boot() {
   const vmap = new VowelMap($<HTMLCanvasElement>("vowelmap"));
 
   const select = initTabs();
+  initTracking();
   // 첫 화면의 한 줄 말하기: 말하기 탭을 먼저 열고(탭을 바꾸면 연주 소리를 끄므로) 말한다
   const heroSay = $<HTMLInputElement>("hero-say");
   const quickSpeak = (t: string) => {
@@ -348,7 +364,20 @@ export function boot() {
   initLearn();
   initVoiceFromStorage();
   placeVowelMap();
-  initCoach();
+  initTour({
+    vowel: () => {
+      select("play");
+      const m = $("vowelmap");
+      m.scrollIntoView({ behavior: "smooth", block: "center" });
+      m.focus({ preventScroll: true });
+    },
+    speak: () => quickSpeak(heroSay.value.trim() || heroSay.defaultValue),
+    mic: () => {
+      select("play");
+      $("m-tract").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (!mic.on) $("mic").click();
+    },
+  });
   initShortcuts();
   // 말하기·노래가 끝나면 엔진은 화면 값으로 돌아간다. 따라 움직이던 슬라이더도 제자리로 돌려놓는다
   on.play((pl) => { if (!pl) syncSliders(ui.params); });

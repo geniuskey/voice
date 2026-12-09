@@ -11,6 +11,10 @@ import { VOICES } from "../../speech/voices.ts";
 import { audio } from "../audio.ts";
 import { mountPractice, type PracticeHost, type PracticeSpec } from "../practice.ts";
 import { VOCAL_LESSONS } from "./vocal.ts";
+import { progress } from "../progress.ts";
+import { track } from "../track.ts";
+import { noteName } from "../../speech/songs.ts";
+import { hzToMidiF } from "../../listen/pitch.ts";
 
 type Shape = { tongueX: number; tongueD: number; round: number; lips: number };
 const V = vowels as Record<string, Shape & { F: number[] }>;
@@ -165,7 +169,9 @@ export function initLearn() {
   const count = document.getElementById("lesson-count")!;
   const body = document.getElementById("lesson")!;
   const courseBtns = [...document.querySelectorAll<HTMLButtonElement>("#course-pick [data-course]")];
+  const stats = document.getElementById("course-stats")!;
   let course = COURSES[0];
+  let current = 0;
   let steps: HTMLButtonElement[] = [];
   let unmount = () => {};
   // 누른 데모는 실제로 재생이 시작될 때 켜고, 끝나면 끈다
@@ -182,6 +188,8 @@ export function initLearn() {
   on.play((p) => {
     if (p && pending) {
       playing?.classList.remove("on"); playing = pending; pending = null; playing.classList.add("on");
+      // 시범을 한 번이라도 들은 강의는 해 본 것으로 친다
+      progress.markDone(course.id, current);
       Object.assign(air, { on: !!air.el, vol: 0, sec: 0, last: audio.last?.time ?? 0 });
     } else if (!p) {
       playing?.classList.remove("on"); playing = null;
@@ -200,10 +208,9 @@ export function initLearn() {
     pending = null;
     unmount();
     unmount = () => {};
-    steps.forEach((b, j) => {
-      b.setAttribute("aria-current", j === i ? "step" : "false");
-      b.classList.toggle("done", j < i);
-    });
+    current = i;
+    paintDone();
+    track("lesson_open", { course: course.id, lesson: i + 1 });
     pick.value = String(i);
     count.textContent = `${i + 1} / ${all.length}`;
     body.innerHTML = `<p class="lesson-kicker">${icon(course.id === "vocal" ? "mic" : "learn", 15)}${course.kicker} ${i + 1}</p><h3 tabindex="-1">${title}</h3><p>${l.body}</p>
@@ -229,7 +236,7 @@ export function initLearn() {
     if (!wide.children.length) wide.remove();
     air.el = body.querySelector<HTMLElement>(".air");
     air.on = false;
-    if (l.practice) unmount = mountPractice(body.querySelector<HTMLElement>(".practice")!, l.practice.spec, l.practice.host ?? NO_HOST);
+    if (l.practice) unmount = mountPractice(body.querySelector<HTMLElement>(".practice")!, l.practice.spec, l.practice.host ?? NO_HOST, () => progress.markDone(course.id, i));
     body.querySelectorAll<HTMLButtonElement>("[data-go]").forEach((b) => b.addEventListener("click", () => show(+b.dataset.go!, true)));
     if (focus) {
       body.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
@@ -237,6 +244,24 @@ export function initLearn() {
     }
     try { localStorage.setItem(course.store, String(i)); } catch {}
   };
+
+  /** 진행 막대: 지금 보는 강의와 해 본 강의(시범을 들었거나 연습을 끝낸 강의)를 표시하고, 기록 한 줄을 다시 쓴다 */
+  const paintDone = () => {
+    const done = progress.done(course.id);
+    steps.forEach((b, j) => {
+      b.setAttribute("aria-current", j === current ? "step" : "false");
+      b.classList.toggle("done", done.has(j));
+      const title = course.lessons[j].title.replace(/^\d+\.\s*/, "");
+      b.setAttribute("aria-label", `${course.kicker} ${j + 1}: ${title}${done.has(j) ? " (해 봤어요)" : ""}`);
+    });
+    [...pick.options].forEach((o, j) => {
+      const title = course.lessons[j].title.replace(/^\d+\.\s*/, "");
+      o.textContent = `${done.has(j) ? "✓ " : ""}${j + 1}. ${title}`;
+    });
+    stats.replaceChildren(...statLine(course.id, done.size, course.lessons.length));
+    stats.hidden = !stats.childElementCount;
+  };
+  progress.onChange(() => paintDone());
 
   /** 과정을 바꾼다: 진행 막대와 고르기 목록을 다시 짜고, 그 과정에서 보던 강의로 간다 */
   const open = (id: string, focus = false) => {
@@ -250,7 +275,6 @@ export function initLearn() {
       const b = document.createElement("button");
       b.type = "button";
       b.dataset.tip = `${i + 1}. ${title}`;
-      b.setAttribute("aria-label", `${course.kicker} ${i + 1}: ${title}`);
       b.addEventListener("click", () => show(i, true));
       bar.append(b);
       pick.append(new Option(`${i + 1}. ${title}`, String(i)));
@@ -268,4 +292,22 @@ export function initLearn() {
   let first = "science";
   try { first = localStorage.getItem("soom.course") || first; } catch {}
   open(first);
+}
+
+/** 진도와 기록 한 줄: 해 본 강의 수, 보컬 과정이면 연습한 날과 내 기록 */
+function statLine(courseId: string, done: number, total: number): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const chip = (html: string, cls = "") => { const s = document.createElement("span"); s.innerHTML = html; if (cls) s.className = cls; out.push(s); };
+  if (!done) return out;
+  chip(`해 본 강의 <b>${done}</b> / ${total}`);
+  if (courseId !== "vocal") return out;
+  const st = progress.streak();
+  const b = progress.best();
+  const nm = (hz: number) => noteName(Math.round(hzToMidiF(hz))).replace("#", "♯");
+  if (st.days) chip(st.run > 1 ? `<b>${st.run}일</b> 이어서 연습${st.today ? "" : " · 오늘도 해요"}` : `연습한 날 <b>${st.days}</b>일${st.today ? "" : " · 오늘은 아직"}`, "streak");
+  if (b.hold) chip(`긴 음 <b>${b.hold.toFixed(1)}</b>초`);
+  if (b.range) chip(`음역 <b>${nm(b.range.low)}–${nm(b.range.high)}</b>`);
+  if (b.ladder !== undefined) chip(`음정 <b>±${b.ladder}</b>센트`);
+  if (b.vibrato) chip(`비브라토 <b>${b.vibrato.rate.toFixed(1)}</b> Hz`);
+  return out;
 }

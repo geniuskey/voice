@@ -369,6 +369,30 @@ canvas { display: block; }
 .m-tract:fullscreen { background: var(--surface); }
 .m-tract:fullscreen .mod-body { aspect-ratio: auto; max-height: none; }
 
+/* 처음 온 사람에게: 세 걸음 길잡이(첫 화면 한 줄 말하기 상자 아래) */
+.tour { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line-strong); }
+.tour[hidden] { display: none; }
+.tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12.5px; color: var(--ink-2); }
+.tour-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.tour-steps button {
+  width: 100%; height: 100%; display: flex; align-items: flex-start; gap: 8px; padding: 8px 9px; text-align: left;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font: inherit; cursor: pointer;
+}
+.tour-steps button:hover { border-color: var(--line-strong); background: var(--surface-3); }
+.tour-steps button:focus-visible { outline: none; box-shadow: var(--ring); }
+.tour-n { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-text); font: 700 11.5px var(--font-mono); }
+.tour-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tour-t b { font-size: 12.5px; font-weight: 700; }
+.tour-t small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+.tour-steps li.done .tour-n { background: var(--ok); color: #fff; }
+.tour-steps li.done .tour-n { font-size: 0; }
+.tour-steps li.done .tour-n::after { content: "✓"; font-size: 12px; }
+.tour-steps li.done b { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.tour-steps li.next button { border-color: var(--accent); }
+.tour-done { margin: 8px 0 0; }
+.tour-done a { color: var(--accent-text); font-weight: 650; }
+@media (max-width: 520px) { .tour-steps { grid-template-columns: 1fr; } .tour-steps button { align-items: center; padding: 7px 9px; } .tour-t small { display: none; } }
+
 /* 처음 온 사람에게: 모음 지도를 눌러 보라는 안내 */
 .coach {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
@@ -554,6 +578,11 @@ canvas { display: block; }
 .watch b { color: var(--formant-text); display: block; font-size: 12.5px; margin-bottom: 1px; }
 /* 과정 고르기 · 쓴 숨 · 마이크 연습(보컬 트레이닝) */
 .course-pick { display: flex; margin-bottom: 12px; }
+.course-stats { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: -4px 0 12px; font-size: 12px; color: var(--muted); }
+.course-stats[hidden] { display: none; }
+.course-stats span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
+.course-stats b { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.course-stats .streak b { color: var(--accent-text); }
 .course-pick button { flex: 1; justify-content: center; height: 30px; font-size: 13px; }
 .air { display: flex; gap: 10px; align-items: flex-start; margin: -6px 0 14px; padding: 10px 13px; border-radius: var(--radius-md); background: color-mix(in srgb, var(--nasal) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--nasal) 26%, transparent); font-size: 14px; line-height: 1.6; }
 .air[hidden] { display: none; }
