@@ -13,6 +13,9 @@ export interface SpeakOptions {
   tension: number; // 모음의 기본 긴장
   voicing?: number; // 1 = 목소리, 0 = 속삭임
   rough?: number; // 목소리의 기본 거칠기(문장 끝의 갈라짐을 여기에 더한다)
+  creak?: number; // 평서문 끝에서 성대가 맥박처럼 갈라지는 정도(보컬 프라이) 0..1. 사람마다 다르다
+  tremor?: number; // 말하는 동안에도 음높이가 떨리는 폭(반음, 나이 든 목소리의 떨림)과 빠르기 Hz
+  tremorRate?: number;
 }
 
 export const DEFAULT_SPEAK: SpeakOptions = { pitch: 118, rate: 1, expr: 1, breath: 0.78, aspiration: 0.08, tension: 0.55, rough: 0.08 };
@@ -326,11 +329,36 @@ function emitConsonant(c: Ctx, segs: Seg[], k: number, t: number, env: Env): num
   return dur;
 }
 
+/**
+ * 영어의 약한 음절(raw가 NaN)에 높이를 채운다. 약한 음절은 제 목표 없이 이웃 봉우리 사이를 잇는다(Pierrehumbert 1980):
+ * 첫 봉우리 앞에서는 낮게 시작해 봉우리 쪽으로 오르고, 두 봉우리 사이에서는 조금 처지고, 마지막 봉우리(핵 강세) 뒤로는
+ * 내려간다. 바로 붙은 두 강세 음절은 뒤의 것이 덜 솟는다(마지막 봉우리는 그대로): 모든 낱말이 같은 높이로 솟으면 밋밋하다
+ */
+function stressContour(raw: number[], L: number, H: number, expr: number) {
+  const acc: number[] = [];
+  raw.forEach((v, i) => { if (!Number.isNaN(v)) acc.push(i); });
+  if (!acc.length) { raw.fill(L * 0.35); return; }
+  for (let k = 1; k < acc.length - 1; k++) {
+    if (acc[k] === acc[k - 1] + 1 && raw[acc[k - 1]] >= raw[acc[k]]) raw[acc[k]] = Math.min(raw[acc[k]], H * 0.5);
+  }
+  const lo = L * 0.35, sag = 1.1 * expr;
+  let k = 0;
+  for (let i = 0; i < raw.length; i++) {
+    if (!Number.isNaN(raw[i])) continue;
+    while (k < acc.length && acc[k] < i) k++;
+    const prev = k > 0 ? acc[k - 1] : -1, next = k < acc.length ? acc[k] : -1;
+    if (prev < 0) raw[i] = lo + (raw[next] - lo) * 0.4 * ((i + 1) / (next + 1));
+    else if (next < 0) raw[i] = raw[prev] + (L * 0.5 - raw[prev]) * Math.min(1, (i - prev) / 2);
+    else { const u = (i - prev) / (next - prev); raw[i] = raw[prev] + (raw[next] - raw[prev]) * u - sag * Math.sin(Math.PI * u); }
+  }
+}
+
 /** 음절마다 반음 단위 억양 목표를 정한다. 마지막 음절은 [시작, 끝] 두 값을 갖는다. */
 function intonation(p: Phrase, expr: number): [number, number][] {
   const n = p.syllables;
   const out: [number, number][] = [];
   const L = -1.6 * expr, H = 2.2 * expr;
+  const raw: number[] = [];
   for (let i = 0; i < n; i++) {
     const info = p.sylInfo[i] ?? { index: 0, count: 1, stress: 0, strongOnset: false, word: 0 };
     let st = 0;
@@ -347,10 +375,15 @@ function intonation(p: Phrase, expr: number): [number, number][] {
     } else if (p.lang === "ja") {
       st = info.index === 0 ? L * 0.6 : H * 0.7;
     } else {
-      st = info.stress === 2 ? H * 1.15 : info.stress === 1 ? H * 0.45 : L * 0.35;
+      // 영어: 강세 음절만 봉우리를 갖는다. 약한 음절은 아래에서 봉우리 사이를 잇는다
+      st = info.stress === 2 ? H * 1.3 : info.stress === 1 ? H * 0.5 : NaN;
     }
+    raw.push(st);
+  }
+  if (p.lang !== "ko" && p.lang !== "ja") stressContour(raw, L, H, expr);
+  for (let i = 0; i < n; i++) {
     // 하강(declination): 문장이 길수록 서서히 낮아진다
-    st -= (2.4 * expr * i) / Math.max(4, n);
+    const st = raw[i] - (2.4 * expr * i) / Math.max(4, n);
     out.push([st, st]);
   }
   if (n) {
@@ -362,6 +395,16 @@ function intonation(p: Phrase, expr: number): [number, number][] {
     else out[n - 1] = [s0 - 0.5 * expr, s0 - 4 * Math.max(0.4, expr)];
   }
   return out;
+}
+
+/** 음절의 목표 음높이에 닿는 때(모음 길이에 대한 비): 서울말 억양구의 높은 성조처럼 봉우리는 음절 뒤쪽에 온다 */
+const TONE_AT = 0.65;
+/** 음절마다 목표 높이가 흩어지는 폭(반음, 억양 폭 1에서 ±) */
+const TONE_SCATTER = 0.35;
+/** 엔진의 램프(부드러운 출발·도착)를 따라 from..T 사이를 a에서 b로 가는 음높이가 시각 t에 지나는 값 */
+function toneAt(a: number, b: number, from: number, T: number, t: number) {
+  const u = Math.min(1, Math.max(0, (t - from) / Math.max(0.04, T - from)));
+  return a + (b - a) * u * u * (3 - 2 * u);
 }
 
 /** 모음 고유의 음높이·길이: 혀가 높은 모음은 조금 높고 짧으며, 입을 크게 벌리는 모음은 낮고 길다 */
@@ -377,7 +420,10 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
   let t = 0.08;
   const hz = (st: number) => opts.pitch * Math.pow(2, st / 12);
   // 시작 자세: 숨을 멈춘 채 첫 모음 모양으로
-  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: rough0, tipDia: TIP_OFF, velum: 0, fric: 1, pitch: opts.pitch, vibrato: 0 }, 0);
+  const creak = natural ? Math.min(1, Math.max(0, opts.creak ?? 0)) : 0;
+  const shake: Partial<Params> = { vibrato: natural ? opts.tremor ?? 0 : 0 };
+  if (opts.tremorRate !== undefined) shake.vibratoRate = opts.tremorRate;
+  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: rough0, creak: 0, tipDia: TIP_OFF, velum: 0, fric: 1, pitch: opts.pitch, ...shake }, 0);
   phrases.forEach((p, pi) => {
     c.phrase = pi;
     const segs = p.segs;
@@ -387,7 +433,7 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
     const firstDef = PHONES[baseSymbol(segs[0].sym)];
     // 무성 자음으로 시작하면 성대를 미리 벌려 둔다(숨이 차오르는 동안 목소리가 새지 않게)
     const voicelessStart = !!firstDef && OBSTRUENT.has(firstDef.manner) && firstDef.lar !== "voiced";
-    at(c, t - 0.06, { ...shapeSet(firstShape), pitch: hz(tones[0]?.[0] ?? 0), rough: rough0, voice: voicelessStart ? 0.3 : 1, tension: opts.tension, tipDia: TIP_OFF, velum: 0 }, 0.05);
+    at(c, t - 0.06, { ...shapeSet(firstShape), pitch: hz(tones[0]?.[0] ?? 0), rough: rough0, creak: 0, voice: voicelessStart ? 0.3 : 1, tension: opts.tension, tipDia: TIP_OFF, velum: 0 }, 0.05);
     // 숨: 구 첫머리에 조금 세고 뒤로 갈수록 약해진다. 파열음으로 시작하면 입이 막힌 뒤에 숨을 민다
     const breathAt = (syl: number, k = 1) => Math.min(1, opts.breath * (1.05 - 0.14 * (syl / Math.max(1, p.syllables - 1))) * k);
     const stopStart = !!firstDef && (firstDef.manner === "stop" || firstDef.manner === "affricate") && firstDef.place !== "glottal";
@@ -432,7 +478,12 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
         if (final) {
           // 구 끝: 숨이 빠지며 소리가 잦아든다. 평서문 끝에서는 성대가 느슨해져 소리가 살짝 갈라진다
           at(c, t + d * 0.5, { breath: breathAt(sylOfPhrase) * (p.end === "?" ? 0.85 : p.end === "," ? 0.8 : 0.55) }, d * 0.5);
-          if (natural && (p.end === "." || p.end === "")) at(c, t + d * 0.45, { rough: Math.min(0.6, rough0 + 0.3) }, d * 0.5);
+          if (natural && (p.end === "." || p.end === "")) {
+            // 숨이 빠지며 음이 바닥으로 내려가면 성대가 맥박처럼 갈라진다(보컬 프라이). 얼마나 자주, 세게 갈라지는지는 사람마다 다르다
+            const fry = creak * (0.8 + 0.2 * wobble(pi * 61 + 7));
+            at(c, t + d * 0.45, { rough: Math.min(0.6, rough0 + 0.3 * (1 - 0.6 * fry)) }, d * 0.5);
+            if (fry > 0.01) at(c, t + d * 0.4, { creak: fry }, d * 0.55);
+          }
         }
         c.marks.push({ t, dur: d, sym: base, syl: seg.syl, phrase: pi, text: seg.text, manner: "vowel" });
         vowelAt.set(sylOfPhrase, [t, d]);
@@ -452,7 +503,10 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
         t += d;
       }
     }
-    // 억양: 음절의 모음 시작에 목표 음높이를 둔다
+    // 억양: 음높이는 음절마다 목표를 향해 쉬지 않고 움직인다(목표 근사, Xu 2005). 목표에는 모음의 뒤쪽에서 닿고
+    // 거기서 다음 목표로 가는 움직임이 바로 이어진다. 목표에 닿은 뒤 다음 음절까지 같은 높이로 머물면 음높이가
+    // 계단처럼 움직여 기계 소리처럼 들린다. 목표의 높이도 사람처럼 매번 조금씩 다르다(같은 문장은 늘 같게)
+    let pT = -1, pF = 0; // 지난 목표에 닿은 때와 그 음높이
     for (let s = 0; s < p.syllables; s++) {
       const v = vowelAt.get(s);
       const tone = tones[s];
@@ -460,17 +514,24 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
       const [vt, vd] = v;
       const sym = vowelSym.get(s) ?? "";
       const k = natural ? (HIGH_V.has(sym) ? 1.025 : LOW_V.has(sym) ? 0.985 : 1) : 1;
-      const f0 = hz(tone[0]) * k;
+      const f0 = hz(tone[0] + (natural ? TONE_SCATTER * opts.expr * wobble(pi * 131 + s * 17 + 3) : 0)) * k;
+      // 끝 성조가 움직이는 마지막 음절은 일찍 닿고 거기서 끝 성조로 간다
+      const dyn = tone[1] !== tone[0];
+      const T = vt + vd * (dyn ? 0.2 : TONE_AT);
+      const from = pT < 0 || pT > vt - 0.01 ? vt - 0.02 : pT;
+      at(c, from, { pitch: f0 }, Math.max(0.04, T - from));
       const on = natural ? onset.get(s) : undefined;
-      if (on === "up") {
-        // 무성 자음 뒤의 모음은 조금 높게 시작해 내려온다(성대가 팽팽한 채로 떨기 시작한다)
-        at(c, vt - 0.03, { pitch: f0 * 1.055 }, 0.025);
-        at(c, vt + 0.004, { pitch: f0 }, Math.max(0.07, vd * 0.6));
-      } else if (on === "down") {
-        at(c, vt - 0.05, { pitch: f0 * 0.965 }, 0.04);
-        at(c, vt, { pitch: f0 }, 0.07);
-      } else at(c, vt - 0.02, { pitch: f0 }, Math.max(0.06, vd * 0.7));
-      if (tone[1] !== tone[0]) at(c, vt + vd * 0.25, { pitch: hz(tone[1]) * k }, vd * 0.85);
+      if (on === "up" && vt - 0.03 > from + 0.005) {
+        // 무성 자음 뒤의 모음은 지나가던 음보다 조금 높게 시작해 내려온다(성대가 팽팽한 채로 떨기 시작한다)
+        at(c, vt - 0.03, { pitch: toneAt(pT < 0 ? f0 : pF, f0, from, T, vt) * 1.055 }, 0.025);
+        at(c, vt + 0.004, { pitch: f0 }, Math.max(0.05, T - vt - 0.004));
+      } else if (on === "down" && vt - 0.05 > from + 0.005) {
+        at(c, vt - 0.05, { pitch: toneAt(pT < 0 ? f0 : pF, f0, from, T, vt) * 0.965 }, 0.04);
+        at(c, vt, { pitch: f0 }, Math.max(0.05, T - vt));
+      }
+      if (dyn) at(c, T, { pitch: hz(tone[1]) * k }, vd * 0.85);
+      pT = dyn ? T + vd * 0.85 : T;
+      pF = dyn ? hz(tone[1]) * k : f0;
       const st = sylStart.get(s + segs[0].syl) ?? vt;
       const first = segs.find((g) => g.syl === s + segs[0].syl && g.text);
       syllables.push({ t: st, end: vt + vd, phrase: pi, text: first?.text, say: first?.say ?? first?.text, hz: hz(tone[0]) });
@@ -497,7 +558,7 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
     t += pause;
   });
   // 끝나면 성도를 쉬는 자세로
-  at(c, t, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: rough0 }, 0.1);
+  at(c, t, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: rough0, creak: 0 }, 0.1);
   c.frames.sort((a, b) => a.t - b.t);
   return { frames: c.frames, marks: c.marks, syllables, duration: t };
 }
@@ -518,7 +579,7 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
   const syllables: SylTime[] = [];
   const beat = 60 / opts.bpm;
   let t = 0.35;
-  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: opts.rough ?? 0.08, tipDia: TIP_OFF, velum: 0, fric: 1, vibrato: 0, vibratoRate: 5.3 }, 0);
+  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: opts.rough ?? 0.08, creak: 0, tipDia: TIP_OFF, velum: 0, fric: 1, vibrato: 0, vibratoRate: 5.3 }, 0);
   let li = 0;
   let sounding = false;
   let lastShape: VowelShape = NEUTRAL;

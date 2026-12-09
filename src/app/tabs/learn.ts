@@ -7,7 +7,7 @@ import { parseText } from "../../speech/text.ts";
 import { planSpeech, WHISPER } from "../../speech/planner.ts";
 import { applyVoice, on, playPlan, setParams, ui } from "../studio.ts";
 import { icon } from "../icons.ts";
-import { VOICES } from "../../speech/voices.ts";
+import { VOICES, speakOptions } from "../../speech/voices.ts";
 import { audio } from "../audio.ts";
 import { mountPractice, type PracticeHost, type PracticeSpec } from "../practice.ts";
 import { VOCAL_LESSONS } from "./vocal.ts";
@@ -37,7 +37,7 @@ const pick = (p: Params): Partial<Params> => ({ tongueX: p.tongueX, tongueD: p.t
 
 function say(text: string) {
   const p = parseText(text);
-  const plan = planSpeech(p.phrases, { pitch: ui.voice.pitch, rate: 0.9, expr: ui.voice.expr, breath: 0.78, aspiration: ui.voice.aspiration, tension: ui.voice.tension, voicing: ui.voice.voicing, rough: ui.voice.engine.rough });
+  const plan = planSpeech(p.phrases, speakOptions(ui.voice, { rate: 0.9 * (ui.voice.rate ?? 1) }));
   playPlan("speech", plan);
 }
 

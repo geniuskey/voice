@@ -23,6 +23,7 @@ export const PARAM_KEYS = [
   "larynx", // 후두 높이를 손으로 더하는 값 cm(+는 올림). 음높이·모음·긴장을 따른 움직임은 저절로 더해진다
   "gas", // 들이쉰 기체: 0 = 공기, +는 헬륨이 섞인 비율, −는 육불화황(SF6)이 섞인 비율
   "register", // 성구: 0이면 음높이를 따라 저절로 흉성↔두성, +는 두성으로 넘어가는 음을 낮추고 −는 높인다(±1 = 두 옥타브)
+  "creak", // 보컬 프라이 0..1: 두껍게 뭉친 성대가 한 번 떨고 닫힌 채 쉰다(낮고 자글자글 갈라지는 소리, 문장 끝)
 ] as const;
 
 export type ParamKey = (typeof PARAM_KEYS)[number];
@@ -104,6 +105,7 @@ export const DEFAULTS: Params = {
   larynx: 0,
   gas: 0,
   register: 0,
+  creak: 0,
 };
 
 export const RANGES: Record<ParamKey, [number, number]> = {
@@ -128,6 +130,7 @@ export const RANGES: Record<ParamKey, [number, number]> = {
   larynx: [-2, 2],
   gas: [-0.8, 0.75],
   register: [-1, 1],
+  creak: [0, 1],
 };
 
 export function clampParam(k: ParamKey, v: number): number {
@@ -233,14 +236,33 @@ export interface Folds {
   len: number;
   thick: number;
   chink: number;
+  /** 주기 가운데 떠는 몫(보컬 프라이에서 1보다 작다. 나머지는 닫힌 채 쉰다). 없으면 1 */
+  duty?: number;
 }
 
 /** 아래·위 가장자리의 떨림 몫과 앞뒤 기울기(cm) */
 export interface Margins { lo: number; up: number; zip: number }
 
-/** 주기 안의 자리 phase(0..1)에서 성대 가운데의 아래(lo)·위(up) 가장자리 떨림 몫 m(cm, 음수면 맞눌림)과 앞뒤 기울기 zip(cm) */
-export function foldMargins(phase: number, bias: number, phi: number, amp: number, shim: number, out: Margins) {
-  const th = 2 * Math.PI * phase;
+// ── 보컬 프라이(성대 맥박 소리, Hollien 1974의 vocal fry) ──
+// 두껍게 뭉친 성대가 세게 맞닿은 채, 한 번 떨고 나서 닫힌 채 한참 쉰다. 떠는 동안의 빠르기는 보통 목소리와 같아
+// 열려 있는 시간은 짧은 그대로이고 맥박 사이만 길어진다: 주기는 길고(낮은 음, 사람마다 30–80 Hz) 들쭉날쭉하다.
+// 주기 안의 자리 phase를 떨림의 자리로 옮겨, duty만큼은 떨고 나머지는 가장 닫힌 자리(사인의 바닥)에 머문다.
+/** 주기 안의 자리(0..1) → 떨림의 자리(0..1). duty = 1이면 그대로다 */
+export function vibPhase(phase: number, duty = 1): number {
+  if (!(duty < 1)) return phase;
+  const a = 0.75 * duty, b = a + 1 - duty;
+  return phase < a ? phase / duty : phase < b ? 0.75 : 0.75 + (phase - b) / duty;
+}
+/** 떨림의 자리 → 주기 안의 자리(vibPhase를 되돌린다. 닫혀 쉬는 자리 0.75는 쉬기 시작하는 때로) */
+export function cyclePhase(v: number, duty = 1): number {
+  if (!(duty < 1)) return v;
+  return v <= 0.75 ? v * duty : 0.75 * duty + 1 - duty + (v - 0.75) * duty;
+}
+
+/** 주기 안의 자리 phase(0..1)에서 성대 가운데의 아래(lo)·위(up) 가장자리 떨림 몫 m(cm, 음수면 맞눌림)과 앞뒤 기울기 zip(cm).
+ *  duty는 주기 가운데 떠는 몫(보컬 프라이) */
+export function foldMargins(phase: number, bias: number, phi: number, amp: number, shim: number, out: Margins, duty = 1) {
+  const th = 2 * Math.PI * vibPhase(phase, duty);
   out.lo = (bias + Math.sin(th)) * amp * shim;
   out.up = (bias + Math.sin(th - phi)) * amp * shim;
   // 세게 모아 누른 성대는 길이 전체가 한꺼번에 맞닿는다: 닫힘 치우침이 0으로 가면 기울기도 사라진다

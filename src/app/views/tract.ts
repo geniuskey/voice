@@ -205,6 +205,8 @@ export class TractView {
       fd.w += (fT.w - fd.w) * a; fd.amp += (fT.amp - fd.amp) * a; fd.shim += (fT.shim - fd.shim) * a;
       fd.bias += (fT.bias - fd.bias) * a; fd.phi += (fT.phi - fd.phi) * a; fd.len += (fT.len - fd.len) * a;
       fd.thick += (fT.thick - fd.thick) * a; fd.chink += (fT.chink - fd.chink) * a; fd.f0 = fT.f0;
+      const du = fd.duty ?? 1;
+      fd.duty = du + ((fT.duty ?? 1) - du) * a;
     }
     const folds = this.folds!;
     this.strobe = reducedMotion() ? widestPhase(folds) : (this.strobe + dt * strobeRate(folds.f0)) % 1;

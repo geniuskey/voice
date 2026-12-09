@@ -1,6 +1,7 @@
 // 말하기 탭: 글 → 발음 규칙 → 음소 → 조음 키프레임. 발음 변화와 음소 시간표를 보여 준다.
 import { parseText, type InputMode, type Parsed } from "../../speech/text.ts";
 import { planSpeech, type Mark, type Plan } from "../../speech/planner.ts";
+import { speakOptions } from "../../speech/voices.ts";
 import { PHONES, PLACE_KO } from "../../speech/phones.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
 import { track } from "../track.ts";
@@ -191,16 +192,8 @@ export function initSpeak() {
   });
   ex.prepend(silly);
 
-  const opts = () => ({
-    pitch: ui.voice.pitch,
-    rate: +rate.value,
-    expr: +expr.value * ui.voice.expr,
-    breath: 0.78,
-    aspiration: ui.voice.aspiration,
-    tension: ui.voice.tension,
-    voicing: ui.voice.voicing,
-    rough: ui.voice.engine.rough,
-  });
+  // 빠르기와 억양 폭은 슬라이더 값에 목소리의 말버릇을 곱한다
+  const opts = () => speakOptions(ui.voice, { rate: +rate.value * (ui.voice.rate ?? 1), expr: +expr.value * ui.voice.expr });
 
   const preview = () => {
     lastParsed = parseText(ta.value, modeIpa.checked ? "ipa" : "text");

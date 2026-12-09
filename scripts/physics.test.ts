@@ -5,7 +5,7 @@ import { VoiceCore, type Analysis } from "../src/engine/core.ts";
 import type { Params } from "../src/engine/model.ts";
 import { parseText } from "../src/speech/text.ts";
 import { planSpeech, DEFAULT_SPEAK, WHISPER, type SpeakOptions } from "../src/speech/planner.ts";
-import { voiceById } from "../src/speech/voices.ts";
+import { speakOptions, voiceById, voiceEngine } from "../src/speech/voices.ts";
 import vowels from "../src/speech/vowels.json" with { type: "json" };
 
 const SR = 48000, BLOCK = 128;
@@ -109,22 +109,118 @@ test("VOT는 된소리 < 예사소리 < 거센소리 순이다", () => {
 });
 
 test("문장을 말해도 딸깍 튀는 표본이 없고, 문장 사이에 숨을 들이쉰다", () => {
-  for (const id of ["male", "giant", "elder", "robot"]) {
+  for (const id of ["male", "giant", "elder", "robot", "deep", "husky", "teen", "grandpa"]) {
     const v = voiceById(id);
-    const { out, an } = speak("안녕하세요. 저는 공기로 만든 목소리예요.", { pitch: v.pitch, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, expr: v.expr, rough: v.engine.rough }, v.engine);
+    const { out, an } = speak("안녕하세요. 저는 공기로 만든 목소리예요.", speakOptions(v), voiceEngine(v));
     const W = SR * 0.05;
     let worst = 0, peak = 0;
     for (let o = 0; o + W <= out.length; o += W) {
       let pk = 0;
       for (let i = o; i < o + W; i++) pk = Math.max(pk, Math.abs(out[i]));
       peak = Math.max(peak, pk);
+      // 보컬 프라이는 맥박이 드문드문해 봉우리가 원래 뾰족하다: 봉우리/rms는 프라이가 없는 곳에서만 본다
+      const fry = an.slice(Math.floor(o / BLOCK), Math.ceil((o + W) / BLOCK)).some((a) => a.params.creak > 0.05);
       const r = rms(out, o, o + W);
-      if (r > 0.02) worst = Math.max(worst, pk / r);
+      if (r > 0.02 && !fry) worst = Math.max(worst, pk / r);
     }
     assert.ok(worst < 7, `${id}: 봉우리/rms ${worst.toFixed(1)}`);
     assert.ok(peak < 0.7, `${id}: 봉우리 ${peak.toFixed(2)}`);
+    // 딸깍은 2차 차분(곡률)이 튀는 곳이다: 프라이를 포함해 문장 어디서나 가장 큰 값이 상위 0.1 %와 크게 다르지 않다
+    const d2: number[] = [];
+    for (let i = 2; i < out.length; i++) d2.push(Math.abs(out[i] - 2 * out[i - 1] + out[i - 2]));
+    d2.sort((a, b) => a - b);
+    const p999 = d2[Math.floor(d2.length * 0.999)], max = d2[d2.length - 1];
+    assert.ok(max < p999 * 2.8, `${id}: 2차 차분 최대 ${max.toFixed(4)}, 상위 0.1 % ${p999.toFixed(4)}`);
     if (id === "male") assert.ok(Math.min(...an.map((a) => a.flow)) < -0.05, "들숨");
   }
+});
+
+/** 말하는 동안 계획된 음높이가 60 ms 창에서 0.2반음 안쪽에 머무는 몫과 가장 길게 머문 시간(초). 떨고 있는 동안만 센다 */
+function flatPitch(an: Analysis[], ref: number) {
+  const dt = BLOCK / SR, W = Math.round(0.06 / dt);
+  const st = an.map((a) => (a.vibAmp > 0.3 ? 12 * Math.log2(a.params.pitch / ref) : NaN));
+  let flat = 0, voiced = 0, run = 0, longest = 0;
+  for (let i = W; i < st.length; i++) {
+    let mn = Infinity, mx = -Infinity;
+    for (let k = i - W; k <= i; k++) { mn = Math.min(mn, st[k]); mx = Math.max(mx, st[k]); }
+    if (Number.isNaN(mn) || Number.isNaN(mx)) { run = 0; continue; }
+    voiced++;
+    if (mx - mn < 0.2) longest = Math.max(longest, ++run, flat++ * 0); else run = 0;
+  }
+  return { frac: flat / Math.max(1, voiced), longest: longest * dt + 0.06 };
+}
+
+test("말할 때 음높이는 음절 사이를 이어 움직이고, 계단처럼 오래 머물지 않는다", () => {
+  // 사람의 음높이는 음절마다의 목표를 향해 늘 움직인다(Xu 2005). 음절마다 평평하게 머물다 뛰면 기계처럼 들린다
+  for (const [id, text] of [["male", "안녕하세요. 저는 공기로 만든 목소리예요."], ["female", "오늘 날씨가 참 좋네요."], ["male", "I am a voice made of air."]]) {
+    const v = voiceById(id);
+    const { an } = speak(text, speakOptions(v), voiceEngine(v));
+    const f = flatPitch(an, v.pitch);
+    assert.ok(f.frac < 0.45, `${id} "${text}": 떠는 시간의 ${(f.frac * 100).toFixed(0)}%가 평평하다`);
+    assert.ok(f.longest < 0.2, `${id} "${text}": ${(f.longest * 1000).toFixed(0)} ms 동안 한 음에 머문다`);
+    if (/[가-힣]/.test(text)) assert.ok(f.frac < 0.2, `${id} "${text}": 떠는 시간의 ${(f.frac * 100).toFixed(0)}%가 평평하다`);
+  }
+});
+
+// ── 보컬 프라이 ──
+/** 엔진이 표본마다 쓴 성문 넓이로 맥박(한 번 열렸다 닫히기)을 센다: 맥박 빠르기, 주기 흔들림, 열린 시간과 열린 몫 */
+function pulses(p: Partial<Params>, sec = 1.5) {
+  const core = new VoiceCore(SR);
+  core.set({ ...A, breath: 0.78, rough: 0.08, ...p }, 0);
+  const spy = core as unknown as { glottalArea(dt: number): number };
+  const orig = spy.glottalArea.bind(core);
+  const area: number[] = [];
+  spy.glottalArea = (dt) => { const a = orig(dt); area.push(a); return a; };
+  run(core, sec);
+  const from = Math.round(SR * 0.4);
+  let mx = 0;
+  for (let i = from; i < area.length; i++) mx = Math.max(mx, area[i]);
+  const thr = 0.05 * mx, on: number[] = [], open: number[] = [];
+  for (let i = from + 1, cur = -1; i < area.length; i++) {
+    if (area[i - 1] <= thr && area[i] > thr) on.push((cur = i));
+    if (cur >= 0 && area[i - 1] > thr && area[i] <= thr) { open.push(i - cur); cur = -1; }
+  }
+  const T = on.slice(1).map((x, i) => x - on[i]);
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const mT = mean(T), mO = mean(open);
+  return { rate: SR / mT, jitter: mean(T.slice(1).map((x, i) => Math.abs(x - T[i]))) / mT, openMs: (1000 * mO) / SR, oq: mO / mT };
+}
+
+test("보컬 프라이: 맥박이 그 몸집의 바닥까지 내려가 들쭉날쭉하고, 한 번 짧게 열린 뒤 오래 닫혀 쉰다", () => {
+  // 사람의 프라이는 남성 약 50 Hz, 여성 약 70 Hz이고 주기가 크게 흔들린다(Hollien 1974, Blomgren 1998)
+  for (const [length, pitch, lo, hi] of [[17.2, 110, 40, 62], [14.6, 200, 58, 88]]) {
+    const modal = pulses({ length, pitch }), fry = pulses({ length, pitch, creak: 1 });
+    const tag = `${length} cm ${pitch} Hz`;
+    assert.ok(Math.abs(modal.rate - pitch) < 2, `${tag}: 보통 목소리의 맥박 ${modal.rate.toFixed(1)} Hz`);
+    assert.ok(fry.rate > lo && fry.rate < hi, `${tag}: 프라이의 맥박 ${fry.rate.toFixed(0)} Hz`);
+    assert.ok(modal.jitter < 0.02 && fry.jitter > 0.07, `${tag}: 주기 흔들림 ${(modal.jitter * 100).toFixed(1)}% → ${(fry.jitter * 100).toFixed(1)}%`);
+    assert.ok(modal.oq > 0.4 && fry.oq < 0.28, `${tag}: 열린 몫 ${modal.oq.toFixed(2)} → ${fry.oq.toFixed(2)}`);
+    // 떠는 빠르기는 그대로라 열린 시간은 보통 목소리만큼 짧다(맥박 사이만 길어진다)
+    assert.ok(fry.openMs > modal.openMs * 0.6 && fry.openMs < modal.openMs * 1.05, `${tag}: 열린 시간 ${modal.openMs.toFixed(2)} → ${fry.openMs.toFixed(2)} ms`);
+  }
+});
+
+test("보컬 프라이는 평서문의 마지막 모음에만 오고, 다음 구는 프라이 없이 시작한다. 물음·로봇 목소리에는 없다", () => {
+  const plan = (text: string, o: Partial<SpeakOptions>) => planSpeech(parseText(text).phrases, { ...DEFAULT_SPEAK, ...o });
+  const fryFrames = (pl: ReturnType<typeof plan>) => pl.frames.filter((f) => (f.set.creak ?? 0) > 0);
+  const pl = plan("안녕하세요. 반가워요.", { creak: 0.6 });
+  const fr = fryFrames(pl);
+  assert.equal(fr.length, 2, `프라이 키프레임 ${fr.length}개`);
+  for (const [i, f] of fr.entries()) {
+    const last = pl.marks.filter((m) => m.manner === "vowel" && m.phrase === i).at(-1)!;
+    assert.ok(f.t >= last.t && f.t <= last.t + last.dur, `구 ${i}: 프라이 ${f.t.toFixed(2)} s, 마지막 모음 ${last.t.toFixed(2)}–${(last.t + last.dur).toFixed(2)} s`);
+    assert.ok(f.set.creak! > 0.4 && f.set.creak! <= 0.6, `세기 ${f.set.creak}`);
+  }
+  const second = pl.marks.find((m) => m.phrase === 1)!;
+  assert.ok(pl.frames.some((f) => f.set.creak === 0 && f.t > fr[0].t && f.t <= second.t), "둘째 구 앞에서 프라이를 푼다");
+  assert.equal(fryFrames(plan("안녕하세요? 반가워요?", { creak: 0.6 })).length, 0, "물음 끝은 올라가므로 갈라지지 않는다");
+  assert.equal(fryFrames(plan("안녕하세요.", { creak: 0.6, expr: 0 })).length, 0, "로봇 목소리");
+  assert.equal(fryFrames(plan("안녕하세요.", {})).length, 0, "프라이를 쓰지 않는 목소리");
+  // 소리로도: 평서문 끝에서 맥박이 그 목소리의 바닥까지 느려진다
+  const v = voiceById("male");
+  const { an } = speak("반가워요.", speakOptions(v, { creak: 1 }), voiceEngine(v));
+  const slow = an.filter((a) => a.vibAmp > 0.2 && (a.folds.duty ?? 1) < 0.8).map((a) => a.folds.f0);
+  assert.ok(slow.length > 5 && Math.min(...slow) < 70, `프라이 블록 ${slow.length}개, 가장 느린 맥박 ${Math.min(...slow).toFixed(0)} Hz`);
 });
 
 // ── 성구: 흉성(M1)과 두성(M2) ──

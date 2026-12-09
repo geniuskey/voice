@@ -11,7 +11,7 @@ import { glottisOf, laxOf, lengthFor, profileMoved, VoiceProfiler } from "../src
 import { planSpeech } from "../src/speech/planner.ts";
 import { parseText } from "../src/speech/text.ts";
 import { ANCHORS } from "../src/speech/vowelspace.ts";
-import { voiceById } from "../src/speech/voices.ts";
+import { speakOptions, voiceById, voiceEngine } from "../src/speech/voices.ts";
 
 const SR = 48000;
 const RF = new Float64Array(900).map((_, i) => 100 + i * 7);
@@ -62,8 +62,10 @@ test("음높이를 되찾는다(남성·여성·어린이·거인)", () => {
 });
 
 test("들은 F1·F2가 성도 모양으로 계산한 값과 맞는다", () => {
+  // 계산(response.ts)은 성문을 닫힌 체적 속도원으로 둔다. 숨 섞인 목소리는 열린 성문이 F1을 올리므로(성문 결합)
+  // 분석기를 재는 이 시험은 목소리마다 다른 성대의 결 대신 한 가지 보통 결(긴장 0.5 · 숨 0.15)로 낸다
   for (const v of ["male", "female"]) for (const s of ["i", "e", "a", "u", "ɯ"]) {
-    const p = vowelParams(v, s);
+    const p = { ...vowelParams(v, s), tension: 0.5, aspiration: 0.15 };
     const hs = listen(sing(p)).filter((h) => h.voiced && h.F.length >= 2);
     const want = respFormants(p);
     for (let k = 0; k < 2; k++) {
@@ -103,12 +105,12 @@ test("거울: 성도 길이를 모르고 시작해도 몇 모음 만에 그 사�
 });
 
 // ── 내 목소리 재기 ──
-/** 그 목소리로 문장을 말한 소리 */
+/** 그 목소리로 문장을 말한 소리(말하기 탭과 같은 값: 말끝의 보컬 프라이, 노인의 떨림까지) */
 function say(voice: string, text: string, over: { tension?: number; aspiration?: number; expr?: number } = {}): Float32Array {
-  const V = { ...voiceById(voice), ...over };
-  const plan = planSpeech(parseText(text, "text").phrases, { pitch: V.pitch, rate: 1, expr: V.expr, breath: 0.78, aspiration: V.aspiration, tension: V.tension, voicing: 1, rough: V.engine.rough });
+  const V = voiceById(voice);
+  const plan = planSpeech(parseText(text, "text").phrases, speakOptions(V, over));
   const c = new VoiceCore(SR);
-  c.set({ ...V.engine, pitch: V.pitch }, 0);
+  c.set({ ...voiceEngine(V), pitch: V.pitch }, 0);
   const frames = [...plan.frames].sort((a, b) => a.t - b.t);
   const out = new Float32Array(Math.ceil(((plan.duration + 0.3) * SR) / 128) * 128);
   for (let o = 0, k = 0; o < out.length; o += 128) {
@@ -136,6 +138,22 @@ test("내 목소리: 말하는 소리를 들으면 그 목소리의 몸집·음�
     assert.ok(Math.abs(got.tension - V.tension) < 0.09, `${v} 긴장: 실제 ${V.tension}, 잰 값 ${got.tension}`);
     assert.ok(Math.abs(got.aspiration - V.aspiration) < 0.14, `${v} 숨소리: 실제 ${V.aspiration}, 잰 값 ${got.aspiration}`);
   }
+});
+
+test("목소리마다 성대 소리의 결이 사람처럼 다르다: 여성·어린이·노인·허스키는 남성보다 첫 배음이 세다(H1*−H2*)", () => {
+  // 사람: 어른 남성 약 0–5 dB, 어른 여성은 성대 뒤쪽이 덜 닫히고 열린 시간이 길어 약 4 dB 더 크다(Hanson 1997, Iseli 외 2007)
+  const tilt = (id: string) => {
+    const x = say(id, "안녕하세요. 저는 공기로 만든 목소리예요."), L = new FormantListener(SR), t: number[] = [];
+    for (let e = 4096; e <= x.length; e += 800) { const h = L.analyze(x.subarray(e - 4096, e)); if (h.voiced && Number.isFinite(h.tilt)) t.push(h.tilt!); }
+    return median(t);
+  };
+  const T = Object.fromEntries(["male", "female", "child", "deep", "husky", "grandpa"].map((id) => [id, tilt(id)]));
+  const msg = Object.entries(T).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(", ") + " dB";
+  assert.ok(T.male > 0.5 && T.male < 5, msg);
+  assert.ok(T.female > T.male + 3 && T.female < 10, msg);
+  assert.ok(T.child > T.male + 2, msg);
+  assert.ok(T.deep < T.male, msg);
+  assert.ok(T.husky > T.female && T.grandpa > T.male + 3, msg);
 });
 
 test("내 목소리: 숨 섞인 목소리와 조인 목소리를 가려 듣고, 억양이 넓은 말과 밋밋한 말을 가려 듣는다", () => {

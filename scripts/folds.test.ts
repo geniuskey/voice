@@ -23,7 +23,7 @@ function drawnArea(f: Folds, phase: number): number {
   return (s * f.len) / M;
 }
 /** 성대 가운데가 맞닿아 있는가 */
-const midClosed = (f: Folds, ph: number) => { const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }); return foldGap(f.w, Math.min(m.lo, m.up), 0.5) === 0; };
+const midClosed = (f: Folds, ph: number) => { const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }, f.duty); return foldGap(f.w, Math.min(m.lo, m.up), 0.5) === 0; };
 
 /** 모음 ㅏ를 내며 엔진이 표본마다 쓴 막성 성문 넓이를 엿본다 */
 function voice(p: Partial<Params>, sec = 0.6) {
@@ -46,7 +46,7 @@ function cycle(f: Folds, N = 400) {
     if (midClosed(f, ph)) closed++;
     peak = Math.max(peak, drawnArea(f, ph));
     // 닫히는 동안 아래 가장자리가 위 가장자리보다 얼마나 안쪽인지(떨림 폭에 대한 비, 성대 가운데)
-    const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 });
+    const m = foldMargins(ph, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }, f.duty);
     if (f.amp > 1e-6) dc = Math.max(dc, (foldGap(f.w, m.up, 0.5) - foldGap(f.w, m.lo, 0.5)) / f.amp);
     const w = mucosalWave(f, ph);
     if (w.a > 0.1 && w.r < WAVE_BAND) wave++;
@@ -57,14 +57,14 @@ function cycle(f: Folds, N = 400) {
 const VOICES: Record<string, Partial<Params>> = {
   modal: {}, loud: { breath: 1 }, soft: { breath: 0.25 }, pressed: { tension: 0.85 }, lax: { tension: 0.25 },
   breathy: { tension: 0.3, aspiration: 0.5 }, falsetto: { pitch: 440 }, h: { voice: 0 }, stop: { tension: 0.98 },
-  whisper: { tension: 0.98, aspiration: 1 }, inhale: { breath: -0.3, voice: 0 },
+  whisper: { tension: 0.98, aspiration: 1 }, inhale: { breath: -0.3, voice: 0 }, fry: { pitch: 110, length: 17.2, creak: 1 },
 };
 const ana: Record<string, Analysis> = {};
 const shape: Record<string, ReturnType<typeof cycle>> = {};
 for (const [k, p] of Object.entries(VOICES)) { ana[k] = voice(p).step(); shape[k] = cycle(ana[k].folds); }
 
 test("그림은 엔진이 소리에 쓴 성문 넓이와 같은 모양이다(한 주기 어디서나)", () => {
-  for (const k of ["modal", "pressed", "breathy", "falsetto", "h", "whisper"]) {
+  for (const k of ["modal", "pressed", "breathy", "falsetto", "h", "whisper", "fry"]) {
     const v = voice(VOICES[k]);
     let err = 0, peak = 0;
     for (let b = 0; b < 48; b++) { // 블록 끝은 주기의 여러 자리에 떨어진다
@@ -86,6 +86,10 @@ test("목소리마다 성대가 다르게 떤다: 닫혀 있는 시간과 벌어
   const pk = (k: string) => shape[k].peak;
   assert.ok(pk("loud") > pk("modal") * 1.2 && pk("modal") > pk("soft") * 1.5, `세게 ${(pk("loud") * 100).toFixed(1)} > 보통 ${(pk("modal") * 100).toFixed(1)} > 여리게 ${(pk("soft") * 100).toFixed(1)} mm²`);
   assert.ok(pk("falsetto") < pk("modal") * 0.6, "두성은 떨림 폭이 작다");
+  // 보컬 프라이: 한 번 떨고 나서 주기의 대부분을 닫힌 채 쉰다. 그림도 그만큼 오래 닫혀 있다
+  assert.ok(c("fry") > c("modal") + 0.25, `프라이 ${c("fry").toFixed(2)} > 보통 ${c("modal").toFixed(2)}: 닫힌 채 쉰다`);
+  const fw = ana.fry.folds;
+  assert.ok(!midClosed(fw, widestPhase(fw)), "프라이에서도 가장 넓은 자리에서는 열려 있다");
 });
 
 test("흉성은 아래 가장자리가 먼저 열리고 닫혀 두 겹으로 보이고 점막 물결이 지나간다. 두성은 거의 함께 움직인다", () => {

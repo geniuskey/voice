@@ -53,6 +53,14 @@ test("영어와 IPA", () => {
   assert.equal(q.phrases[0].sylInfo[0].stress, 2);
 });
 
+test("영어: 한 음절 내용어는 강세를 받고, 기능어(관사·대명사·조동사·전치사)는 받지 않는다", () => {
+  // 강세가 없으면 억양의 봉우리가 놓일 자리가 없어 문장이 평평하게 들린다
+  const stress = (t: string) => parseText(t).phrases.flatMap((p) => p.sylInfo.map((x) => x.stress));
+  assert.deepEqual(stress("I am a voice made of air"), [0, 0, 0, 2, 2, 0, 2]);
+  assert.deepEqual(stress("Can you hear me"), [0, 0, 2, 0]);
+  assert.deepEqual(stress("Hello world"), [0, 2, 2]);
+});
+
 test("일본어 가나", () => {
   assert.equal(kanaToIpa("こんにちは"), "ko.n.ɲi.tɕi.ha");
   assert.equal(kanaToIpa("きょう"), "kjo.ɯ");

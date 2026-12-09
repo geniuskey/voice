@@ -3,7 +3,7 @@ import { parseText } from "../../speech/text.ts";
 import { planSong, type Note, type Plan } from "../../speech/planner.ts";
 import { hzToMidi, lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
 import { fitOctave, harmonyLine, HARMONY_NAMES, type HarmonyMode } from "../../speech/harmony.ts";
-import { VOICES, voiceById, type VoicePreset } from "../../speech/voices.ts";
+import { VOICES, voiceById, voiceEngine, type VoicePreset } from "../../speech/voices.ts";
 import type { Keyframe } from "../../engine/core.ts";
 import { track } from "../track.ts";
 import { PHONES, baseSymbol, type Seg } from "../../speech/phones.ts";
@@ -235,7 +235,7 @@ export function initSing() {
       const p2 = planSong(two.line, groups, opts(two.voice));
       const late = (two.offset * 60) / +bpm.value;
       second = [
-        { t: 0, set: { ...two.voice.engine, gas: ui.params.gas, pitch: two.voice.pitch }, ramp: 0 },
+        { t: 0, set: { ...voiceEngine(two.voice), gas: ui.params.gas, pitch: two.voice.pitch }, ramp: 0 },
         ...(p2.frames as Keyframe[]).map((f) => ({ ...f, t: f.t + late })),
       ];
       plan.duration = Math.max(plan.duration, p2.duration + late);

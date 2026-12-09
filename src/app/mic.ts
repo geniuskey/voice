@@ -152,7 +152,7 @@ function fitMine(s: State) {
 function nearestVoice(length: number, f0: number): string {
   let best = VOICES[0], bd = Infinity;
   for (const v of VOICES) {
-    if (v.id === "whisper" || v.id === "robot" || v.id === "elder" || v.id === MY_VOICE) continue;
+    if (v.id === "whisper" || v.id === "robot" || v.id === "elder" || v.id === "grandpa" || v.id === "teen" || v.id === MY_VOICE) continue;
     const d = ((v.engine.length ?? 17) - length) ** 2 + (12 * Math.log2(v.pitch / f0) / 4) ** 2;
     if (d < bd) { bd = d; best = v; }
   }

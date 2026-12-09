@@ -42,6 +42,7 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
       { key: "aspiration", name: L("숨소리", "Breathiness"), hint: L("성대 뒤쪽(연골 사이) 틈으로 새는 바람", "Air leaking through the gap at the back of the folds, between the cartilages"), min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "voice", name: L("성대 모음", "Fold closure"), hint: L("성대를 붙이는 정도. 벌리면 떨림이 잦아들고 숨만 지나가요(무성음·ㅎ)", "How close the folds are. Open them and the buzz fades to plain breath (voiceless sounds, h)"), min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "rough", name: L("거칠기", "Roughness"), hint: L("주기마다 흔들리는 정도(지터·시머). 올리면 노래방 세 시간 뒤 목소리", "Cycle-to-cycle wobble (jitter and shimmer). Turn it up for your voice after three hours of karaoke"), min: 0, max: 1, step: 0.01, fmt: pct },
+      { key: "creak", name: L("보컬 프라이", "Vocal fry"), hint: L("두껍게 뭉친 성대가 세게 맞닿아 한 번 떨고 한참 쉬어요. 맥박처럼 자글자글 갈라지는 낮은 소리로, 말끝에서 저절로 나기도 해요", "The folds bunch up thick, press together, flap once and rest. A low, crackly, popcorn-like rattle that many people slip into at the end of a sentence"), min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "vibrato", name: L("비브라토", "Vibrato"), hint: L("음높이를 주기적으로 흔들어요(반음 단위). 조금이면 성악가, 많으면 염소", "Wobbles the pitch, in semitones. A little is opera, a lot is goat"), min: 0, max: 1.2, step: 0.01, fmt: (v) => L(`±${v.toFixed(2)} 반음`, `±${v.toFixed(2)} st`) },
       { key: "vibratoRate", name: L("비브라토 빠르기", "Vibrato rate"), hint: L("초당 흔들림 횟수", "Wobbles per second"), min: 3, max: 8, step: 0.1, fmt: (v) => `${v.toFixed(1)} Hz` },
     ],

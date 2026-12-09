@@ -1,7 +1,7 @@
 // 성대 그림의 재료(DOM 없이 계산만). 엔진이 소리를 낼 때 쓰는 성대 모양(model.ts의 foldMargins·foldGap)을 그대로 쓴다.
 // 실제 떨림은 1초에 수백 번이라 화면에 담기지 않는다. 후두 스트로보스코프처럼 떨림의 위상만 느리게 훑고,
 // 성대를 벌리고 모으는 자세와 떨림의 크기는 엔진 값을 제때 따른다.
-import { foldGap, foldMargins, type Folds, type Params } from "../../engine/model.ts";
+import { cyclePhase, foldGap, foldMargins, vibPhase, type Folds, type Params } from "../../engine/model.ts";
 
 /** 떨림을 이만큼 느리게 보여 준다. 아주 낮거나 높은 음은 1초에 0.8–6번 사이로 붙잡는다 */
 export const SLOW = 80;
@@ -23,8 +23,9 @@ export function restFolds(p: Params): Folds {
   return { phase: 0, f0: p.pitch, w: w * k, amp: 0, shim: 1, bias: 0.42, phi: 0.87, len, thick: 0.3, chink: (0.004 + 0.12 * p.aspiration) * k };
 }
 
-/** 성대가 가장 넓게 벌어지는 자리: 두 가장자리 중 좁은 쪽 min(sin θ, sin(θ−φ))이 가장 클 때(움직임 줄이기에서 멈춰 보여 줄 위상) */
-export const widestPhase = (f: Folds) => (0.25 + f.phi / (4 * Math.PI)) % 1;
+/** 성대가 가장 넓게 벌어지는 자리: 두 가장자리 중 좁은 쪽 min(sin θ, sin(θ−φ))이 가장 클 때(움직임 줄이기에서 멈춰 보여 줄 위상).
+ *  보컬 프라이에서는 떨림의 자리를 주기 안의 자리로 되돌린다 */
+export const widestPhase = (f: Folds) => cyclePhase((0.25 + f.phi / (4 * Math.PI)) % 1, f.duty);
 
 /**
  * 길이 방향 M+1점(0 앞맞교차 .. M 성대돌기)에서 한쪽 성대가 가운데 선에서 떨어진 거리(cm):
@@ -32,7 +33,7 @@ export const widestPhase = (f: Folds) => (0.25 + f.phi / (4 * Math.PI)) % 1;
  * 아래 가장자리가 더 안쪽이면(닫히는 중) 위 가장자리 안으로 성대 안쪽 면과 아래 가장자리가 겹쳐 보인다.
  */
 export function foldEdges(f: Folds, phase: number, M: number, lo: Float64Array, up: Float64Array, rest: Float64Array) {
-  const m = foldMargins(phase, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 });
+  const m = foldMargins(phase, f.bias, f.phi, f.amp, f.shim, { lo: 0, up: 0, zip: 0 }, f.duty);
   for (let k = 0; k <= M; k++) {
     const y = k / M;
     lo[k] = foldGap(f.w, m.lo, y, m.zip) / 2;
@@ -87,7 +88,7 @@ const waveSize = (f: Folds) => Math.min(1, (f.amp * f.shim) / 0.08);
  */
 export function mucosalWave(f: Folds, phase: number): { r: number; a: number } {
   const TAU = 2 * Math.PI;
-  let lag = (TAU * phase - f.phi - Math.PI / 2) % TAU;
+  let lag = (TAU * vibPhase(phase, f.duty) - f.phi - Math.PI / 2) % TAU;
   if (lag < 0) lag += TAU;
   const r = lag / Math.max(1e-3, waveNumber(f));
   return { r, a: waveSize(f) * Math.exp(-r / WAVE_DECAY) };
@@ -99,5 +100,5 @@ export function mucosalWave(f: Folds, phase: number): { r: number; a: number } {
  * 그 움직임이 mucosalWave와 같은 빠르기로 바깥으로 옮겨 가며 잦아든다. 마루는 mucosalWave의 r에 있다.
  */
 export function waveHeight(f: Folds, phase: number, r: number): number {
-  return waveSize(f) * Math.sin(2 * Math.PI * phase - f.phi - waveNumber(f) * r) * Math.exp(-r / WAVE_DECAY);
+  return waveSize(f) * Math.sin(2 * Math.PI * vibPhase(phase, f.duty) - f.phi - waveNumber(f) * r) * Math.exp(-r / WAVE_DECAY);
 }

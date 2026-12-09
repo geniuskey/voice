@@ -152,3 +152,14 @@ export function englishToIpa(text: string): string {
 }
 
 export const hasLatin = (s: string) => /[a-zA-Z]/.test(s);
+
+// 기능어: 문장에서 억양의 봉우리를 받지 않는 짧은 낱말(관사·전치사·대명사·조동사·접속사)
+const FUNCTION_WORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "so", "of", "to", "in", "on", "at", "for", "by", "from", "with", "as", "than",
+  "is", "are", "was", "were", "be", "been", "am", "i", "you", "he", "she", "it", "we", "they", "me", "him", "her",
+  "us", "them", "my", "your", "his", "its", "our", "their", "can", "could", "will", "would", "shall", "should",
+  "may", "might", "must", "have", "has", "had", "do", "does", "did", "that", "if", "there", "thee", "o",
+  "i'm", "you're", "it's", "we'll", "i'll", "that's", "there's", "here's", "let's",
+]);
+/** 한 음절짜리 내용어(명사·동사·형용사·부사)는 강세를 받는다. 사전과 철자 규칙은 한 음절 낱말에 강세 표시를 달지 않는다 */
+export const stressedMonosyllable = (word: string) => !FUNCTION_WORDS.has(word.toLowerCase().replace(/[^a-z']/g, ""));

@@ -42,6 +42,10 @@ const M2_AMP = 0.62; // 몸통은 떨지 않아 떨림 폭이 줄어든다
 const M2_THICK = 0.45; // 맞닿는 두께(점성 저항)
 const M2_GAP = 0.014; // 성대돌기가 덜 모여 뒤쪽이 조금 벌어진다 cm(느슨할수록)
 const M2_REACH = 1; // 얇게 늘인 성대는 이만큼(옥타브) 더 높은 음까지 문턱 압력이 오르지 않는다
+// ── 보컬 프라이(model.ts의 vibPhase) ──
+const FRY = 0.42; // 맥박이 뛰는 빠르기: 그 몸집의 편한 음높이에 대한 비(어른 남성 약 50 Hz, 어른 여성 약 73 Hz)
+const FRY_PRESS = 0.35; // 두껍게 뭉친 성대를 세게 맞눌러 닫는다: 닫힘 치우침을 이만큼 줄인다
+const FRY_JIT = 0.3; // 맥박 사이가 주기마다 들쭉날쭉한 정도(로그 폭)
 // ── 기관·폐 ──
 const TRACHEA_AREA = 2.4; // cm²
 const TRACHEA_CM = 14.6;
@@ -70,7 +74,8 @@ class Biquad {
 
 /** 시드가 있는 빠른 난수(xorshift) */
 class Noise {
-  s = 22222;
+  s: number;
+  constructor(seed = 22222) { this.s = seed; }
   white() {
     let x = this.s;
     x ^= x << 13; x ^= x >>> 17; x ^= x << 5;
@@ -208,6 +213,10 @@ export class VoiceCore {
   private mech = 0; // 지금 성구: 0 흉성(M1), 1 두성(M2). 주기가 바뀔 때 정한다
   private sMech = 0; // 근육이 옮겨 가는 동안의 값(약 25 ms)
   private mechK = 0;
+  private sCreak = 0; // 보컬 프라이(평활)
+  private creakK = 0;
+  private cycFry = 1; // 이 주기의 맥박 사이 배율
+  private duty = 1; // 주기 가운데 떠는 몫
   private wAmp = 0; // 지금 떨림 폭 cm
   private sWvp = W_REST; // 성대돌기 사이 틈 cm
   private sPt = 0; // 성문 위아래 압력 차(평활)
@@ -219,6 +228,7 @@ export class VoiceCore {
   private flut = 0;
   // 소음·필터
   private noise = new Noise();
+  private fryNoise = new Noise(7777); // 프라이의 맥박 사이는 따로 뽑아, 숨·마찰 소리의 난수 줄을 흐트러뜨리지 않는다
   private aspHp = 0; private aspLp = 0; private aspLp2 = 0;
   private dPg = 0; // 성문 난류 소음원의 세기(압력)
   private agChink = 0.004; // 성대 뒤쪽 연골 사이 틈 cm²
@@ -252,6 +262,7 @@ export class VoiceCore {
     this.wvpK = k(0.005);
     this.ptK = k(0.004);
     this.mechK = k(0.025);
+    this.creakK = k(0.015);
     this.ampUp = k(0.011);
     this.ampDown = k(0.007);
     // 콧구멍 방사 부하의 시정수(두 콧구멍 합)
@@ -490,6 +501,8 @@ export class VoiceCore {
     this.periodJitter = 1 + g1 * (0.009 * nat + 0.07 * r * r) + 0.045 * sub;
     this.cycShim = 1 + g2 * (0.05 * nat + 0.5 * r * r) - 0.3 * sub;
     this.cycBias = g1 * 0.03 * nat;
+    // 보컬 프라이의 맥박 사이는 주기마다 크게 다르다
+    this.cycFry = this.sCreak > 1e-4 ? Math.exp(FRY_JIT * (this.fryNoise.white() + this.fryNoise.white()) * 0.5) : 1;
     const reg = Math.log2(Math.max(20, f0) / this.fRef);
     // 아래·위 가장자리의 위상 차: 낮은 음(두꺼운 성대)일수록 크고, 높은 음(얇게 늘어난 성대)에서는 거의 없다
     this.cycPhi = 0.85 - 0.3 * reg;
@@ -514,12 +527,20 @@ export class VoiceCore {
     const nat = p.rough <= 0 ? 0 : 1;
     this.wobble += (this.noise.white() * 0.5 - this.wobble) * 0.0004;
     const f0 = p.pitch * vib * (1 + nat * (this.wobble * 0.012 + this.flut)) * this.periodJitter;
-    this.f0 = f0;
-    this.phase += f0 * dtSec;
+    // 보컬 프라이: 떠는 빠르기(f0)는 그대로 두고 맥박 사이를 늘인다. 주기는 그 몸집의 프라이 빠르기 쪽으로 간다
+    const kc = (this.sCreak += (p.creak - this.sCreak) * this.creakK);
+    let fc = f0;
+    if (kc > 1e-4) {
+      const fry = FRY * this.fRef * this.cycFry;
+      if (f0 > fry) fc = f0 * Math.pow(fry / f0, kc);
+    }
+    this.duty = fc / f0;
+    this.f0 = fc;
+    this.phase += fc * dtSec;
     if (this.phase >= 1) {
       this.phase -= 1;
       // 주기 경계는 이 표본보다 넘친 위상만큼 앞에 있었다
-      this.cycAt[this.cycN++ & 63] = this.tick - this.phase / (f0 * dtSec);
+      this.cycAt[this.cycN++ & 63] = this.tick - this.phase / (fc * dtSec);
       this.newCycle(f0);
     }
     // 성대를 모으는 근육: voice가 낮으면 성대돌기가 벌어진다. 들숨에는 더 크게 열린다
@@ -543,12 +564,12 @@ export class VoiceCore {
     this.sShim += (this.cycShim - this.sShim) * ck;
     // 긴장할수록 성대가 세게 맞닿아 오래 닫히고, 느슨하면 다 닫히지 못한다. 가장자리 위상 차도 긴장을 따른다
     const ten = p.tension;
-    this.sBias += (1.1 - 1.25 * ten + M2_BIAS * m + this.cycBias - this.sBias) * ck;
+    this.sBias += (1.1 - 1.25 * ten + M2_BIAS * m + this.cycBias - FRY_PRESS * kc - this.sBias) * ck;
     let phi = this.cycPhi + 0.3 * (ten - 0.55);
     phi = phi < 0.12 ? 0.12 : phi > 1.25 ? 1.25 : phi;
     this.sPhi += (phi + (M2_PHI - phi) * m - this.sPhi) * ck;
     // 아래·위 가장자리의 떨림 몫. 화면도 같은 함수로 성대를 그린다(model.ts)
-    const mg = foldMargins(this.phase, this.sBias, this.sPhi, this.wAmp, this.sShim, this.mg);
+    const mg = foldMargins(this.phase, this.sBias, this.sPhi, this.wAmp, this.sShim, this.mg, this.duty);
     // 성대 뒤쪽 연골 사이의 틈은 떨림과 상관없이 열려 있다(숨 섞인 목소리)
     this.agChink = (0.004 + 0.12 * this.sAsp) * (this.Lg / FOLD_LEN);
     return slitArea(this.sWvp, mg.lo < mg.up ? mg.lo : mg.up, this.Lg, mg.zip);
@@ -892,7 +913,7 @@ export class VoiceCore {
       lengthNow: (n + this.ext) * sec,
       folds: {
         phase: this.phase, f0: this.f0, w: this.sWvp, amp: this.wAmp, shim: this.sShim, bias: this.sBias, phi: this.sPhi,
-        len: this.Lg, thick: FOLD_T * (1 - (1 - M2_THICK) * this.sMech), chink: this.agChink,
+        len: this.Lg, thick: FOLD_T * (1 - (1 - M2_THICK) * this.sMech), chink: this.agChink, duty: this.duty,
       },
     };
   }

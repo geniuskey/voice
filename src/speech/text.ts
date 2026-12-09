@@ -1,6 +1,6 @@
 // 입력 문장을 구(phrase) 단위로 나누고, 단어마다 문자 체계를 보고 한국어·영어·일본어 규칙을 고른다.
 import { applyRules, isHangulSyllable, syllablesToSegs, toHangul, wordToSyllables, type KoSyl, type RuleNote } from "./korean.ts";
-import { englishToIpa, hasLatin } from "./english.ts";
+import { englishToIpa, hasLatin, stressedMonosyllable } from "./english.ts";
 import { hasKana, kanaToIpa } from "./japanese.ts";
 import { tokenizeIpa, tokensToSegs } from "./ipa.ts";
 import type { Phrase, Seg } from "./phones.ts";
@@ -90,8 +90,9 @@ function textPhrase(body: string, end: Phrase["end"], notes: Parsed["notes"], sk
     }
     flushKo();
     let ipa = "";
+    let en = false;
     if (hasKana(word)) { ipa = kanaToIpa(word); langs.add("ja"); }
-    else if (hasLatin(word) || /\d/.test(word)) { ipa = englishToIpa(word); langs.add("en"); }
+    else if (hasLatin(word) || /\d/.test(word)) { ipa = englishToIpa(word); langs.add("en"); en = true; }
     else { for (const ch of word) if (!/\p{P}/u.test(ch)) skipped.push(ch); return; }
     const { tokens, skipped: sk } = tokenizeIpa(ipa);
     skipped.push(...sk);
@@ -101,7 +102,9 @@ function textPhrase(body: string, end: Phrase["end"], notes: Parsed["notes"], sk
     if (r.segs.length) r.segs[0].text = word;
     segs.push(...r.segs);
     const count = r.sylStress.length;
-    r.sylStress.forEach((st, i) => sylInfo.push({ word: wi, index: i, count, stress: st, strongOnset: false }));
+    // 영어의 한 음절 내용어(voice, made, air)는 강세를 받는다: 모두 약하게 두면 문장이 한 높이로 밋밋하게 흐른다
+    const mono = en && count === 1 && !/\d/.test(word) && stressedMonosyllable(word);
+    r.sylStress.forEach((st, i) => sylInfo.push({ word: wi, index: i, count, stress: mono && st === 0 ? 2 : st, strongOnset: false }));
     syl += count;
     pron.push(`/${ipa}/`);
   });
