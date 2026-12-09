@@ -843,3 +843,75 @@ body[data-gas="he"] .ro.gas-c b, body[data-gas="sf6"] .ro.gas-c b { color: var(-
 }
 @media (prefers-reduced-motion: reduce) { .mic-btn[aria-pressed="true"] .ic, .btn.filming .ic { animation: none; } }
 body.mic-on .coach { display: none; }
+
+/* ─── 손가락으로 만지는 화면 ─── */
+@media (pointer: coarse) {
+  /* iOS는 16px보다 작은 글자 칸을 누르면 화면을 확대한다 */
+  textarea, select, input[type="text"], .quick-row input { font-size: 16px; }
+  textarea.mono { font-size: 16px; }
+  /* 손가락 크기의 단추와 손잡이 */
+  .chip { height: 36px; }
+  .quick-chips .chip { height: 34px; }
+  .seg button { height: 32px; }
+  .btn.xs { --h: 32px; }
+  .icon-btn.sm { width: 36px; height: 36px; }
+  .icon-btn.xs { width: 32px; height: 32px; }
+  .switch .sw { width: 38px; height: 23px; }
+  .switch .sw::after { width: 18px; height: 18px; }
+  .switch input:checked + .sw::after { transform: translateX(15px); }
+  input[type="range"] { height: 32px; }
+  input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; }
+  input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; }
+  .voices button { height: 34px; }
+}
+/* 손끝으로 누른 뒤 남는 hover 자국 지우기 */
+@media (hover: none) {
+  .tabs [role="tab"]:hover { background: transparent; color: var(--muted); }
+  .tabs [role="tab"][aria-selected="true"]:hover { color: var(--ink); }
+  .chip:not([aria-pressed="true"]):not(.silly):hover { border-color: var(--line); color: var(--ink-2); background: var(--surface); }
+  .chip.silly:hover { background: var(--surface); border-color: var(--accent); }
+  .cons:not(.on):not(:active):hover { border-color: var(--line); background: var(--surface-2); }
+  .voices button:not([aria-pressed="true"]):hover { background: transparent; color: var(--muted); }
+  input[type="range"]:hover::-webkit-slider-thumb { transform: none; }
+}
+
+/* ─── 휴대폰 ─── */
+@media (max-width: 719.98px) {
+  /* 지금 소리: 좁은 줄에 여섯 칸을 욱여넣으면 숫자가 겹친다 → 세 칸씩 두 줄 */
+  .readout { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 8px; overflow: visible; }
+  .readout .ro { padding: 0 8px; }
+  .readout .ro:nth-child(3n + 1) { border-left: 0; padding-left: 2px; }
+  .ro dd { font-size: 13.5px; }
+  .ro dd b, .ro.pitch dd b { min-width: 0; text-align: left; }
+  /* 성도 단면 머리: 단추가 오른쪽으로 넘치지 않게 */
+  .m-tract .mod-head { gap: 4px; }
+  .m-tract .mod-head .mod-actions { gap: 3px; min-width: 0; }
+  .m-tract .seg button { padding: 0 8px; }
+  .vol input { width: 80px; }
+  .toasts { width: calc(100% - 24px); }
+  .toast { max-width: 100%; }
+}
+@media (max-width: 359.98px) {
+  .m-tract .mod-head .tip-btn { display: none; }
+  .m-tract .mod-head h2 { font-size: 13px; }
+  .power { min-width: 0; }
+}
+/* 키가 작은 휴대폰: 붙어 있는 단면도가 화면 절반을 먹지 않게 */
+@media (max-width: 1023.98px) and (max-height: 700px) and (orientation: portrait) {
+  .m-tract .mod-body { height: min(28svh, 260px); }
+}
+/* 휴대폰을 눕혔을 때: 머리는 함께 굴러가고, 단면도와 조작판이 나란히 선다 */
+@media (max-width: 1023.98px) and (max-height: 540px) and (orientation: landscape) {
+  .site-head { position: relative; }
+  html { scroll-padding-top: 12px; }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "tract insp" "views views" "scopes scopes"; }
+  .m-tract { position: sticky; top: 0; align-self: start; border-bottom: 0; box-shadow: none; }
+  .m-tract .mod-body { height: calc(100svh - 64px); max-height: none; }
+  .workspace:has(textarea:focus, input[type="text"]:focus, select:focus) .m-tract { position: sticky; }
+  .m-insp { min-height: calc(100svh - 8px); }
+  .m-tract .mod-head { gap: 4px; padding-right: 8px; }
+  .m-tract .mod-head .tip-btn, .mic-btn span { display: none; }
+  .mic-btn { padding: 0 8px; }
+  .m-tract .mod-head .mod-actions { gap: 3px; min-width: 0; }
+  .m-tract .seg button { padding: 0 8px; }
+}
