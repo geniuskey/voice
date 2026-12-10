@@ -2,7 +2,8 @@
 // 사용: npm run bench  (또는 node scripts/bench.ts --seconds 4 --rate 44100)
 // 블록 하나의 시간 예산은 128 / 표본화율(48 kHz에서 2.67 ms)이다. 브라우저의 '부하'는 이 예산 중 쓴 비율이다.
 // 이 노트북의 숫자에 휴대폰이 이 컴퓨터보다 몇 배 느린지(--slow, 기본 4배)를 곱해 휴대폰에서 버틸지 어림한다.
-import { BLOCK, VoiceCore } from "../src/engine/core.ts";
+import { BLOCK } from "../src/engine/core.ts";
+import { ScaledCore } from "../src/engine/scaled.ts";
 import { parseText } from "../src/speech/text.ts";
 import { planSpeech } from "../src/speech/planner.ts";
 import { VOICES } from "../src/speech/voices.ts";
@@ -14,7 +15,7 @@ const SECONDS = arg("seconds", 3);
 const SLOW = arg("slow", 4);
 const BUDGET = (BLOCK / SR) * 1000;
 
-type Case = { name: string; prep(core: VoiceCore, v: (typeof VOICES)[number]): number };
+type Case = { name: string; prep(core: ScaledCore, v: (typeof VOICES)[number]): number };
 const sustain = (extra: Partial<Params> = {}): Case["prep"] => (core, v) => {
   core.set({ ...v.engine, pitch: v.pitch, aspiration: v.aspiration, tension: v.tension, voice: v.voicing, breath: 0.8, ...extra }, 0);
   return SECONDS;
@@ -48,7 +49,9 @@ const CASES: Case[] = [
 ];
 
 function run(c: Case, v: (typeof VOICES)[number]) {
-  const core = new VoiceCore(SR);
+  // 작은 몸(고양이·참새)은 몸 비율만큼 엔진을 더 돌린다: 그 값까지 잰다
+  const core = new ScaledCore(SR);
+  core.setScale(v.scale ?? 1);
   const dur = c.prep(core, v);
   const blocks = Math.ceil((dur * SR) / BLOCK);
   const buf = new Float32Array(BLOCK);

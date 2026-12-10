@@ -1,5 +1,6 @@
 // AudioWorklet 쪽: VoiceCore를 오디오 스레드에서 돌리고, 화면에 보일 분석값을 주기적으로 보낸다.
 import { VoiceCore, type Keyframe } from "./core.ts";
+import { ScaledCore } from "./scaled.ts";
 import type { Params } from "./model.ts";
 
 declare const sampleRate: number;
@@ -12,6 +13,7 @@ export type ToWorklet =
   | { type: "set"; params: Partial<Params>; ramp?: number }
   | { type: "schedule"; frames: Keyframe[]; delay: number; id: number; second?: Keyframe[] }
   | { type: "clear" }
+  | { type: "scale"; scale: number }
   | { type: "record"; on: boolean };
 
 export type FromWorklet =
@@ -24,7 +26,8 @@ export type FromWorklet =
 const DUET_GAIN = 0.72;
 
 class VoiceProcessor extends AudioWorkletProcessor {
-  core = new VoiceCore(sampleRate);
+  /** 첫 목소리. 작은 몸(고양이·참새)은 몸 비율만큼 빨리 돌려 계산한다 */
+  core = new ScaledCore(sampleRate);
   /** 두 번째 목소리(화음·돌림노래). 처음 필요할 때 만들고, 부를 것이 있는 동안만 계산한다 */
   second: VoiceCore | null = null;
   secondUntil = 0;
@@ -59,6 +62,7 @@ class VoiceProcessor extends AudioWorkletProcessor {
           this.secondUntil = Math.min(this.secondUntil, this.second.time + 0.3);
         }
       }
+      else if (m.type === "scale") this.core.setScale(m.scale);
       else if (m.type === "record") {
         this.recording = m.on;
         if (!m.on) this.flush();

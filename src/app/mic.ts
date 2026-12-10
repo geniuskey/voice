@@ -71,6 +71,8 @@ export async function startMic(quiet = false) {
       toast(denied ? L("마이크를 쓸 수 없어요. 주소창의 마이크 권한을 허용해 주세요", "Can't use the microphone. Allow mic access from the address bar") : L("마이크를 찾지 못했어요", "No microphone found"), "err", 4200);
       return;
     }
+    // 거울은 사람의 입을 비춘다: 동물의 몸이었으면 사람으로 돌아온다
+    if (ui.voice.animal) applyVoice(VOICES[0]);
     const ctx = audio.ctx;
     const src = ctx.createMediaStreamSource(stream);
     const an = ctx.createAnalyser();
@@ -152,7 +154,7 @@ function fitMine(s: State) {
 function nearestVoice(length: number, f0: number): string {
   let best = VOICES[0], bd = Infinity;
   for (const v of VOICES) {
-    if (v.id === "whisper" || v.id === "robot" || v.id === "elder" || v.id === "grandpa" || v.id === "teen" || v.id === MY_VOICE) continue;
+    if (v.animal || v.id === "whisper" || v.id === "robot" || v.id === "elder" || v.id === "grandpa" || v.id === "teen" || v.id === MY_VOICE) continue;
     const d = ((v.engine.length ?? 17) - length) ** 2 + (12 * Math.log2(v.pitch / f0) / 4) ** 2;
     if (d < bd) { bd = d; best = v; }
   }
@@ -176,7 +178,11 @@ export function initMicPanel(btn: HTMLButtonElement, panel: HTMLElement) {
   // 엔진이 소리를 내면 마이크가 그 소리를 듣게 되니 물러난다
   on.sound(() => stopMic(true, "sound"));
   // 듣는 중에 사람이 다른 목소리를 고르면 내 목소리로 되돌려 놓지 않는다(잰 값은 '내 목소리' 단추에 남는다)
-  on.voice((v) => { if (st) st.follow = v.id === MY_VOICE; });
+  on.voice((v) => {
+    // 동물의 몸을 고르면 거울은 끈다: 거울이 재는 것은 사람의 성도다
+    if (st && v.animal) stopMic(false);
+    if (st) st.follow = v.id === MY_VOICE;
+  });
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopMic(); });
   let shown = "";
   setInterval(() => {

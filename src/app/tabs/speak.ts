@@ -3,7 +3,10 @@ import { parseText, type InputMode, type Parsed } from "../../speech/text.ts";
 import { planSpeech, type Mark, type Plan } from "../../speech/planner.ts";
 import { speakOptions } from "../../speech/voices.ts";
 import { PHONES, PLACE_KO } from "../../speech/phones.ts";
-import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
+import { applyVoice, on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
+import { ANIMAL_CALLS, type AnimalCall } from "../../speech/animals.ts";
+import { voiceById } from "../../speech/voices.ts";
+import { TIP_OFF } from "../../engine/model.ts";
 import { track } from "../track.ts";
 import { color, alpha, surface, FONT, type Surface } from "../views/canvas.ts";
 import { toast } from "../ui.ts";
@@ -146,6 +149,22 @@ function describe(m: Mark): string {
   return `[${m.sym}] ${d.name}${where} · ${Math.round(m.dur * 1000)} ms`;
 }
 
+/** 동물 울음의 시간표: 음소는 없고 음높이의 흐름만 있다. 끝에는 엔진을 화면의 값으로 되돌린다 */
+function callPlan(c: AnimalCall): Plan {
+  const d = c.make(), p = ui.params;
+  const pitched = d.frames.filter((f) => f.set.pitch !== undefined);
+  const syllables = pitched.map((f, i) => ({ t: f.t + f.ramp, end: Math.max(f.t + f.ramp, pitched[i + 1]?.t ?? d.duration), phrase: 0, hz: f.set.pitch!, text: i ? undefined : c.name }));
+  const rest = {
+    t: d.duration,
+    set: {
+      breath: 0, tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: p.aspiration, tension: p.tension, rough: p.rough, creak: p.creak, vibrato: p.vibrato,
+      larynx: p.larynx, register: p.register, pitch: p.pitch, tongueX: p.tongueX, tongueD: p.tongueD, round: p.round, lips: p.lips,
+    },
+    ramp: 0.15,
+  };
+  return { frames: [...d.frames, rest], marks: [], syllables, duration: d.duration + 0.1 };
+}
+
 export function initSpeak() {
   const ta = document.getElementById("say") as HTMLTextAreaElement;
   const modeIpa = document.getElementById("say-ipa") as HTMLInputElement;
@@ -191,6 +210,25 @@ export function initSpeak() {
     speak();
   });
   ex.prepend(silly);
+
+  // 동물 소리: 그 동물의 몸으로 바꾸고 울음을 바로 들려준다
+  const zoo = document.getElementById("say-animals")!;
+  for (const c of ANIMAL_CALLS) {
+    const v = voiceById(c.animal);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.innerHTML = `${c.name} <small>${v.name}</small>`;
+    b.dataset.tip = c.hint;
+    b.addEventListener("click", async () => {
+      if (ui.voice.id !== v.id) applyVoice(v);
+      const plan = callPlan(c);
+      timeline.plan = plan;
+      track("animal", { call: c.id });
+      await playPlan("speech", plan, rec.checked ? "wav" : false, c.name);
+    });
+    zoo.append(b);
+  }
 
   // 빠르기와 억양 폭은 슬라이더 값에 목소리의 말버릇을 곱한다
   const opts = () => speakOptions(ui.voice, { rate: +rate.value * (ui.voice.rate ?? 1), expr: +expr.value * ui.voice.expr });

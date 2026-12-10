@@ -1,5 +1,5 @@
 // 탭들이 함께 쓰는 상태와 동작: 파라미터 설정, 소리 켜고 끄기, 말하기·노래 예약, 녹음
-import { DEFAULTS, TIP_OFF, type Params } from "../engine/model.ts";
+import { DEFAULTS, TIP_OFF, passaggio, type Params } from "../engine/model.ts";
 import type { Keyframe } from "../engine/core.ts";
 import { audio } from "./audio.ts";
 import { download } from "./wav.ts";
@@ -21,6 +21,14 @@ export const ui = {
   /** 말하기·노래 재생 상태 */
   play: null as null | { kind: "speech" | "song"; plan: Plan; t0: number; end: number; record: Record },
 };
+
+/** 지금 목소리의 몸 비율(사람은 1). 작은 동물은 엔진 속에서 그만큼 큰 몸을 빨리 돌려 계산한다 */
+export const bodyScale = () => ui.voice.scale ?? 1;
+/** 지금 몸에서 흉성이 두성으로 넘어가는 음(Hz, 실제 값) */
+export function bridgeHz(register = 0, length = ui.params.length): number {
+  const k = bodyScale();
+  return k * passaggio(length * k, register);
+}
 
 const listeners = {
   voice: [] as Fn<VoicePreset>[],
@@ -69,6 +77,9 @@ export function soundOff(force = false) {
 export function applyVoice(v: VoicePreset | string) {
   const voice = typeof v === "string" ? voiceById(v) : v;
   ui.voice = voice;
+  // 몸 비율이 바뀌면 예약해 둔 소리는 뜻이 달라진다: 재생을 멈추고 새 몸으로 넘어간다
+  if (ui.play && (voice.scale ?? 1) !== audio.scaleNow) stopPlayback(false);
+  audio.setScale(voice.scale ?? 1);
   // 속삭임도 성대는 모은 채다: 긴장과 뒤쪽 틈(숨소리)으로 떨림 없이 숨만 지나가게 한다
   setParams({ ...voiceEngine(voice), pitch: voice.pitch, aspiration: voice.aspiration, tension: voice.tension, voice: 1 }, 0.08);
   try { localStorage.setItem("soom.voice", voice.id); } catch {}

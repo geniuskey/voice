@@ -1,11 +1,11 @@
 // 배우기 탭: 버튼을 눌러 직접 들으며 배우는 짧은 강의. 과정은 둘이다:
 //   목소리의 원리(성대에서 억양까지, 이 파일) · 보컬 트레이닝(숨에서 매일 루틴까지, vocal.ts)
 import type { Keyframe } from "../../engine/core.ts";
-import { TIP_OFF, passaggio, type Params } from "../../engine/model.ts";
+import { TIP_OFF, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
 import { parseText } from "../../speech/text.ts";
 import { planSpeech, WHISPER } from "../../speech/planner.ts";
-import { applyVoice, on, playPlan, setParams, ui } from "../studio.ts";
+import { applyVoice, bridgeHz, on, playPlan, setParams, ui } from "../studio.ts";
 import { icon } from "../icons.ts";
 import { VOICES, speakOptions } from "../../speech/voices.ts";
 import { audio } from "../audio.ts";
@@ -166,10 +166,10 @@ const LESSONS: Lesson[] = [
     watch: L("'성문 흐름' 그래프의 봉우리가 뾰족한 톱니에서 둥근 물결로 바뀌고, 스펙트럼의 높은 배음이 줄어요. 후두경 그림에서는 성대 띠가 가늘어져요. 연주 탭 건반 위의 보라색 띠가 두성 구간이고, 올라갈 때보다 내려올 때 더 낮은 음에서 흉성으로 돌아와요.",
       "The peaks in the 'Glottal flow' graph change from sharp sawteeth to round waves, and the high harmonics in the spectrum fade. In the laryngoscope view, the vocal folds get thinner. The purple band above the keyboard in the Play tab is the head voice range. On the way down, you drop back into chest voice at a lower note than the one where you left it on the way up."),
     actions: [
-      { label: L("낮은 음에서 높은 음까지 미끄러지기", "Slide from low to high"), run: () => { const f = passaggio(ui.params.length); demo([[0.2, { pitch: f * 1.7 }, 1.5], [1.9, { pitch: f * 0.5 }, 1.5]], 3.6, { ...sh("a"), register: 0, pitch: f * 0.5 }); } },
-      { label: L("같은 음을 흉성 → 두성 → 흉성", "One note: chest → head → chest"), run: () => { const f = passaggio(ui.params.length); demo([[0.9, { register: 1 }, 0.02], [1.8, { register: -1 }, 0.02]], 2.7, { ...sh("a"), register: -1, pitch: f * 0.9 }); } },
-      { label: L("요들", "Yodel"), run: () => { const f = passaggio(ui.params.length), lo = f * 0.62, hi = f * 1.24; demo([[0.35, { pitch: hi }, 0.03], [0.6, { pitch: lo }, 0.03], [0.85, { pitch: hi }, 0.03], [1.1, { pitch: lo * 1.19 }, 0.03], [1.35, { pitch: hi * 1.12 }, 0.03], [1.8, { pitch: lo }, 0.04]], 2.5, { ...sh("a"), register: 0, pitch: lo }); } },
-      { label: L("숨 섞인 가성 → 단단한 두성", "Breathy falsetto → firm head voice"), run: () => { const f = passaggio(ui.params.length); demo([[1.0, { tension: 0.82, aspiration: 0.04 }, 0.5]], 2.6, { ...sh("a"), register: 0, pitch: f * 1.5, tension: 0.3, aspiration: 0.4 }); } },
+      { label: L("낮은 음에서 높은 음까지 미끄러지기", "Slide from low to high"), run: () => { const f = bridgeHz(); demo([[0.2, { pitch: f * 1.7 }, 1.5], [1.9, { pitch: f * 0.5 }, 1.5]], 3.6, { ...sh("a"), register: 0, pitch: f * 0.5 }); } },
+      { label: L("같은 음을 흉성 → 두성 → 흉성", "One note: chest → head → chest"), run: () => { const f = bridgeHz(); demo([[0.9, { register: 1 }, 0.02], [1.8, { register: -1 }, 0.02]], 2.7, { ...sh("a"), register: -1, pitch: f * 0.9 }); } },
+      { label: L("요들", "Yodel"), run: () => { const f = bridgeHz(), lo = f * 0.62, hi = f * 1.24; demo([[0.35, { pitch: hi }, 0.03], [0.6, { pitch: lo }, 0.03], [0.85, { pitch: hi }, 0.03], [1.1, { pitch: lo * 1.19 }, 0.03], [1.35, { pitch: hi * 1.12 }, 0.03], [1.8, { pitch: lo }, 0.04]], 2.5, { ...sh("a"), register: 0, pitch: lo }); } },
+      { label: L("숨 섞인 가성 → 단단한 두성", "Breathy falsetto → firm head voice"), run: () => { const f = bridgeHz(); demo([[1.0, { tension: 0.82, aspiration: 0.04 }, 0.5]], 2.6, { ...sh("a"), register: 0, pitch: f * 1.5, tension: 0.3, aspiration: 0.4 }); } },
     ],
   },
 ];

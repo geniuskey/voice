@@ -3,7 +3,7 @@
 import type { Keyframe } from "../../engine/core.ts";
 import { TIP_OFF } from "../../engine/model.ts";
 import * as D from "../../speech/drills.ts";
-import { playPlan, ui } from "../studio.ts";
+import { bodyScale, playPlan, ui } from "../studio.ts";
 import type { PracticeHost } from "../practice.ts";
 import type { Lesson } from "./learn.ts";
 import { L } from "../../i18n.ts";
@@ -12,6 +12,7 @@ import { L } from "../../i18n.ts";
 const me = (): D.Singer => ({
   pitch: ui.voice.pitch,
   length: ui.params.length,
+  scale: bodyScale(),
   tension: Math.max(0.4, Math.min(0.7, ui.voice.tension)),
   aspiration: Math.min(0.2, ui.voice.aspiration),
 });

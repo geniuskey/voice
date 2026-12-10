@@ -121,7 +121,8 @@ export function initSing() {
   const credit = document.getElementById("song-credit")!;
   const duetBtns = [...document.querySelectorAll<HTMLButtonElement>("#duet-mode [data-duet]")];
   const duetVoice = document.getElementById("duet-voice") as HTMLSelectElement;
-  for (const v of VOICES) if (v.voicing > 0.5) duetVoice.append(new Option(v.name, v.id));
+  // 두 번째 엔진은 사람 크기로만 돈다: 몸 비율이 다른 작은 동물은 빼 둔다
+  for (const v of VOICES) if (v.voicing > 0.5 && (v.scale ?? 1) === 1) duetVoice.append(new Option(v.name, v.id));
   let duet: HarmonyMode = "none";
   try { const d = localStorage.getItem("soom.duet"); if (d && d in HARMONY_NAMES) duet = d as HarmonyMode; } catch {}
   try { const v = localStorage.getItem("soom.duet.voice"); if (v && VOICES.some((x) => x.id === v)) duetVoice.value = v; } catch {}

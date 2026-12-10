@@ -115,7 +115,7 @@ export const RANGES: Record<ParamKey, [number, number]> = {
   aspiration: [0, 1],
   tension: [0, 1],
   vibrato: [0, 1.5],
-  vibratoRate: [2, 9],
+  vibratoRate: [1, 9],
   rough: [0, 1],
   tongueX: [0.15, 0.85],
   tongueD: [0.25, 2.2],
@@ -136,6 +136,20 @@ export const RANGES: Record<ParamKey, [number, number]> = {
 export function clampParam(k: ParamKey, v: number): number {
   const [a, b] = RANGES[k];
   return v < a ? a : v > b ? b : v;
+}
+
+// ── 몸 비율 ──
+// 작은 동물의 몸은 엔진 속에서 k배 크게, k배 빨리 계산한다(scaled.ts). 실제 단위의 값을 엔진 단위로 옮긴다:
+// 길이(성도·후두 높이)는 k배, 빠르기(음높이·비브라토)는 1/k. 모양을 정하는 값(혀·입술·지름)은 그대로다.
+// k 자리에 1/k을 넣으면 엔진 단위를 실제 단위로 되돌린다.
+export function bodyParams<T extends Partial<Params>>(p: T, k: number): T {
+  if (k === 1) return p;
+  const o = { ...p };
+  if (o.pitch !== undefined) o.pitch /= k;
+  if (o.vibratoRate !== undefined) o.vibratoRate /= k;
+  if (o.length !== undefined) o.length *= k;
+  if (o.larynx !== undefined) o.larynx *= k;
+  return o;
 }
 
 /** 성도 길이와 표본화율로 구간 수를 정한다. 파동은 한 단계에 한 구간씩 움직이고, 표본마다 두 단계를 돈다. */

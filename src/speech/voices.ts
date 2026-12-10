@@ -16,6 +16,10 @@ export interface VoicePreset {
   expr: number; // 억양 폭 배율
   rate?: number; // 말 빠르기 배율(1 = 보통). 어린이와 나이 든 사람은 천천히 말한다
   creak?: number; // 평서문 끝에서 성대가 맥박처럼 갈라지는 정도(보컬 프라이) 0..1
+  /** 몸 비율: 엔진의 격자보다 작은 몸은 k배 큰 몸을 k배 빨리 계산해 얻는다(engine/scaled.ts). engine.length와 pitch는 실제 값 */
+  scale?: number;
+  /** 사람이 아닌 몸. 울음소리는 animals.ts에 있다 */
+  animal?: boolean;
 }
 
 // 성문 소리의 결은 사람의 H1*−H2* 범위에 맞춘다(엔진의 분석기로 문장을 들어 잰 값): 어른 남성 약 3 dB, 어른 여성은
@@ -32,6 +36,10 @@ export const VOICES: VoicePreset[] = [
   { id: "whisper", name: L("속삭임", "Whisper"), hint: L("성대는 붙인 채 뒤쪽 틈으로 숨만 · 도서관 모드", "Vocal folds closed, breath through a gap at the back · library mode"), engine: { length: 15.5, rough: 0.08 }, pitch: 150, aspiration: 0.9, tension: 0.98, voicing: 0, expr: 0.6 },
   { id: "giant", name: L("거인", "Giant"), hint: L("성도 20 cm · 62 Hz · 천장 조심", "20 cm vocal tract · 62 Hz · mind the ceiling"), engine: { length: 20, rough: 0.15 }, pitch: 62, aspiration: 0.08, tension: 0.6, voicing: 1, expr: 0.8, rate: 0.85, creak: 0.7 },
   { id: "robot", name: L("로봇", "Robot"), hint: L("흔들림 없는 단조로운 음 · 감정은 별매", "One flat, steady pitch · feelings sold separately"), engine: { length: 16, rough: 0 }, pitch: 105, aspiration: 0.02, tension: 0.92, voicing: 1, expr: 0 },
+  // 동물의 몸: 성도 길이는 Riede·Fitch 1999(개), 고양이는 머리뼈 길이에서, 참새는 울대에서 부리 끝까지의 어림
+  { id: "dog", name: L("강아지", "Dog"), hint: L("성도 11 cm · 거친 성대 · 사람 말도 시키면 해요. 간식이 걸려 있다면", "11 cm vocal tract · rough folds · will speak human if treats are involved"), engine: { length: 11, rough: 0.3 }, pitch: 290, aspiration: 0.24, tension: 0.6, voicing: 1, expr: 1.25, rate: 1.05, animal: true },
+  { id: "cat", name: L("고양이", "Cat"), hint: L("성도 7.5 cm · 550 Hz · 엔진을 두 배 빨리 돌려 만든 작은 몸 · 말은 알아듣지만 대답은 안 해요", "7.5 cm vocal tract · 550 Hz · a small body made by running the engine twice as fast · understands you, declines to answer"), engine: { length: 7.5, rough: 0.1 }, pitch: 550, aspiration: 0.16, tension: 0.52, voicing: 1, expr: 1.3, scale: 2, animal: true },
+  { id: "bird", name: L("참새", "Sparrow"), hint: L("울대에서 부리까지 3.5 cm · 3 kHz · 엔진을 네 배 빨리 돌려요 · 얇은 막만 떠는 맑은 소리", "3.5 cm from syrinx to beak · 3 kHz · engine running four times as fast · thin membranes, clear tone"), engine: { length: 3.5, rough: 0.03, register: 1 }, pitch: 2800, aspiration: 0.04, tension: 0.6, voicing: 1, expr: 1.3, rate: 1.15, scale: 4, animal: true },
 ];
 
 export const voiceById = (id: string) => VOICES.find((v) => v.id === id) ?? VOICES[0];

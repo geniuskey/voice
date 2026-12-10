@@ -5,7 +5,8 @@ import type { Keyframe } from "../engine/core.ts";
 import { TIP_OFF, passaggio, type Params } from "../engine/model.ts";
 import vowels from "./vowels.json" with { type: "json" };
 
-export interface Singer { pitch: number; length: number; tension: number; aspiration: number }
+/** scale은 몸 비율(작은 동물의 몸, voices.ts). 없으면 1 */
+export interface Singer { pitch: number; length: number; tension: number; aspiration: number; scale?: number }
 export interface Drill { frames: Keyframe[]; duration: number }
 
 type Shape = { tongueX: number; tongueD: number; round: number; lips: number };
@@ -18,7 +19,7 @@ const midiHz = (m: number) => 440 * Math.pow(2, (m - 69) / 12);
 /** 노래하기 편한 으뜸음(MIDI): 말하는 음높이보다 장3도쯤 위 */
 export const singRoot = (s: Singer) => Math.round(hzToMidi(s.pitch)) + 4;
 /** 이 몸집에서 흉성이 두성으로 넘어가는 음(Hz) */
-export const bridgeHz = (s: Singer) => passaggio(s.length);
+export const bridgeHz = (s: Singer) => (s.scale ?? 1) * passaggio(s.length * (s.scale ?? 1));
 
 type Step = [t: number, set: Partial<Params>, ramp: number];
 

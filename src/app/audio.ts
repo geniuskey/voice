@@ -24,6 +24,8 @@ export class VoiceAudio {
   private recResolve: ((b: Blob) => void) | null = null;
   /** 시작 전에 들어온 설정은 모아 두었다가 연결되면 보낸다 */
   private queued: Partial<Params> = {};
+  private scale = 1;
+  get scaleNow() { return this.scale; }
   volume = 0.9;
 
   get running() { return this.ctx?.state === "running" && !!this.node; }
@@ -55,6 +57,7 @@ export class VoiceAudio {
           this.node.connect(this.analyser);
           this.node.connect(this.master).connect(this.ctx.destination);
           this.node.port.onmessage = (e: MessageEvent<FromWorklet>) => this.onMessage(e.data);
+          if (this.scale !== 1) this.post({ type: "scale", scale: this.scale });
           if (Object.keys(this.queued).length) { this.post({ type: "set", params: this.queued, ramp: 0 }); this.queued = {}; }
         }
         this.emitState("running");
@@ -91,6 +94,13 @@ export class VoiceAudio {
   set(params: Partial<Params>, ramp = 0.02) {
     if (!this.node) { Object.assign(this.queued, params); return; }
     this.post({ type: "set", params, ramp });
+  }
+
+  /** 몸 비율(작은 동물의 몸은 엔진을 그만큼 빨리 돌려 계산한다). 그 뒤의 값은 모두 실제 단위로 주고받는다 */
+  setScale(k: number) {
+    if (k === this.scale) return;
+    this.scale = k;
+    this.post({ type: "scale", scale: k });
   }
 
   /** 키프레임을 예약하고, 엔진 시계로 시작 시각(t0)을 돌려준다. second는 함께 부를 두 번째 목소리의 키프레임 */

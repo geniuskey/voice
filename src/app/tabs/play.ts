@@ -1,10 +1,10 @@
 // 연주 탭: 슬라이더, 모음 지도, 자음 표, 건반(화면·컴퓨터 키보드·MIDI)
-import { DEFAULTS, REG_BACK, TIP_OFF, passaggio, type ParamKey, type Params } from "../../engine/model.ts";
+import { DEFAULTS, REG_BACK, TIP_OFF, type ParamKey, type Params } from "../../engine/model.ts";
 import { trackOnce } from "../track.ts";
 import { noteName, solfa, hzToMidi } from "../../speech/songs.ts";
 import { midiHz } from "../../speech/planner.ts";
 import { audio } from "../audio.ts";
-import { ensureAudio, on, setParams, soundOff, soundOn, ui } from "../studio.ts";
+import { bodyScale, bridgeHz, ensureAudio, on, setParams, soundOff, soundOn, ui } from "../studio.ts";
 import type { VowelMap } from "../views/vowelmap.ts";
 import { icon, type IconName } from "../icons.ts";
 import { fillRange, isTyping, toast } from "../ui.ts";
@@ -19,13 +19,15 @@ interface Ctl {
   step?: number;
   log?: boolean;
   fmt: (v: number) => string;
+  /** 몸 비율 k를 따라 범위가 바뀌는 값: "rate"는 k배(음높이), "size"는 1/k(길이) */
+  body?: "rate" | "size";
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 /** 성구 값 → 지금 몸집에서 두성으로 넘어가는 음 */
 function regLabel(v: number) {
-  const hz = passaggio(ui.params.length, v);
-  if (hz > 1100) return L("늘 흉성", "Always chest voice");
+  const hz = bridgeHz(v);
+  if (hz > 1100 * bodyScale()) return L("늘 흉성", "Always chest voice");
   const n = noteName(Math.round(hzToMidi(hz)));
   const at = L(`${n}부터 두성`, `Head voice from ${n}`);
   return Math.abs(v) < 0.005 ? L(`저절로 · ${at}`, `Auto · ${at}`) : at;
@@ -35,7 +37,7 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
     title: L("성대 · 숨", "Vocal folds · breath"),
     icon: "lungs",
     items: [
-      { key: "pitch", name: L("음높이", "Pitch"), hint: L("성대가 1초에 떨리는 횟수", "How many times the vocal folds vibrate per second"), min: 50, max: 1100, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
+      { key: "pitch", name: L("음높이", "Pitch"), hint: L("성대가 1초에 떨리는 횟수", "How many times the vocal folds vibrate per second"), min: 50, max: 1100, log: true, body: "rate", fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
       { key: "breathLevel", name: L("숨(폐 압력)", "Breath (lung pressure)"), hint: L("세게 내쉴수록 소리가 커져요. 폐활량 걱정은 없어요", "Blow harder, get louder. No lung capacity required"), min: 0.1, max: 1, step: 0.01, fmt: pct },
       { key: "tension", name: L("성대 긴장", "Fold tension"), hint: L("느슨하면 부드럽고, 조이면 밝고 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요(된소리·속삭임)", "Loose is soft, tight is bright and edgy. Squeeze all the way and the folds lock shut and stop vibrating (tense consonants, whisper)"), min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "register", name: L("성구(흉성·두성)", "Register (chest · head)"), hint: L("성대가 떠는 방식. 음을 올리면 두껍게 떠는 흉성에서 얇게 늘여 가장자리만 떠는 두성으로 저절로 넘어가요. 오른쪽으로 밀면 더 낮은 음부터 두성, 왼쪽으로 밀면 높은 음까지 흉성으로 버텨요. 긴장을 올리면 단단한 두성, 내리면 숨 섞인 가성", "How the folds vibrate. As pitch rises they flip on their own from thick chest voice (M1) to thin, stretched head voice (M2) where only the edges move. Slide right to flip lower, left to hang on to chest voice higher. More tension gives a firm head voice, less gives a breathy falsetto"), min: -1, max: 1, step: 0.01, fmt: regLabel },
@@ -64,8 +66,8 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
     items: [
       { key: "tipPos", name: L("협착 위치", "Constriction place"), hint: L("혀끝·혀몸이 막는 곳(성문 0 → 입술 1)", "Where the tongue tip or body closes off (glottis 0 → lips 1)"), min: 0.4, max: 0.97, step: 0.005, fmt: (v) => (v > 0.9 ? L("이", "Teeth") : v > 0.86 ? L("잇몸", "Gum ridge") : v > 0.79 ? L("잇몸 뒤", "Behind gum ridge") : v > 0.7 ? L("센입천장", "Hard palate") : v > 0.6 ? L("여린입천장", "Soft palate") : L("목젖", "Uvula")) },
       { key: "tipDia", name: L("협착 틈", "Constriction gap"), hint: L("0이면 막힘, 오른쪽 끝은 협착 없음", "0 is fully closed, far right is wide open"), min: 0, max: TIP_OFF, step: 0.01, fmt: (v) => (v >= TIP_OFF - 0.01 ? L("없음", "None") : v < 0.04 ? L("막힘", "Closed") : `${v.toFixed(2)} cm`) },
-      { key: "larynx", name: L("후두 높이", "Larynx height"), hint: L("음높이·모음을 따라 저절로 오르내리고, 여기서 더 올리거나 내려요. 내리면 성도가 길어져 소리가 굵고 어두워져요", "Rises and falls on its own with pitch and vowel; this nudges it further. Lower it and the tract gets longer, so the sound gets deeper and darker"), min: -1.5, max: 1.5, step: 0.01, fmt: (v) => (Math.abs(v) < 0.005 ? L("저절로", "Auto") : `${v > 0 ? "+" : ""}${v.toFixed(2)} cm`) },
-      { key: "length", name: L("체격(성도 길이)", "Body size (tract length)"), hint: L("성대에서 입술까지의 쉬는 길이. 길면 낮고 굵은 울림", "Resting length from vocal folds to lips. Longer means a lower, fuller ring"), min: 9, max: 20, step: 0.1, fmt: (v) => `${v.toFixed(1)} cm` },
+      { key: "larynx", name: L("후두 높이", "Larynx height"), hint: L("음높이·모음을 따라 저절로 오르내리고, 여기서 더 올리거나 내려요. 내리면 성도가 길어져 소리가 굵고 어두워져요", "Rises and falls on its own with pitch and vowel; this nudges it further. Lower it and the tract gets longer, so the sound gets deeper and darker"), min: -1.5, max: 1.5, step: 0.01, body: "size", fmt: (v) => (Math.abs(v) < 0.005 ? L("저절로", "Auto") : `${v > 0 ? "+" : ""}${v.toFixed(2)} cm`) },
+      { key: "length", name: L("체격(성도 길이)", "Body size (tract length)"), hint: L("성대에서 입술까지의 쉬는 길이. 길면 낮고 굵은 울림", "Resting length from vocal folds to lips. Longer means a lower, fuller ring"), min: 9, max: 20, step: 0.1, body: "size", fmt: (v) => `${v.toFixed(1)} cm` },
     ],
   },
 ];
@@ -163,6 +165,23 @@ function buildSliders(root: HTMLElement) {
     resetRows(rows);
     toast(L(`${ui.voice.name} 기본값으로 되돌렸어요. 혀도 제자리로`, `Back to ${ui.voice.name} defaults. Tongue's back home too`));
   });
+}
+
+/** 몸 비율이 바뀌면(작은 동물의 몸) 음높이와 길이 슬라이더의 범위도 그 몸에 맞춘다 */
+const BODY_RANGE = new Map<Ctl, [number, number, number]>();
+let rangeScale = 1;
+function fitBodyRanges() {
+  const k = bodyScale();
+  if (k === rangeScale) return;
+  rangeScale = k;
+  for (const r of rows) {
+    const c = r.c;
+    if (!c.body) continue;
+    if (!BODY_RANGE.has(c)) BODY_RANGE.set(c, [c.min, c.max, c.step ?? 0.01]);
+    const [min, max, step] = BODY_RANGE.get(c)!, m = c.body === "rate" ? k : 1 / k;
+    c.min = min * m; c.max = max * m; c.step = step * m;
+    if (!c.log) { r.input.min = String(c.min); r.input.max = String(c.max); r.input.step = String(c.step); }
+  }
 }
 
 /** 엔진이 움직이면(말하기·노래 중) 슬라이더도 따라 움직인다 */
@@ -331,7 +350,7 @@ const isBlack = (m: number) => [1, 3, 6, 8, 10].includes(m % 12);
 /** 건반 위 띠: 지금 목소리가 올라가다 두성으로 넘어가는 음부터 색이 바뀐다(엔진과 같은 식) */
 function tintRegister() {
   if (!pianoEl) return;
-  const pass = passaggio(ui.params.length, ui.params.register);
+  const pass = bridgeHz(ui.params.register);
   const base = winBase(), top = base + 12 * octs;
   let whites = 0, before = 0, found = false;
   for (let m = base; m <= top; m++) {
@@ -445,7 +464,7 @@ let regShown = "";
 /** 화면 루프에서 부른다. 소리가 나는 동안은 엔진의 실제 상태를, 아니면 지금 음높이에서 날 성구를 보여 준다 */
 export function tickRegister(p: Params, register: number | undefined, voiced: boolean) {
   if (!regEl) return;
-  const head = voiced && register !== undefined ? register >= 0.5 : p.pitch > passaggio(p.length, p.register) * Math.sqrt(REG_BACK);
+  const head = voiced && register !== undefined ? register >= 0.5 : p.pitch > bridgeHz(p.register, p.length) * Math.sqrt(REG_BACK);
   const key = `${head ? "h" : "c"}${voiced ? 1 : 0}`;
   if (key === regShown) return;
   regShown = key;
@@ -525,7 +544,7 @@ export function initPlay(map: VowelMap) {
   };
   const allV = document.getElementById("vowels-all") as HTMLInputElement;
   allV.addEventListener("change", () => { map.showAll = allV.checked; });
-  on.voice(() => syncSliders(ui.params));
+  on.voice(() => { fitBodyRanges(); syncSliders(ui.params); });
   // 몸집이나 성구가 바뀌면 두성으로 넘어가는 음도 옮겨 간다: 건반 위 띠와 성구 값의 글을 고친다
   on.params((p) => {
     if (!("length" in p) && !("register" in p)) return;

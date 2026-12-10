@@ -1,8 +1,8 @@
 // 앱 시작점: 뷰와 탭을 묶고, 화면 루프에서 엔진 상태를 그린다
-import { MAX_NOSE, MAX_SECTIONS, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type Params } from "../engine/model.ts";
+import { MAX_NOSE, MAX_SECTIONS, bodyParams, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type Params } from "../engine/model.ts";
 import { tractResponse, findPeaks, makeScratch } from "../engine/response.ts";
 import { audio } from "./audio.ts";
-import { applyVoice, initVoiceFromStorage, on, playTime, setParams, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
+import { applyVoice, bodyScale, initVoiceFromStorage, on, playTime, setParams, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
 import { TractView, type Snapshot, type Spoken } from "./views/tract.ts";
 import type { Plan } from "../speech/planner.ts";
 import { SpectrumView, SpectrogramView, GlottisView, FMAX } from "./views/scopes.ts";
@@ -73,12 +73,14 @@ function sylSyms(plan: Plan): Map<number, string> {
 }
 
 function localSnapshot(p: Params): Snapshot {
-  const n = sectionsFor(p.length, 48000, p.gas);
+  // 작은 몸은 엔진이 하듯 몸 비율만큼 키워서 셈하고, 길이만 실제 값으로 되돌린다
+  const k = bodyScale(), pe = bodyParams(p, k);
+  const n = sectionsFor(pe.length, 48000, p.gas);
   const nn = noseSectionsFor(n);
   tractDiameters(p, n, local.d);
   noseDiameters(nn, p.velum, local.nd);
   // 후두 높이는 엔진처럼 천천히 따라간다
-  local.larynx += (larynxTarget(p) - local.larynx) * 0.2;
+  local.larynx += (larynxTarget(pe) / k - local.larynx) * 0.2;
   return {
     n, nn, noseAt: noseJunction(n), diameter: local.d.subarray(0, n), nose: local.nd.subarray(0, nn), pressure: local.zeros, nosePressure: local.zeros,
     glottis: local.glot, params: p, level: 0, larynx: local.larynx, lengthNow: p.length - local.larynx,
@@ -88,6 +90,7 @@ function localSnapshot(p: Params): Snapshot {
 // ─── 성도 필터 응답(파라미터가 바뀔 때만 다시 계산) ───
 const RESP_N = 320;
 const resp = { freqs: Float64Array.from({ length: RESP_N }, (_, i) => 40 + (i * (FMAX - 40)) / (RESP_N - 1)), db: new Float64Array(RESP_N) };
+const respLow = new Float64Array(RESP_N);
 const scratch = makeScratch();
 let respKey = "";
 let formants: number[] = [];
@@ -95,7 +98,13 @@ function updateResponse(p: Params, n: number, larynx: number) {
   const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.gas, larynx].map((v) => v.toFixed(3)).join(",") + n;
   if (key === respKey) return;
   respKey = key;
-  tractResponse(p, n, resp.freqs, resp.db, scratch, larynx);
+  // 작은 몸의 울림은 k배 큰 몸의 울림을 k배 높은 자리로 옮긴 것이다
+  const k = bodyScale();
+  if (k === 1) tractResponse(p, n, resp.freqs, resp.db, scratch, larynx);
+  else {
+    for (let i = 0; i < RESP_N; i++) respLow[i] = resp.freqs[i] / k;
+    tractResponse(bodyParams(p, k), n, respLow, resp.db, scratch, larynx * k);
+  }
   formants = findPeaks(resp.freqs, resp.db, 3, 120);
 }
 
@@ -450,7 +459,8 @@ export function boot() {
     if (frame % 3 === 0) {
       ro.pitch.textContent = `${Math.round(p.pitch)}`;
       ro.note.textContent = noteName(Math.round(hzToMidi(p.pitch)));
-      formants.forEach((f, i) => { if (ro.f[i]) ro.f[i].textContent = `${Math.round(f)}`; });
+      // 작은 몸은 울림이 높아 화면의 띠(5 kHz) 안에 셋이 다 들지 않는다
+      ro.f.forEach((el, i) => { el.textContent = formants[i] ? `${Math.round(formants[i])}` : "—"; });
       ro.len.textContent = (snap.lengthNow ?? p.length).toFixed(1);
       ro.c.textContent = `${Math.round(gasOf(p.gas).c / 100)}`;
       ro.load.textContent = audio.load ? `${Math.round(audio.load * 100)}%` : "—";
