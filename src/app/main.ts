@@ -155,25 +155,26 @@ function initTabs() {
 }
 
 function initVoices() {
-  const box = $("voices");
+  // 목소리가 많아져 단추 줄 대신 고르는 목록으로 둔다. 고른 목소리의 설명은 말풍선으로 보여 준다
+  const box = $<HTMLSelectElement>("voices");
+  const byId = new Map<string, VoicePreset>();
   loadMyVoice();
   const add = (v: VoicePreset) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.dataset.voice = v.id;
-    b.dataset.tip = v.hint;
-    b.textContent = v.name;
-    b.addEventListener("click", () => applyVoice(v));
-    // 내 목소리는 맨 앞에: 좁은 화면에서도 가려지지 않게
-    if (v.id === MY_VOICE) box.prepend(b); else box.append(b);
-    return b;
+    const o = document.createElement("option");
+    o.value = v.id;
+    o.textContent = v.name;
+    byId.set(v.id, v);
+    // 내 목소리는 맨 앞에
+    if (v.id === MY_VOICE) box.prepend(o); else box.append(o);
   };
   // 동물의 몸은 동물 페이지(/animals/)에서 그 동물의 단면도와 함께 고른다
   for (const v of VOICES) if (!v.animal) add(v);
+  box.addEventListener("change", () => { const v = byId.get(box.value); if (v) applyVoice(v); });
   on.voice((v) => {
     // 마이크 거울이 방금 만든(또는 다시 잰) 내 목소리
-    if (v.id === MY_VOICE) (box.querySelector<HTMLElement>(`[data-voice="${MY_VOICE}"]`) ?? add(v)).dataset.tip = v.hint;
-    box.querySelectorAll<HTMLElement>("[data-voice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.voice === v.id)));
+    if (v.id === MY_VOICE) { if (!byId.has(v.id)) add(v); else byId.set(v.id, v); }
+    box.value = v.id;
+    box.dataset.tip = v.hint;
   });
 }
 

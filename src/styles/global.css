@@ -311,6 +311,7 @@ html.sim-full .app { min-height: 100dvh; border: 0; border-radius: 0; box-shadow
 @keyframes blink { 50% { opacity: 0.25; } }
 .vol { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .vol input { width: 92px; }
+.voice-pick { height: 36px; max-width: 100%; border-radius: 11px; text-overflow: ellipsis; }
 .voices { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; scrollbar-width: none; min-width: 0; }
 .voices::-webkit-scrollbar { display: none; }
 .voices button {
@@ -821,8 +822,6 @@ html.sim-full .app { min-height: 100dvh; border: 0; border-radius: 0; box-shadow
   .app { border-radius: 14px; }
   .toolbar { padding: 10px; gap: 8px 10px; }
   .tb-sep { display: none; }
-  .tb-group.voices-wrap { order: 4; width: 100%; }
-  .tb-group.voices-wrap .tb-label { display: none; }
   .voices { width: 100%; }
   .readout { overflow-x: auto; scrollbar-width: none; }
   .readout::-webkit-scrollbar { display: none; }
