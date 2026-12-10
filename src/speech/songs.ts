@@ -38,6 +38,12 @@ export const SONGS: Song[] = [
     lyrics: "생일 축하합니다 생일 축하합니다 사랑하는 친구의 생일 축하합니다",
   },
   {
+    id: "nabiya", title: L("나비야", "Nabiya, the butterfly song (나비야)"), bpm: 116,
+    credit: L("독일 민요 가락(Hänschen klein, 19세기, 공유 저작물) · 널리 불리는 우리말 가사", "German folk tune (Hänschen klein, 19th century, public domain) · the Korean words everyone sings"),
+    notes: "G4 E4 E4:2 | F4 D4 D4:2 | C4 D4 E4 F4 | G4 G4 G4:2 | G4 E4 E4 E4 | F4 D4 D4:2 | C4 E4 G4 G4 | E4 E4 E4:2 | D4 D4 D4 D4 | D4 E4 F4:2 | E4 E4 E4 E4 | E4 F4 G4:2 | G4 E4 E4:2 | F4 D4 D4:2 | C4 E4 G4 G4 | C4 C4 C4:2",
+    lyrics: "나비야 나비야 이리 날아 오너라 노랑나비 흰나비 춤을 추며 오너라 봄바람에 꽃잎도 방긋방긋 웃으며 참새도 짹짹짹 노래하며 춤춘다",
+  },
+  {
     id: "sakura", title: L("さくら さくら", "Sakura Sakura (さくら さくら)"), bpm: 84,
     credit: L("일본 전래 동요(에도 시대, 공유 저작물)", "Traditional Japanese song (Edo period, public domain)"),
     notes: "A4 A4 B4:2 | A4 A4 B4:2 | A4 B4 C5 B4 | A4 B4:0.5 A4:0.5 F4:2 | E4 C4 E4 F4 | E4 E4:0.5 C4:0.5 B3:2 | A4 B4 C5 B4 | A4 B4:0.5 A4:0.5 F4:2 | E4 C4 E4 F4 | E4 E4:0.5 C4:0.5 B3:2 | A4 A4 B4:2 | A4 A4 B4:2 | E4 F4 B4:0.5 A4:0.5 F4 | E4:4",
@@ -60,6 +66,18 @@ export const SONGS: Song[] = [
     credit: L("영국 전래 동요(공유 저작물)", "Traditional English nursery rhyme (public domain)"),
     notes: "G4:1.5 A4:0.5 G4 F4 | E4 F4 G4:2 | D4 E4 F4:2 | E4 F4 G4:2 | G4:1.5 A4:0.5 G4 F4 | E4 F4 G4:2 | D4:2 G4:2 | E4 C4:3",
     lyrics: "London Bridge is falling down, falling down, falling down. London Bridge is falling down, my fair lady.",
+  },
+  {
+    id: "macdonald", title: "Old MacDonald Had a Farm", bpm: 120,
+    credit: L("미국 전래 동요(1917년 채록, 공유 저작물)", "Traditional American song (in print by 1917, public domain)"),
+    notes: "G4 G4 G4 D4 | E4 E4 D4:2 | B4 B4 A4 A4 | G4:3 D4 | G4 G4 G4 D4 | E4 E4 D4:2 | B4 B4 A4 A4 | G4:3 D4:0.5 D4:0.5 | G4 G4 G4 D4:0.5 D4:0.5 | G4 G4 G4:2 | G4:0.5 G4:0.5 G4 G4:0.5 G4:0.5 G4 | G4:0.5 G4:0.5 G4:0.5 G4:0.5 G4 G4 | G4 G4 G4 D4 | E4 E4 D4:2 | B4 B4 A4 A4 | G4:4",
+    lyrics: "Old MacDonald had a farm, ee eye ee eye oh. And on his farm he had a cow, ee eye ee eye oh. With a moo moo here and a moo moo there, here a moo, there a moo, everywhere a moo moo. Old MacDonald had a farm, ee eye ee eye oh.",
+  },
+  {
+    id: "yankee", title: "Yankee Doodle", bpm: 120,
+    credit: L("미국 전래 가락과 가사(18세기, 공유 저작물)", "Traditional American tune and words (18th century, public domain)"),
+    notes: "C4 C4 D4 E4 | C4 E4 D4 G3 | C4 C4 D4 E4 | C4:2 B3:2 | C4 C4 D4 E4 | F4 E4 D4 C4 | B3 G3 A3 B3 | C4:2 C4:2",
+    lyrics: "Yankee Doodle went to town a riding on a pony, stuck a feather in his cap and called it macaroni.",
   },
   {
     id: "jacques", title: "Are You Sleeping (Frère Jacques)", bpm: 112, canon: 8,
@@ -85,6 +103,19 @@ export const SONGS: Song[] = [
     credit: L("프란츠 그루버 가락·요제프 모어 시(1818) · 존 F. 영 영역(1859), 공유 저작물. 악보: 위키백과", "Tune by Franz Gruber, poem by Joseph Mohr (1818) · English by John F. Young (1859), public domain. Score: Wikipedia"),
     notes: "G4:0.75 A4:0.25 G4:0.5 E4:1.5 G4:0.75 A4:0.25 G4:0.5 E4:1.5 D5 D5:0.5 B4:1.5 C5 C5:0.5 G4:1.5 A4 A4:0.5 C5:0.75 B4:0.25 A4:0.5 G4:0.75 A4:0.25 G4:0.5 E4:1.5 A4 A4:0.5 C5:0.75 B4:0.25 A4:0.5 G4:0.75 A4:0.25 G4:0.5 E4:1.5 D5 D5:0.5 F5:0.75 D5:0.25 B4:0.5 C5:1.5 E5 R:0.5 C5:0.75 G4:0.25 E4:0.5 G4:0.75 F4:0.25 D4:0.5 C4:2.5 R:0.5",
     lyrics: "Silent- night, holy- night, all is calm, all is bright, round yon virgin- mother and child, holy infant so tender and mild, sleep in heavenly peace-, sleep- in heavenly peace",
+  },
+  {
+    id: "jingle", title: "Jingle Bells", bpm: 132,
+    credit: L("제임스 로드 피어폰트 작사·작곡(1857, 공유 저작물) · 후렴", "Words and music by James Lord Pierpont (1857, public domain) · chorus"),
+    notes: "E4 E4 E4:2 | E4 E4 E4:2 | E4 G4 C4:1.5 D4:0.5 | E4:4 | F4 F4 F4:1.5 F4:0.5 | F4 E4 E4 E4:0.5 E4:0.5 | E4 D4 D4 E4 | D4:2 G4:2 | E4 E4 E4:2 | E4 E4 E4:2 | E4 G4 C4:1.5 D4:0.5 | E4:4 | F4 F4 F4:1.5 F4:0.5 | F4 E4 E4 E4:0.5 E4:0.5 | G4 G4 F4 D4 | C4:4",
+    lyrics: "Jingle bells, jingle bells, jingle all the way. Oh what fun it is to ride in a one horse open sleigh, hey! Jingle bells, jingle bells, jingle all the way. Oh what fun it is to ride in a one horse open sleigh.",
+  },
+  {
+    // 3/4 박자, 못갖춘마디로 시작한다
+    id: "merry", title: "We Wish You a Merry Christmas", bpm: 138,
+    credit: L("영국 전래 캐럴(공유 저작물)", "Traditional English carol (public domain)"),
+    notes: "D4 | G4 G4:0.5 A4:0.5 G4:0.5 F#4:0.5 | E4 E4 E4 | A4 A4:0.5 B4:0.5 A4:0.5 G4:0.5 | F#4 D4 D4 | B4 B4:0.5 C5:0.5 B4:0.5 A4:0.5 | G4 E4 D4:0.5 D4:0.5 | E4 A4 F#4 | G4:2",
+    lyrics: "We wish you a merry Christmas, we wish you a merry Christmas, we wish you a merry Christmas and a happy new year.",
   },
   {
     id: "amazing", title: "Amazing Grace", bpm: 100,

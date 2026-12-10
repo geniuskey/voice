@@ -40,6 +40,11 @@ const DICT: Record<string, string> = {
   auld: "ɔld", acquaintance: "əˈkweɪntəns", forgot: "fɚˈɡɑt", never: "ˈnɛvɚ", brought: "bɹɔt", mind: "maɪnd",
   lang: "læŋ", syne: "saɪn", jo: "dʒoʊ", "we'll": "wil", tak: "tɑk", cup: "kʌp", o: "oʊ", kindness: "ˈkaɪndnəs",
   yet: "jɛt",
+  everywhere: "ˈɛvɹiwɛɹ", macdonald: "məkˈdɑnəld", farm: "fɑɹm", cow: "kaʊ", moo: "mu", ee: "i", his: "hɪz",
+  yankee: "ˈjæŋki", doodle: "ˈdudəl", went: "wɛnt", town: "taʊn", riding: "ˈɹaɪdɪŋ", pony: "ˈpoʊni", stuck: "stʌk",
+  feather: "ˈfɛðɚ", cap: "kæp", called: "kɔld", macaroni: "ˌmækəˈɹoʊni", jingle: "ˈdʒɪŋɡəl", bells: "bɛlz",
+  fun: "fʌn", ride: "ɹaɪd", horse: "hɔɹs", open: "ˈoʊpən", sleigh: "sleɪ", hey: "heɪ", wish: "wɪʃ",
+  merry: "ˈmɛɹi", christmas: "ˈkɹɪsməs", year: "jɪɹ",
   // 철자 규칙으로는 틀리게 읽는 흔한 낱말
   hundred: "ˈhʌndɹəd", then: "ðɛn", head: "hɛd", call: "kɔl", try: "tɹaɪ", joke: "dʒoʊk", tell: "tɛl", right: "ɹaɪt",
   said: "sɛd", says: "sɛz", done: "dʌn",
