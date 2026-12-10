@@ -39,6 +39,9 @@ const V = (k: string): VowelShape => {
   return { tongueX, tongueD, round, lips };
 };
 
+/** 그 모음의 첫 공명(F1, Hz): 어른 남성의 몸(성도 17 cm)에서 잰 값. 표에 없는 기호는 undefined */
+export const vowelF1 = (sym: string): number | undefined => VT[sym]?.F[0];
+
 export const NEUTRAL: VowelShape = { tongueX: 0.51, tongueD: 1.13, round: 0, lips: 0.7 };
 
 const vowel = (k: string, name: string): PhoneDef => ({ manner: "vowel", lar: "voiced", shape: V(k), name });

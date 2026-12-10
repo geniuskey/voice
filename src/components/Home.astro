@@ -195,6 +195,11 @@ const features = [
                   <label class="opt">{L("조옮김", "Transpose")} <output id="song-tr-out"></output><input id="song-tr" type="range" min="-12" max="12" step="1" value="0" /></label>
                   <label class="opt">{L("비브라토", "Vibrato")} <output id="song-vib-out"></output><input id="song-vib" type="range" min="0" max="1" step="0.05" value="0.35" /></label>
                 </div>
+                <div class="duet style-pick" role="group" aria-labelledby="style-label">
+                  <span class="duet-label" id="style-label">{L("창법", "Style")}</span>
+                  <div class="seg duet-mode" id="sing-style"></div>
+                  <p id="style-hint" class="hint" aria-live="polite"></p>
+                </div>
                 <div class="duet" role="group" aria-labelledby="duet-label">
                   <span class="duet-label" id="duet-label">{L("두 번째 목소리", "Second voice")}</span>
                   <div class="seg duet-mode" id="duet-mode">

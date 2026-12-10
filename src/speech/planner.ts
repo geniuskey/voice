@@ -2,7 +2,8 @@
 // 말하기는 음소별 길이·동시조음·억양(한국어 억양구 성조, 영어 강세)을, 노래는 음표 시각에 모음을 맞추고 음과 음을 이어 부른다.
 import type { Keyframe } from "../engine/core.ts";
 import { TIP_OFF, type Params } from "../engine/model.ts";
-import { NEUTRAL, PHONES, PLACE_X, UNRELEASED, baseSymbol, isVoicedSym, type Manner, type PhoneDef, type Phrase, type Seg, type VowelShape } from "./phones.ts";
+import { NEUTRAL, PHONES, PLACE_X, UNRELEASED, baseSymbol, isVoicedSym, vowelF1, type Manner, type PhoneDef, type Phrase, type Seg, type VowelShape } from "./phones.ts";
+import type { SingStyle } from "./styles.ts";
 
 export interface SpeakOptions {
   pitch: number; // 기준 음높이 Hz
@@ -566,7 +567,18 @@ export function planSpeech(phrases: Phrase[], opts: SpeakOptions = DEFAULT_SPEAK
 // ─── 노래 ───
 export interface Note { midi: number | null; beats: number; lyric?: string }
 
-export interface SingOptions extends SpeakOptions { bpm: number; vibrato: number; transpose: number }
+export interface SingOptions extends SpeakOptions {
+  bpm: number; vibrato: number; transpose: number;
+  /** 창법(styles.ts). 없으면 말하는 목 그대로 음만 맞춰 부른다 */
+  style?: SingStyle;
+  /** 노래하는 동안의 후두 높이(cm)와 성구: 창법이 목소리의 값에 더해 정한다 */
+  larynx?: number;
+  register?: number;
+  /** 성도 길이 cm: 모음의 첫 공명은 몸집을 따라 달라진다(높은 음에서 입을 여는 때를 정한다) */
+  length?: number;
+  /** 흉성이 두성으로 넘어가는 음(Hz): 꺾은 목소리가 돌아올 성구를 정한다 */
+  bridge?: number;
+}
 
 export function midiHz(m: number) { return 440 * Math.pow(2, (m - 69) / 12); }
 
@@ -593,14 +605,35 @@ const KEEP = 0.45;
  * 음높이가 d 반음 옮겨 가는 데 걸리는 시간(초). 사람은 음정이 넓을수록 오래 걸린다(Xu·Sun 2002: 약 90 ms + 반음당 9 ms).
  * 두 음 가운데 짧은 쪽의 절반을 넘지 않아, 빠른 곡에서도 음마다 제 높이에 머무는 때가 남는다
  */
-export function glideTime(d: number, prevDur: number, dur: number) {
-  const T = Math.min(0.22, Math.max(0.07, 0.09 + 0.009 * Math.abs(d)));
+export function glideTime(d: number, prevDur: number, dur: number, slow = 1) {
+  const T = Math.min(0.22, Math.max(0.07, 0.09 + 0.009 * Math.abs(d))) * slow;
   return Math.max(0.05, Math.min(T, 0.45 * Math.min(prevDur, dur)));
 }
 /** 넓은 음정은 목표를 살짝 지나쳤다 돌아온다(오버슈트, Saitou 외 2005): 반음 단위 */
 const overshoot = (d: number) => (Math.abs(d) >= 1.5 ? Math.sign(d) * Math.min(0.3, 0.08 * Math.abs(d)) : 0);
 /** 음 길이에 따른 비브라토 깊이(최대에 대한 비): 짧은 음에서도 꺼지지 않고 얕게 이어지고, 긴 음에서 다 피어난다 */
 const vibFor = (D: number) => 0.45 + 0.55 * Math.min(1, Math.max(0, (D - 0.2) / 0.4));
+
+// ── 창법이 더하는 꾸밈 ──
+const smooth01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+/**
+ * 높은 음에서 입 열기: 음이 모음의 첫 공명(F1)을 넘어서면 맨 아래 배음이 울림을 잃어 소리가 작아진다. 턱을 내려 F1을 음 위로
+ * 올리면 다시 커진다(Sundberg 1975, 보컬 강의 7). F1의 0.8배에서 열기 시작해 1.4배에서 다 연다. 열 일이 없으면 null
+ */
+export function openVowel(sh: VowelShape, f1: number, hz: number, amount: number): VowelShape | null {
+  const w = amount * smooth01((hz - 0.8 * f1) / (0.6 * f1));
+  if (w < 0.03) return null;
+  return {
+    tongueX: sh.tongueX,
+    tongueD: sh.tongueD + (Math.max(sh.tongueD, 1.3) - sh.tongueD) * w,
+    round: sh.round * (1 - 0.55 * w),
+    lips: sh.lips + (Math.max(sh.lips, sh.round > 0.5 ? 0.8 : 1) - sh.lips) * w,
+  };
+}
+/** 구 안에서 숨이 부풀었다 잦아드는 모양(0..1): x는 구 안의 자리 0..1. 가운데를 조금 넘어서 가장 세고, 끝에서는 다 거두지 않는다 */
+const phraseArch = (x: number) => (x < 0.6 ? Math.sin((Math.PI / 2) * (x / 0.6)) : Math.cos((Math.PI / 2) * 0.8 * ((x - 0.6) / 0.4)));
+/** 꺾기가 걸리는 가장 짧은 음(초), 위로 뒤집힌 채 머무는 시간, 꺾기와 꺾기 사이에 두는 틈(꾸밈은 드물어야 꾸밈이다) */
+const FLIP_MIN = 0.4, FLIP_HOLD = 0.06, FLIP_GAP = 1.4;
 
 interface SungNote { t: number; d: number; f: number; melisma: boolean }
 /** 노래하는 음절 하나: 첫 음표와, '-'로 같은 모음을 이어 끄는 음표들 */
@@ -644,6 +677,7 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
   const c: Ctx = { frames: [], marks: [], o: opts, rk: 1, phrase: 0, held: null, tipUntil: 0 };
   const syllables: SylTime[] = [];
   const beat = 60 / opts.bpm;
+  const st = opts.style;
   // 1. 음표를 음절로 묶는다
   const S: SungSyl[] = [];
   let t = 0.35, li = 0, cur: SungSyl | null = null, lastVowel: Seg | undefined;
@@ -714,9 +748,33 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
       s.tCoda = Math.max(ln.t + 0.5 * ln.d, s.end - codaLen(s, undefined, 1));
     }
   }
-  // 3. 내보낸다
+  // 3. 숨의 셈여림(창법): 구(쉼표 사이)마다 가운데를 넘어서며 가장 세고, 높은 음일수록 더 민다
+  const press = new Map<SungNote, number>();
+  if (st) {
+    for (let i = 0, i0 = 0; i < S.length; i++) {
+      if (!S[i].last) continue;
+      const ns = S.slice(i0, i + 1).flatMap((s) => s.notes);
+      const t0 = ns[0].t, span = Math.max(0.2, S[i].end - t0);
+      let sum = 0, len = 0;
+      for (const n of ns) { sum += Math.log2(n.f) * n.d; len += n.d; }
+      for (const n of ns) {
+        const k = 1 + st.swell * (2 * phraseArch((n.t + 0.5 * n.d - t0) / span) - 1) + st.lift * (Math.log2(n.f) - sum / len);
+        press.set(n, Math.min(1, Math.max(0.35, opts.breath * k)));
+      }
+      i0 = i + 1;
+    }
+  }
+  const pressOf = (n: SungNote) => press.get(n) ?? opts.breath;
+  // 4. 내보낸다
   const V = Math.max(0, opts.vibrato);
-  at(c, 0, { breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: opts.rough ?? 0.08, creak: 0, tipDia: TIP_OFF, velum: 0, fric: 1, vibrato: 0, vibratoRate: 5.3 }, 0);
+  /** 그 길이의 음에 거는 비브라토 깊이: 곧게 뻗다가 끝에서 떠는 창법은 짧은 음을 곧게 둔다 */
+  const vibOf = (d: number) => V * vibFor(d) * (st && d < st.vibratoMin ? st.vibratoShort : 1);
+  const reg0 = opts.register ?? 0;
+  let lastFlip = -9;
+  at(c, 0, {
+    breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: opts.rough ?? 0.08, creak: 0, tipDia: TIP_OFF, velum: 0, fric: 1, vibrato: 0, vibratoRate: st?.vibratoRate ?? 5.3,
+    ...(opts.larynx !== undefined && { larynx: opts.larynx }), ...(opts.register !== undefined && { register: opts.register }),
+  }, 0);
   let prevNote: SungNote | null = null;
   S.forEach((s, i) => {
     const segs = s.segs;
@@ -724,8 +782,11 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
     if (s.first) {
       // 구 첫머리: 첫 모음 모양으로 자리를 잡고 숨을 민다(자음으로 시작하면 입이 막힌 뒤에)
       const voiceless = !!d0 && OBSTRUENT.has(d0.manner) && d0.lar !== "voiced";
-      at(c, s.tOn - 0.08, { ...shapeSet(nextShape(segs, -1)), pitch: s.notes[0].f, voice: voiceless ? 0.3 : 1, tension: opts.tension, vibrato: 0, tipDia: TIP_OFF, velum: 0 }, 0.05);
-      at(c, d0 && OBSTRUENT.has(d0.manner) ? s.tOn + 0.02 : s.tOn - 0.04, { breath: opts.breath }, 0.06);
+      // 창법: 첫 음을 아래에서 끌어올린다(스쿠프). 아주 짧은 음은 그럴 틈이 없다
+      const n0 = s.notes[0], scoop = st && n0.d >= 0.25 ? st.scoop : 0;
+      at(c, s.tOn - 0.08, { ...shapeSet(nextShape(segs, -1)), pitch: n0.f * Math.pow(2, -scoop / 12), voice: voiceless ? 0.3 : 1, tension: opts.tension, vibrato: 0, tipDia: TIP_OFF, velum: 0, ...(st?.airy ? { aspiration: opts.aspiration } : {}) }, 0.05);
+      if (scoop) at(c, s.tv - 0.03, { pitch: n0.f }, Math.min(0.17, 0.5 * n0.d));
+      at(c, d0 && OBSTRUENT.has(d0.manner) ? s.tOn + 0.02 : s.tOn - 0.04, { breath: pressOf(n0) }, 0.06);
       prevNote = null;
     }
     sungConsonants(c, segs, s.onset, s.tOn, onsetEnv(s), s.sqOn);
@@ -742,6 +803,16 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
       }
       at(c, tv, set, 0.05);
       at(c, tv + 0.03, { tension: opts.tension }, 0.1);
+      if (st?.open) {
+        // 창법: 음이 이 모음의 첫 공명을 넘어서면 턱을 내린다. 끄는 음표마다 그 음에 맞춰 다시 잡는다
+        const f1 = (vowelF1(baseSymbol(segs[s.vowel].sym)) ?? 500) * (17 / (opts.length ?? 17));
+        let opened = false;
+        s.notes.forEach((n, j) => {
+          const o = openVowel(def.shape!, f1, n.f, st.open);
+          if (o || opened) at(c, (j ? n.t : tv) + 0.04, shapeSet(o ?? def.shape!), 0.12);
+          opened = !!o;
+        });
+      }
       c.held = null;
       c.marks.push({ t: tv, dur: s.tCoda - tv, sym: baseSymbol(segs[s.vowel].sym), syl: i, phrase: 0, text: segs[s.vowel].text ?? segs[0]?.text, manner: "vowel" });
     }
@@ -751,23 +822,39 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
     s.notes.forEach((n, j) => {
       if (prevNote) {
         const d = 12 * Math.log2(n.f / prevNote.f);
-        let T = glideTime(d, prevNote.d, n.d), start: number;
+        let T = glideTime(d, prevNote.d, n.d, st?.glide), start: number;
         // 같은 모음 위(끄는 음)에서는 박을 가운데 두고, 울리는 자음은 그 자음을 지나며, 무성 자음은 소리가 끊긴 사이에 옮긴다
         if (j > 0) start = n.t - 0.5 * T;
         else if (voicedOnset) start = s.tv - 0.6 * T;
         else { start = s.tOn + 0.01; T = Math.max(0.05, s.tv + 0.02 - start); }
         start = Math.max(start, prevNote.t + 0.4 * prevNote.d);
-        if (Math.abs(d) > 0.01) {
+        // 옮겨 가는 동안 비브라토는 얕아진다. 곧게 뻗다가 끝에서 떠는 창법은 음의 머리가 곧아야 하니 그만큼 더 거둔다
+        const vibMove = V * 0.45 * (st?.vibratoShort ?? 1);
+        if (st?.flip && n.d >= FLIP_MIN && d < -0.5 && n.t - lastFlip >= FLIP_GAP) {
+          // 꺾기: 가락이 내려앉는 긴 음의 머리에서 목소리를 위로 뒤집었다 떨어뜨린다. 뒤집히는 동안은 성대가 얇게 떨고(두성),
+          // 떨어지면서 제 성구로 돌아온다: 다리 아래의 음이면 흉성으로 되돌린다(그냥 두면 엔진의 이력 때문에 두성에 머문다).
+          // 무성 자음으로 시작하면 모음이 열리는 때에 꺾는다
+          const t0 = Math.max(start, (j > 0 || voicedOnset ? n.t : s.tv) - 0.03), t1 = t0 + 0.035 + FLIP_HOLD;
+          at(c, t0, { pitch: prevNote.f * Math.pow(2, st.flip / 12), register: 1, vibrato: 0 }, 0.035);
+          at(c, t1, { pitch: n.f }, 0.05);
+          if (opts.bridge && n.f < opts.bridge) { at(c, t1, { register: -1 }, 0.03); at(c, t1 + 0.05, { register: reg0 }, 0.03); }
+          else at(c, t1, { register: reg0 }, 0.05);
+          lastFlip = n.t;
+        } else if (Math.abs(d) > 0.01) {
           const os = n.d >= 0.25 ? overshoot(d) : 0;
           at(c, start, { pitch: n.f * Math.pow(2, os / 12) }, T);
           if (os) at(c, start + T, { pitch: n.f }, Math.min(0.15, 0.35 * n.d));
-          // 옮겨 가는 동안 비브라토는 얕아진다
-          if (V > 0) at(c, start, { vibrato: V * 0.45 }, Math.max(0.12, T));
+          if (V > 0) at(c, start, { vibrato: vibMove }, Math.max(0.12, T));
+        } else if (V > 0 && st && st.vibratoShort < 1) {
+          // 같은 음을 다시 짚을 때도 머리는 곧게 다시 시작한다
+          at(c, n.t - 0.05, { vibrato: vibMove }, 0.1);
         }
-        if (V > 0) at(c, n.t + Math.min(0.22, 0.3 * n.d), { vibrato: V * vibFor(n.d) }, Math.min(0.3, 0.4 * n.d));
+        if (V > 0) at(c, n.t + (st ? Math.min(st.vibratoDelay, 0.45 * n.d) : Math.min(0.22, 0.3 * n.d)), { vibrato: vibOf(n.d) }, Math.min(st ? 0.45 : 0.3, 0.4 * n.d));
+        // 숨의 셈여림은 음을 따라 천천히 옮겨 간다
+        if (st && Math.abs(pressOf(n) - pressOf(prevNote)) > 0.004) at(c, n.t - 0.04, { breath: pressOf(n) }, Math.min(0.3, 0.6 * n.d));
       } else if (V > 0 && n.d > 0.3) {
         // 구의 첫 음은 곧게 내다가 비브라토가 피어난다
-        at(c, n.t + Math.min(0.3, n.d * 0.35), { vibrato: V * vibFor(n.d) }, Math.min(0.35, n.d * 0.4));
+        at(c, n.t + (st ? Math.min(Math.max(0.3, st.vibratoDelay), 0.45 * n.d) : Math.min(0.3, n.d * 0.35)), { vibrato: vibOf(n.d) }, Math.min(0.35, n.d * 0.4));
       }
       syllables.push({
         t: n.t, end: n.t + n.d, phrase: 0, hz: n.f,
@@ -777,12 +864,17 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
     });
     sungConsonants(c, segs, s.coda, s.tCoda, codaEnv(s), s.sqCoda);
     if (s.last) {
-      // 구 끝: 소리를 거둔다
-      at(c, s.end - 0.04, { breath: 0, vibrato: 0 }, 0.08);
+      // 구 끝: 소리를 거둔다. 숨으로 거두는 창법은 끝 음의 뒤쪽 절반에서 성대가 풀리며 숨이 섞이고, 더 천천히 잦아든다
+      const ln = s.notes[s.notes.length - 1], airy = st && ln.d >= 0.3 ? st.airy : 0;
+      if (airy) {
+        const ta = Math.max(s.tv + 0.1, ln.t + 0.45 * ln.d);
+        if (s.tCoda - ta > 0.08) at(c, ta, { aspiration: Math.min(1, opts.aspiration + 0.35 * airy), tension: Math.max(0.2, opts.tension - 0.1 * airy) }, s.tCoda - ta);
+      }
+      at(c, s.end - 0.04 - 0.06 * airy, { breath: 0, vibrato: 0 }, 0.08 + 0.1 * airy);
       if (c.held) { at(c, s.end + 0.06, { tipDia: TIP_OFF, lips: NEUTRAL.lips, tension: opts.tension }, 0.05); c.held = null; }
     }
   });
-  at(c, t + 0.1, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, tension: opts.tension, vibrato: 0 }, 0.1);
+  at(c, t + 0.1, { tipDia: TIP_OFF, velum: 0, lips: NEUTRAL.lips, voice: 1, tension: opts.tension, vibrato: 0, ...(st ? { aspiration: opts.aspiration, register: reg0 } : {}) }, 0.1);
   c.frames.sort((a, b) => a.t - b.t);
   return { frames: c.frames, marks: c.marks, syllables, duration: t + 0.2 };
 }

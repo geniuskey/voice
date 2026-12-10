@@ -3,6 +3,7 @@ import { planSong, type Note, type Plan } from "../../speech/planner.ts";
 import { hzToMidi, lyricGroups, lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
 import { fitOctave, harmonyLine, HARMONY_NAMES, type HarmonyMode } from "../../speech/harmony.ts";
 import { VOICES, voiceById, voiceEngine, type VoicePreset } from "../../speech/voices.ts";
+import { PLAIN, PLAIN_HINT, PLAIN_NAME, PLAIN_VIBRATO, STYLES, singOptions, styleById, type SingStyle } from "../../speech/styles.ts";
 import type { Keyframe } from "../../engine/core.ts";
 import { track } from "../track.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
@@ -119,6 +120,23 @@ export function initSing() {
   const video = document.getElementById("song-video") as HTMLButtonElement;
   const msg = document.getElementById("song-msg")!;
   const credit = document.getElementById("song-credit")!;
+  // 창법: 같은 목소리로 어떻게 부를지. 고르면 비브라토 슬라이더가 그 창법의 깊이로 간다(그 뒤로는 손으로 바꿔도 된다)
+  const styleBox = document.getElementById("sing-style")!;
+  const styleHint = document.getElementById("style-hint")!;
+  let style: SingStyle | null = null;
+  try { style = styleById(localStorage.getItem("soom.style")); } catch {}
+  const styleBtns = [{ id: PLAIN, name: PLAIN_NAME }, ...STYLES].map((x) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.style = x.id;
+    b.textContent = x.name;
+    styleBox.append(b);
+    return b;
+  });
+  const showStyle = () => {
+    for (const b of styleBtns) b.setAttribute("aria-pressed", String(b.dataset.style === (style?.id ?? PLAIN)));
+    styleHint.textContent = style?.hint ?? PLAIN_HINT;
+  };
   const duetBtns = [...document.querySelectorAll<HTMLButtonElement>("#duet-mode [data-duet]")];
   const duetVoice = document.getElementById("duet-voice") as HTMLSelectElement;
   // 함께 부르는 목소리는 사람만(동물의 몸은 동물 페이지에 있다)
@@ -152,6 +170,17 @@ export function initSing() {
     try { localStorage.setItem("soom.duet.voice", duetVoice.value); } catch {}
     refresh();
   });
+  for (const b of styleBtns) b.addEventListener("click", () => {
+    style = styleById(b.dataset.style);
+    try { localStorage.setItem("soom.style", style?.id ?? PLAIN); } catch {}
+    vib.value = String(style?.vibrato ?? PLAIN_VIBRATO);
+    fillRange(vib);
+    track("sing_style", { style: style?.id ?? PLAIN });
+    showStyle();
+    refresh();
+  });
+  if (style) { vib.value = String(style.vibrato); fillRange(vib); }
+  showStyle();
   roll = new Roll(document.getElementById("roll") as HTMLCanvasElement);
   for (const s of SONGS) sel.append(new Option(s.title, s.id));
   const load = () => {
@@ -206,10 +235,8 @@ export function initSing() {
   const sing = async (film = false) => {
     const { notes } = build();
     const groups = lyricGroups(lyrTa.value);
-    const opts = (v: VoicePreset) => ({
-      pitch: v.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, rough: v.engine.rough,
-      bpm: +bpm.value, vibrato: +vib.value, transpose: 0,
-    });
+    // 두 목소리 모두 같은 창법으로 부른다
+    const opts = (v: VoicePreset) => singOptions(v, style, { bpm: +bpm.value, vibrato: +vib.value });
     const lead = leadNotes(notes);
     const plan = planSong(lead, groups, opts(ui.voice));
     // 두 번째 목소리: 제 체격으로, 같은 기체를 마시고, 같은 가사를 부른다. 돌림노래는 몇 박 늦게 들어간다

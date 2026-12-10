@@ -93,7 +93,8 @@ export async function playPlan(kind: "speech" | "song", plan: Plan, record: Reco
   if (!(await ensureAudio())) return;
   stopPlayback(false);
   ui.sounding = false;
-  audio.set({ breath: 0 }, 0.03);
+  // 끊긴 노래의 창법이 옮겨 둔 후두 높이와 성구가 다음 소리에 남지 않게 화면 값으로 되돌린다
+  audio.set({ breath: 0, larynx: ui.params.larynx, register: ui.params.register }, 0.03);
   if (record === "video" && !clip.start(caption)) record = false;
   if (record === "wav") audio.startRecording();
   // 영상은 입을 떼기 전의 조용한 얼굴부터 담는다
@@ -112,7 +113,7 @@ export function stopPlayback(rest = true) {
   const was = ui.play;
   if (!was) return;
   audio.clear();
-  if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, tipPos: ui.params.tipPos, velum: 0, lips: ui.params.lips, vibrato: ui.params.vibrato, vibratoRate: ui.params.vibratoRate, voice: ui.params.voice, tension: ui.params.tension, aspiration: ui.params.aspiration, rough: ui.params.rough, creak: ui.params.creak, register: ui.params.register }, 0.06);
+  if (rest) audio.set({ breath: 0, tipDia: TIP_OFF, tipPos: ui.params.tipPos, velum: 0, lips: ui.params.lips, vibrato: ui.params.vibrato, vibratoRate: ui.params.vibratoRate, voice: ui.params.voice, tension: ui.params.tension, aspiration: ui.params.aspiration, rough: ui.params.rough, creak: ui.params.creak, register: ui.params.register, larynx: ui.params.larynx }, 0.06);
   ui.play = null;
   if (was.record) finishRecording(was.record, true);
   for (const f of listeners.play) f(null);
@@ -125,7 +126,7 @@ export function tickPlayback() {
     const was = ui.play;
     ui.play = null;
     // 엔진 상태를 화면 값으로 되돌린다
-    audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, vibratoRate: ui.params.vibratoRate, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice, rough: ui.params.rough, creak: ui.params.creak, register: ui.params.register, tipPos: ui.params.tipPos, tipDia: ui.params.tipDia, velum: ui.params.velum }, 0.15);
+    audio.set({ pitch: ui.params.pitch, tongueX: ui.params.tongueX, tongueD: ui.params.tongueD, lips: ui.params.lips, round: ui.params.round, vibrato: ui.params.vibrato, vibratoRate: ui.params.vibratoRate, tension: ui.params.tension, aspiration: ui.params.aspiration, voice: ui.params.voice, rough: ui.params.rough, creak: ui.params.creak, register: ui.params.register, larynx: ui.params.larynx, tipPos: ui.params.tipPos, tipDia: ui.params.tipDia, velum: ui.params.velum }, 0.15);
     if (was.record) finishRecording(was.record, false);
     for (const f of listeners.play) f(null);
   }

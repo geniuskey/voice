@@ -595,6 +595,9 @@ html.sim-full .app { min-height: 100dvh; border: 0; border-radius: 0; box-shadow
 .duet-mode button:disabled { opacity: 0.4; cursor: default; }
 .duet select { height: 30px; font-size: 12.5px; width: auto; min-width: 0; padding-right: 26px; }
 .duet select[hidden] { display: none; }
+/* 창법: 고른 창법에서 몸이 하는 일을 단추 아래에 한 줄로 */
+.style-pick { margin-top: 12px; }
+.style-pick .hint { flex-basis: 100%; margin: 0; min-height: 3em; }
 .course-stats { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: -4px 0 12px; font-size: 12px; color: var(--muted); }
 .course-stats[hidden] { display: none; }
 .course-stats span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); white-space: nowrap; }
