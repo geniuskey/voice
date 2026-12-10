@@ -34,68 +34,11 @@ const features = [
   { icon: "film", tone: "amber", title: L("말하는 단면도 영상", "Talking cross-section videos"), text: L("문장을 말하거나 노래하는 머리 단면을 소리와 함께 영상으로 만들어요. 입술 앞에 글자가 하나씩 떠요. 내 이름을 시켜 보고 단체방에 던져 보세요.", "Turn a spoken or sung line into a video of the head in cross-section, with sound. Each letter pops up in front of the lips. Make it say your name and drop it in the group chat."), tab: "speak", link: L("말하기 열기", "Open Speak") },
   { icon: "paw", tone: "teal", title: L("동물의 목소리", "Animal voices"), text: L("강아지·고양이·참새의 몸을 그 동물의 단면도로 봐요. 멍멍은 다문 입 뒤에 모은 숨이 터지는 소리이고, 그르릉은 1초에 26번 조였다 놓는 성대예요. 참새는 목이 아니라 가슴 속 울대에서 울어요.", "See a dog, a cat and a sparrow in their own cross-sections. A woof is breath bursting from behind closed lips, a purr is the folds clamped and released 26 times a second, and a sparrow sings from a syrinx deep in its chest, not from its throat."), tab: "", link: L("동물 페이지 열기", "Open Animal voices"), href: "/animals/" },
 ] as const;
-/** 첫 화면의 바로 들어 볼 문장 */
-const chips = L(
-  [
-    { say: "안녕하세요. 반가워요.", label: "안녕하세요" },
-    { say: "밥 먹었어? 응, 밥 먹었어.", label: "밥 먹었어?" },
-    { say: "감사합니다. 국물이 끓는다.", label: "발음 규칙" },
-    { say: "불, 뿔, 풀. 달, 딸, 탈.", label: "불 · 뿔 · 풀" },
-    { say: "간장 공장 공장장은 강 공장장이고, 된장 공장 공장장은 장 공장장이다.", label: "간장 공장" },
-    { say: "Hello. I am a voice made of air.", label: "English" },
-  ],
-  [
-    { say: "Hello. Nice to meet you.", label: "Hello" },
-    { say: "How are you? I'm fine, thanks. I'm made of air.", label: "How are you?" },
-    { say: "She sells seashells by the seashore.", label: "Tongue twister" },
-    { say: "Peter Piper picked a peck of pickled peppers.", label: "Peter Piper" },
-    { say: "안녕하세요. 반가워요.", label: "Korean: 안녕하세요" },
-    { say: "불, 뿔, 풀. 달, 딸, 탈.", label: "Korean: 불 · 뿔 · 풀" },
-  ],
-);
 ---
 <Base lang={lang} title={L("숨 — 공기로 빚은 목소리 | 물리 모델 음성 합성기", "Soom — A voice made of air | Physically modeled voice synthesizer")} description={L("녹음 없이 성대와 성도를 물리로 시뮬레이션해 말하고 노래하는 브라우저 음성 합성기. 한국어 발음 규칙, 실시간 포먼트 분석, 마이크로 따라 하는 보컬 트레이닝, 22개의 인터랙티브 강의.", "A browser voice synthesizer that speaks and sings by simulating the vocal folds and vocal tract with physics, no recordings. English and Korean speech, live formant analysis, vocal training with your mic, and 22 interactive lessons.")} jsonld={faqLd}>
-  <section class="hero wrap-wide" aria-labelledby="h-hero">
-    <div class="hero-copy">
-      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("물리 모델 음성 합성기 · Physically modelled voice", "Physically modeled voice synthesizer")}</p>
-      <h1 id="h-hero">{L("숨이 목을 지나 ", "Watch breath turn into ")}<em>{L("말", "words")}</em>{L("이 되는 순간을,", ",")}<br />{L("눈으로 보고 손으로 빚어요", "and shape them with your hands")}</h1>
-      <p class="lede">{L("녹음한 목소리는 한 조각도 없어요. 성대의 떨림과 목·입·코를 지나는 공기를 1초에 9만 6천 번 계산해 소리를 만들어요. 혀를 움직이면 모음이, 입술을 닫았다 열면 자음이 태어나요. 성우는 한 명도 고용하지 않았어요. 공기만 고용했어요(무급).", "There isn't a single scrap of recorded voice here. The vibrating vocal folds and the air moving through the throat, mouth and nose are computed 96,000 times a second, and that's the sound. Move the tongue and a vowel is born; close and open the lips and you get a consonant. We hired zero voice actors. We hired air. (Unpaid.)")}</p>
-      <ul class="spec">
-        <li><Icon name="wave" size={16} /><span><b>{L("녹음 0초", "0 seconds")}</b>{L(" · 성우 0명", " of recordings · 0 voice actors")}</span></li>
-        <li><Icon name="speech" size={16} /><span><b>{L("한국어 발음 규칙", "8 Korean")}</b>{L(" 8가지", " pronunciation rules")}</span></li>
-        <li><Icon name="globe" size={16} /><span><b>{L("3개 언어", "3 languages")}</b> + IPA</span></li>
-        <li><Icon name="learn" size={16} /><span><b>{L("22개 강의", "22 lessons")}</b>{L(" · 보컬 트레이닝", " · vocal training")}</span></li>
-      </ul>
-    </div>
-    <form class="quick" id="hero-form" aria-label={L("바로 말해 보기", "Try it now")}>
-      <label class="quick-label" for="hero-say"><Icon name="speech" size={17} />{L("한 줄 적고 들어 보기", "Type a line and listen")}</label>
-      <div class="quick-row">
-        <input id="hero-say" type="text" value={L("안녕하세요. 저는 폐가 없지만 숨은 쉬어요.", "Hello. I have no lungs, but I never run out of breath.")} maxlength="120" autocomplete="off" enterkeyhint="go" />
-        <button class="btn primary" type="submit"><Icon name="play" size={15} />{L("말하기", "Speak")}</button>
-      </div>
-      <div class="quick-chips" role="group" aria-label={L("바로 들어 볼 문장", "Sentences to try")}>
-        {chips.map((c) => <button type="button" class="chip" data-say={c.say}>{c.label}</button>)}
-        <button type="button" class="chip silly" id="hero-silly" data-tip={L("잰말, 아재 개그, 폐 없는 목소리의 고백 중 하나를 뽑아요", "Picks a tongue twister, a dad joke, or a confession from a voice with no lungs")}><Icon name="sparkle" size={14} />{L("아무 말", "Say anything")}</button>
-      </div>
-      <div class="quick-foot">
-        <span id="quick-voice">{L("목소리 · 어른 남성", "Voice · Adult male")}</span>
-        <a href="#speak" data-open-tab="speak">{L("예문 더 보기", "More examples")}<Icon name="arrowRight" size={14} /></a>
-      </div>
-      <div class="tour" id="tour" hidden>
-        <div class="tour-head"><b>{L("처음이면 이 세 가지부터", "New here? Start with these three")}</b><button type="button" class="icon-btn xs" id="tour-close" aria-label={L("길잡이 닫기", "Close the guide")} data-tip={L("다시 보지 않기", "Don't show again")}><Icon name="close" size={14} /></button></div>
-        <ol class="tour-steps">
-          <li data-step="vowel"><button type="button"><span class="tour-n" aria-hidden="true">1</span><span class="tour-t"><b>{L("모음 지도 누르기", "Press the vowel map")}</b><small>{L("혀를 옮겨 '아·이·우'를 내요", "Move the tongue to say \"ah, ee, oo\"")}</small></span></button></li>
-          <li data-step="speak"><button type="button"><span class="tour-n" aria-hidden="true">2</span><span class="tour-t"><b>{L("한 줄 말하기", "Speak a line")}</b><small>{L("위에 적은 문장을 읽어요", "Reads the sentence above")}</small></span></button></li>
-          <li data-step="mic"><button type="button"><span class="tour-n" aria-hidden="true">3</span><span class="tour-t"><b>{L("내 목소리 비추기", "Mirror my voice")}</b><small>{L("'아—' 하면 내 혀 모양이 보여요", "Say \"ahh\" and see your tongue shape")}</small></span></button></li>
-        </ol>
-        <p class="tour-done hint" hidden>{L("다 해 보셨어요. 다음은 ", "That's all three. Next up: the 22 lessons in ")}<a href={`${P("/")}#learn`} data-open-tab="learn" data-course="science">{L("배우기", "Learn")}</a>{L("의 22개 강의예요.", ".")}</p>
-      </div>
-    </form>
-  </section>
-
   <section id="studio" class="studio wrap-wide" aria-label={L("목소리 스튜디오", "Voice studio")}>
     <div class="app">
-      <div class="toolbar">
+      <div class="toolbar has-fs">
         <div class="tb-group">
           <button id="power" class="btn power" type="button" aria-pressed="false" data-tip={L("오디오 엔진 켜기 · 끄기", "Turn the audio engine on · off")}><Icon name="power" size={17} /><span class="power-label">{L("소리 켜기", "Sound on")}</span><i class="led" aria-hidden="true"></i></button>
           <label class="vol" data-tip={L("출력 음량", "Output volume")}><Icon name="volume" size={18} /><span class="sr">{L("음량", "Volume")}</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9" /></label>
@@ -124,6 +67,7 @@ const chips = L(
           <div class="ro level"><dt>{L("출력", "Output")}</dt><dd><span class="meter" aria-hidden="true"><i id="ro-level"></i></span></dd></div>
           <div class="ro load" data-tip={L("오디오 스레드가 시뮬레이션에 쓰는 시간 비율", "Share of the audio thread's time spent on the simulation")}><dt>{L("부하", "Load")}</dt><dd><b id="ro-load">—</b></dd></div>
         </dl>
+        <button id="sim-fs" class="icon-btn sm sim-fs" type="button" aria-pressed="false" aria-label={L("전체 화면", "Full screen")} data-tip={L("시뮬레이터를 전체 화면으로", "Simulator full screen")}><Icon name="expand" size={17} /></button>
       </div>
 
       <div class="workspace">
@@ -333,6 +277,29 @@ const chips = L(
       </div>
     </div>
     <noscript><p class="quick">{L("이 실험실은 자바스크립트와 Web Audio가 필요해요. 지금은 숨죽이고 있어요. 아래에서 원리를 읽어 볼 수 있어요.", "This lab needs JavaScript and Web Audio. For now it's holding its breath. You can still read how it all works below.")}</p></noscript>
+  </section>
+
+  <section class="hero wrap-wide" aria-labelledby="h-hero">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("물리 모델 음성 합성기 · Physically modelled voice", "Physically modeled voice synthesizer")}</p>
+      <h1 id="h-hero">{L("숨이 목을 지나 ", "Watch breath turn into ")}<em>{L("말", "words")}</em>{L("이 되는 순간을,", ",")}<br />{L("눈으로 보고 손으로 빚어요", "and shape them with your hands")}</h1>
+      <p class="lede">{L("녹음한 목소리는 한 조각도 없어요. 성대의 떨림과 목·입·코를 지나는 공기를 1초에 9만 6천 번 계산해 소리를 만들어요. 혀를 움직이면 모음이, 입술을 닫았다 열면 자음이 태어나요. 성우는 한 명도 고용하지 않았어요. 공기만 고용했어요(무급).", "There isn't a single scrap of recorded voice here. The vibrating vocal folds and the air moving through the throat, mouth and nose are computed 96,000 times a second, and that's the sound. Move the tongue and a vowel is born; close and open the lips and you get a consonant. We hired zero voice actors. We hired air. (Unpaid.)")}</p>
+      <ul class="spec">
+        <li><Icon name="wave" size={16} /><span><b>{L("녹음 0초", "0 seconds")}</b>{L(" · 성우 0명", " of recordings · 0 voice actors")}</span></li>
+        <li><Icon name="speech" size={16} /><span><b>{L("한국어 발음 규칙", "8 Korean")}</b>{L(" 8가지", " pronunciation rules")}</span></li>
+        <li><Icon name="globe" size={16} /><span><b>{L("3개 언어", "3 languages")}</b> + IPA</span></li>
+        <li><Icon name="learn" size={16} /><span><b>{L("22개 강의", "22 lessons")}</b>{L(" · 보컬 트레이닝", " · vocal training")}</span></li>
+      </ul>
+    </div>
+    <aside class="quick tour" id="tour" aria-label={L("처음 온 분을 위한 길잡이", "A guide for first-time visitors")} hidden>
+      <div class="tour-head"><b>{L("처음이면 이 세 가지부터", "New here? Start with these three")}</b><button type="button" class="icon-btn xs" id="tour-close" aria-label={L("길잡이 닫기", "Close the guide")} data-tip={L("다시 보지 않기", "Don't show again")}><Icon name="close" size={14} /></button></div>
+      <ol class="tour-steps">
+        <li data-step="vowel"><button type="button"><span class="tour-n" aria-hidden="true">1</span><span class="tour-t"><b>{L("모음 지도 누르기", "Press the vowel map")}</b><small>{L("혀를 옮겨 '아·이·우'를 내요", "Move the tongue to say \"ah, ee, oo\"")}</small></span></button></li>
+        <li data-step="speak"><button type="button"><span class="tour-n" aria-hidden="true">2</span><span class="tour-t"><b>{L("한 줄 말하기", "Speak a line")}</b><small>{L("말하기 탭에 적힌 문장을 읽어요", "Reads the line in the Speak tab")}</small></span></button></li>
+        <li data-step="mic"><button type="button"><span class="tour-n" aria-hidden="true">3</span><span class="tour-t"><b>{L("내 목소리 비추기", "Mirror my voice")}</b><small>{L("'아—' 하면 내 혀 모양이 보여요", "Say \"ahh\" and see your tongue shape")}</small></span></button></li>
+      </ol>
+      <p class="tour-done hint" hidden>{L("다 해 보셨어요. 다음은 ", "That's all three. Next up: the 22 lessons in ")}<a href={`${P("/")}#learn`} data-open-tab="learn" data-course="science">{L("배우기", "Learn")}</a>{L("의 22개 강의예요.", ".")}</p>
+    </aside>
   </section>
 
   <section class="section wrap" aria-labelledby="h-how">

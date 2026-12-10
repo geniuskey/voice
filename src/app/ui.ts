@@ -1,5 +1,7 @@
 // 화면 공용 도우미: 말풍선 도움말, 알림, 슬라이더 채움, 단축키 표기
 import { icon } from "./icons.ts";
+import { track } from "./track.ts";
+import { L } from "../i18n.ts";
 
 export const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 /** ⌘ 또는 Ctrl */
@@ -121,4 +123,38 @@ export function initTooltips() {
     if (t instanceof HTMLInputElement && t.type === "range") fillRange(t);
   }, true);
   initRanges();
+}
+
+/**
+ * 시뮬레이터 전체 화면: 스튜디오만 남기고 화면을 꽉 채운다. 말풍선·알림·대화 상자가 body에 있으므로
+ * 스튜디오가 아니라 문서 전체를 전체 화면으로 올리고, 나머지는 CSS(html.sim-full)로 숨긴다.
+ * 전체 화면 API가 없는 브라우저(아이폰 사파리)에서는 창을 채우는 것까지만 한다.
+ */
+export function initSimFullscreen(studio: HTMLElement) {
+  const btn = document.getElementById("sim-fs") as HTMLButtonElement;
+  const root = document.documentElement;
+  const api = !!root.requestFullscreen;
+  const paint = (full: boolean) => {
+    root.classList.toggle("sim-full", full);
+    btn.innerHTML = icon(full ? "shrink" : "expand", 17);
+    btn.setAttribute("aria-pressed", String(full));
+    btn.setAttribute("aria-label", full ? L("전체 화면 끝내기", "Exit full screen") : L("전체 화면", "Full screen"));
+    btn.dataset.tip = full ? L(api ? "전체 화면 끝내기 (Esc)" : "전체 화면 끝내기", api ? "Exit full screen (Esc)" : "Exit full screen") : L("시뮬레이터를 전체 화면으로", "Simulator full screen");
+    if (full) scrollTo(0, 0);
+    else studio.scrollIntoView({ block: "start" });
+    if (full) track("sim_fullscreen");
+  };
+  btn.addEventListener("click", () => {
+    const full = root.classList.contains("sim-full");
+    if (!api) { paint(!full); return; }
+    if (!full) root.requestFullscreen().catch(() => paint(true));
+    else if (document.fullscreenElement) document.exitFullscreen();
+    else paint(false);
+  });
+  if (!api) window.addEventListener("keydown", (e) => { if (e.key === "Escape" && root.classList.contains("sim-full")) paint(false); });
+  // 성도 단면만 전체 화면으로 올렸다 내려도(겹친 전체 화면) 문서가 전체 화면인 동안은 그대로 둔다
+  document.addEventListener("fullscreenchange", () => {
+    const full = !!document.fullscreenElement;
+    if (full !== root.classList.contains("sim-full") && (!full || document.fullscreenElement === root)) paint(full);
+  });
 }

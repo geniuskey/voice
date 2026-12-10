@@ -15,7 +15,7 @@ import { planSpeech, type Plan } from "../speech/planner.ts";
 import { speakOptions, voiceById } from "../speech/voices.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
-import { fillRange, isTyping, toast } from "./ui.ts";
+import { fillRange, initSimFullscreen, isTyping, toast } from "./ui.ts";
 import { lowerResolution } from "./views/canvas.ts";
 import { track, trackOnce } from "./track.ts";
 import { L } from "../i18n.ts";
@@ -190,6 +190,7 @@ export function bootZoo() {
   const spectrum = new SpectrumView($<HTMLCanvasElement>("spectrum"));
   const spectro = new SpectrogramView($<HTMLCanvasElement>("spectrogram"));
   const pickBtns = [...document.querySelectorAll<HTMLButtonElement>("#animals [data-animal]")];
+  initSimFullscreen($("zoo"));
   const callsBox = $("calls");
   const slow = $<HTMLInputElement>("call-slow"), rec = $<HTMLInputElement>("call-rec");
   const stopBtn = $<HTMLButtonElement>("call-stop");

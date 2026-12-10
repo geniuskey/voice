@@ -12,10 +12,9 @@ import { initSpeak, drawSpeak, speakText } from "./tabs/speak.ts";
 import { initSing, drawSing } from "./tabs/sing.ts";
 import { initLearn } from "./tabs/learn.ts";
 import { loadMyVoice, MY_VOICE, VOICES, type VoicePreset } from "../speech/voices.ts";
-import { pickSilly } from "../speech/silly.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
-import { isTyping, modKey, toast } from "./ui.ts";
+import { initSimFullscreen, isTyping, modKey, toast } from "./ui.ts";
 import { initTractDrag } from "./tract-drag.ts";
 import { clip } from "./video.ts";
 import { initMicPanel, mic, tickMic } from "./mic.ts";
@@ -171,12 +170,10 @@ function initVoices() {
   };
   // 동물의 몸은 동물 페이지(/animals/)에서 그 동물의 단면도와 함께 고른다
   for (const v of VOICES) if (!v.animal) add(v);
-  const quick = $("quick-voice");
   on.voice((v) => {
     // 마이크 거울이 방금 만든(또는 다시 잰) 내 목소리
     if (v.id === MY_VOICE) (box.querySelector<HTMLElement>(`[data-voice="${MY_VOICE}"]`) ?? add(v)).dataset.tip = v.hint;
     box.querySelectorAll<HTMLElement>("[data-voice]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.voice === v.id)));
-    quick.textContent = L(`목소리 · ${v.name}`, `Voice · ${v.name}`);
   });
 }
 
@@ -248,7 +245,7 @@ function initViewControls(tract: TractView) {
   const panel = $("m-tract");
   if (!panel.requestFullscreen) { fs.hidden = true; return; }
   fs.addEventListener("click", () => {
-    if (document.fullscreenElement) document.exitFullscreen();
+    if (document.fullscreenElement === panel) document.exitFullscreen();
     else panel.requestFullscreen().catch(() => toast(L("전체 화면을 열지 못했어요", "Couldn't go full screen"), "err"));
   });
   document.addEventListener("fullscreenchange", () => {
@@ -316,8 +313,6 @@ function initTracking() {
     track("gas_pick", { gas: +b.dataset.gas! > 0 ? "he" : +b.dataset.gas! < 0 ? "sf6" : "air" });
   }));
   $("vowelmap").addEventListener("pointerdown", () => trackOnce("vowel_map"), { once: true });
-  document.querySelectorAll<HTMLButtonElement>(".quick-chips [data-say]").forEach((b) => b.addEventListener("click", () => track("hero_chip", { chip: b.textContent?.trim().slice(0, 20) ?? "" })));
-  $("hero-silly").addEventListener("click", () => track("silly"));
   if (new URLSearchParams(location.search).has("say")) trackOnce("shared_link_open");
 }
 
@@ -329,38 +324,8 @@ export function boot() {
   const vmap = new VowelMap($<HTMLCanvasElement>("vowelmap"));
 
   const select = initTabs();
+  initSimFullscreen($("studio"));
   initTracking();
-  // 첫 화면의 한 줄 말하기: 말하기 탭을 먼저 열고(탭을 바꾸면 연주 소리를 끄므로) 말한다
-  const heroSay = $<HTMLInputElement>("hero-say");
-  const quickSpeak = (t: string) => {
-    if (!t) return;
-    select("speak");
-    speakText(t);
-    const r = $("m-tract").getBoundingClientRect();
-    if (r.top > innerHeight * 0.6 || r.bottom < 80) $("studio").scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-  // 공유 링크로 왔으면 받은 문장을 첫 화면에 올려 두고, 한 번 누르면 바로 들리게 한다(자동 재생은 브라우저가 막는다)
-  const shared = new URLSearchParams(location.search).get("say")?.trim().slice(0, 120);
-  if (shared && new URLSearchParams(location.search).get("ipa") !== "1") {
-    heroSay.value = shared;
-    const form = $("hero-form");
-    form.classList.add("shared");
-    const label = form.querySelector(".quick-label");
-    if (label?.lastChild) label.lastChild.textContent = L("누가 보낸 한 줄이에요. 눌러서 들어 보세요", "Someone sent you a line. Press to hear it");
-  }
-  $("hero-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    quickSpeak(heroSay.value.trim());
-  });
-  $("hero-silly").addEventListener("click", () => {
-    heroSay.value = pickSilly();
-    quickSpeak(heroSay.value);
-  });
-  document.querySelectorAll<HTMLButtonElement>(".quick-chips [data-say]").forEach((b) => b.addEventListener("click", () => {
-    heroSay.value = b.dataset.say!;
-    quickSpeak(b.dataset.say!);
-  }));
-
   initViewControls(tract);
   // 영상 녹화: 단면도와 스펙트로그램을 옮겨 그린다. 녹화 중에는 손잡이를 감춘다
   clip.attach($<HTMLCanvasElement>("tract"), $<HTMLCanvasElement>("spectrogram"));
@@ -384,6 +349,8 @@ export function boot() {
   initSing();
   initLearn();
   initVoiceFromStorage();
+  // 공유 링크로 왔으면 받은 문장이 바로 보이도록 말하기 탭을 열어 둔다(자동 재생은 브라우저가 막는다)
+  if (new URLSearchParams(location.search).has("say") && !location.hash) select("speak");
   placeVowelMap();
   initTour({
     vowel: () => {
@@ -392,7 +359,13 @@ export function boot() {
       m.scrollIntoView({ behavior: "smooth", block: "center" });
       m.focus({ preventScroll: true });
     },
-    speak: () => quickSpeak(heroSay.value.trim() || heroSay.defaultValue),
+    speak: () => {
+      // 말하기 탭을 먼저 열고(탭을 바꾸면 연주 소리를 끄므로) 거기 적힌 문장을 읽는다
+      const ta = $<HTMLTextAreaElement>("say");
+      select("speak");
+      speakText(ta.value.trim() || ta.defaultValue);
+      $("studio").scrollIntoView({ behavior: "smooth", block: "start" });
+    },
     mic: () => {
       select("play");
       $("m-tract").scrollIntoView({ behavior: "smooth", block: "start" });

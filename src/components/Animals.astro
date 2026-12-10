@@ -51,15 +51,9 @@ const ld = {
 };
 ---
 <Base lang={lang} title={L("동물의 목소리 — 강아지·고양이·참새의 성도 단면 | 숨", "Animal voices — a dog, a cat and a sparrow in cross-section | Soom")} description={L("강아지·고양이·참새가 소리를 내는 몸을 단면도로 보고 들어요. 멍멍·으르렁·야옹·그르릉·짹짹을 녹음 없이 숨 압력과 성대, 턱과 부리의 움직임만으로 물리 계산해 만들어요.", "See and hear how a dog, a cat and a sparrow make sound, in cross-section. Woofs, growls, meows, purrs and cheeps are computed from breath pressure, vocal folds, jaw and beak alone, with no recordings.")} jsonld={ld}>
-  <section class="zoo-hero wrap-wide" aria-labelledby="h-zoo">
-    <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("동물의 목소리", "Animal voices")}</p>
-    <h1 id="h-zoo">{L("멍멍, 야옹, 짹짹도 ", "Woof, meow and cheep, ")}<em>{L("공기", "made of air")}</em>{L("로 빚어요", "")}</h1>
-    <p class="lede">{L("사람의 머리에 동물 목소리를 얹지 않았어요. 강아지는 긴 주둥이로, 고양이는 작은 머리로, 참새는 가슴 속 울대로 울어요. 그 몸을 그대로 그리고, 숨과 성대와 턱만 그 동물이 하듯 움직여 소리를 계산해요. 녹음한 울음은 한 조각도 없어요. 간식도 안 들었어요.", "We didn't paste animal voices onto a human head. A dog barks with a long muzzle, a cat calls with a small skull, and a sparrow sings from a syrinx deep in its chest. Each body is drawn as it is, and the sound is computed by moving only the breath, the folds and the jaw the way that animal does. There isn't a single recorded call in here. No treats were involved either.")}</p>
-  </section>
-
   <section id="zoo" class="studio wrap-wide" aria-label={L("동물 스튜디오", "Animal studio")}>
     <div class="app zoo-app">
-      <div class="toolbar">
+      <div class="toolbar has-fs">
         <div class="tb-group">
           <button id="power" class="btn power" type="button" aria-pressed="false" data-tip={L("오디오 엔진 켜기 · 끄기", "Turn the audio engine on · off")}><Icon name="power" size={17} /><span class="power-label">{L("소리 켜기", "Sound on")}</span><i class="led" aria-hidden="true"></i></button>
           <label class="vol" data-tip={L("출력 음량", "Output volume")}><Icon name="volume" size={18} /><span class="sr">{L("음량", "Volume")}</span><input id="vol" type="range" min="0" max="1.2" step="0.01" value="0.9" /></label>
@@ -79,6 +73,7 @@ const ld = {
           <div class="ro"><dt>{L("성도 길이", "Tract length")}</dt><dd><b id="ro-len">—</b><small>cm</small></dd></div>
           <div class="ro level"><dt>{L("출력", "Output")}</dt><dd><span class="meter" aria-hidden="true"><i id="ro-level"></i></span></dd></div>
         </dl>
+        <button id="sim-fs" class="icon-btn sm sim-fs" type="button" aria-pressed="false" aria-label={L("전체 화면", "Full screen")} data-tip={L("시뮬레이터를 전체 화면으로", "Simulator full screen")}><Icon name="expand" size={17} /></button>
       </div>
 
       <div class="zoo-work">
@@ -142,6 +137,12 @@ const ld = {
         </div>
       </div>
     </div>
+  </section>
+
+  <section class="zoo-hero wrap-wide" aria-labelledby="h-zoo">
+    <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("동물의 목소리", "Animal voices")}</p>
+    <h1 id="h-zoo">{L("멍멍, 야옹, 짹짹도 ", "Woof, meow and cheep, ")}<em>{L("공기", "made of air")}</em>{L("로 빚어요", "")}</h1>
+    <p class="lede">{L("사람의 머리에 동물 목소리를 얹지 않았어요. 강아지는 긴 주둥이로, 고양이는 작은 머리로, 참새는 가슴 속 울대로 울어요. 그 몸을 그대로 그리고, 숨과 성대와 턱만 그 동물이 하듯 움직여 소리를 계산해요. 녹음한 울음은 한 조각도 없어요. 간식도 안 들었어요.", "We didn't paste animal voices onto a human head. A dog barks with a long muzzle, a cat calls with a small skull, and a sparrow sings from a syrinx deep in its chest. Each body is drawn as it is, and the sound is computed by moving only the breath, the folds and the jaw the way that animal does. There isn't a single recorded call in here. No treats were involved either.")}</p>
   </section>
 
   <div class="wrap zoo-doc">
