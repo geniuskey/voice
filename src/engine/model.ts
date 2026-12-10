@@ -24,6 +24,7 @@ export const PARAM_KEYS = [
   "gas", // 들이쉰 기체: 0 = 공기, +는 헬륨이 섞인 비율, −는 육불화황(SF6)이 섞인 비율
   "register", // 성구: 0이면 음높이를 따라 저절로 흉성↔두성, +는 두성으로 넘어가는 음을 낮추고 −는 높인다(±1 = 두 옥타브)
   "creak", // 보컬 프라이 0..1: 두껍게 뭉친 성대가 한 번 떨고 닫힌 채 쉰다(낮고 자글자글 갈라지는 소리, 문장 끝)
+  "ring", // 후두관 조임 0..1: 성대 바로 위의 좁은 관을 조여 길게 잇고 그 위 인두는 넓힌다. 후두를 내리면 그 관이 3 kHz 둘레에서 따로 울린다(성악가 포먼트)
 ] as const;
 
 export type ParamKey = (typeof PARAM_KEYS)[number];
@@ -106,6 +107,7 @@ export const DEFAULTS: Params = {
   gas: 0,
   register: 0,
   creak: 0,
+  ring: 0,
 };
 
 export const RANGES: Record<ParamKey, [number, number]> = {
@@ -131,6 +133,7 @@ export const RANGES: Record<ParamKey, [number, number]> = {
   gas: [-0.8, 0.75],
   register: [-1, 1],
   creak: [0, 1],
+  ring: [0, 1],
 };
 
 export function clampParam(k: ParamKey, v: number): number {
@@ -344,6 +347,24 @@ export const sinusJunction = (nn: number) => Math.max(2, Math.round(SINUS.at * n
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
+// ── 후두관 조임(성악가 포먼트) ──
+// 성대 바로 위의 관(후두덮개와 그 주름이 두른 관)이 그 위 인두보다 훨씬 좁으면(넓이로 여섯 배쯤) 그 관은 나머지 성도와 따로
+// 울린다. 그 울림이 3 kHz 둘레에 오면 F3·F4가 그리로 모여 한 봉우리가 되고, 귀가 가장 예민한 그 대역이 10 dB쯤 커진다
+// (Sundberg 1974). 성악가는 후두를 내려 아래 인두를 넓히고 그 관을 조여 이 자세를 만든다.
+// 엔진에서는 후두 쪽 네 구간을 고르게 좁히고, 그 위의 늘었다 줄었다 하는 토막(후두를 내리면 길어진다)도 가늘게 이어
+// 관을 길게 하고, 그 바로 위 인두는 넓힌다. 인두가 넓어진 만큼 모음의 F1·F2는 제자리 가까이에 남는다.
+// 구간의 길이는 몸집과 상관없이 같아서(표본화율이 정한다) 그 토막은 작은 몸에서는 몸에 견주어 길고 큰 몸에서는 짧다.
+// 작은 몸은 덜 조이고 큰 몸은 더 조여, 울림이 몸집을 따라 옮겨 가게 한다(여성·어린이의 성악가 포먼트는 남성보다 높은 자리에 온다).
+/** 다 조였을 때의 모양: 후두 쪽 관의 지름, 그 위 토막의 지름(어른 남성), 그 위 인두가 넓어지는 폭(모두 cm), 넓어지는 길이(성도 길이에 대한 비) */
+export const RING = { tube: 0.62, neck: 1.0, wide: 1.3, span: 0.085 };
+/** 구간 수 n인 몸에서 그 위 토막을 조이는 지름(cm): 43–47구간(성도 15.8–17.2 cm)을 기준으로 구간 하나에 0.03 cm씩 */
+export function ringNeck(n: number): number {
+  const d = RING.neck + 0.03 * (n < 43 ? 43 - n : n > 47 ? 47 - n : 0);
+  return d < 0.7 ? 0.7 : d > 1.3 ? 1.3 : d;
+}
+/** 그 위 인두가 넓어지는 구간 수 */
+export const ringSpan = (n: number) => Math.max(3, Math.round(RING.span * n));
+
 /** 면적 함수: n개 구간의 지름(cm)을 out에 쓴다. 0번이 성문 쪽, n-1번이 입술 쪽. */
 export function tractDiameters(p: Params, n: number, out: Float64Array | Float32Array): void {
   const x0 = p.tongueX, dmin = p.tongueD;
@@ -363,6 +384,7 @@ export function tractDiameters(p: Params, n: number, out: Float64Array | Float32
   // 입안은 이를 지나 입술 틈으로 차츰 좁아진다. 펴진 입술은 끝의 짧은 틈이고, 둥글리면 좁은 관이 길어진다
   const lipFrom = lipStart - roundLen - 0.02;
   const lipSpan = 0.105 - 0.6 * roundLen;
+  const ring = p.ring > 0 ? p.ring : 0, neckEnd = EXT_AT + extRest(n), neck = ringNeck(n), span = ringSpan(n);
   for (let i = 0; i < n; i++) {
     const x = (i + 0.5) / n;
     let d: number;
@@ -377,6 +399,11 @@ export function tractDiameters(p: Params, n: number, out: Float64Array | Float32
       // 혀 영역 양끝에서는 중립 지름으로 부드럽게 이어 붙인다
       const edge = smooth((x - 0.07) / 0.08) * smooth((lipStart + 0.02 - x) / 0.06);
       d = lerp(1.5, tongue, edge);
+    }
+    if (ring > 0) {
+      if (i < EXT_AT) d = lerp(d, RING.tube, ring);
+      else if (i < neckEnd) d = lerp(d, neck, ring);
+      else if (i < neckEnd + span) d += RING.wide * ring * (1 - (i - neckEnd) / span);
     }
     if (x >= lipFrom) d = lerp(d, lipOpen, smooth((x - lipFrom) / lipSpan));
     if (p.tipDia < TIP_OFF) {

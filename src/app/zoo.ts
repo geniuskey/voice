@@ -83,7 +83,7 @@ const scratch = makeScratch();
 let respKey = "";
 let formants: number[] = [];
 function updateResponse(p: Params, n: number, larynx: number, fmax: number) {
-  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, larynx, fmax].map((v) => v.toFixed(3)).join(",") + n;
+  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.ring, larynx, fmax].map((v) => v.toFixed(3)).join(",") + n;
   if (key === respKey) return;
   respKey = key;
   const k = bodyScale();

@@ -94,7 +94,7 @@ const scratch = makeScratch();
 let respKey = "";
 let formants: number[] = [];
 function updateResponse(p: Params, n: number, larynx: number) {
-  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.gas, larynx].map((v) => v.toFixed(3)).join(",") + n;
+  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.gas, p.ring, larynx].map((v) => v.toFixed(3)).join(",") + n;
   if (key === respKey) return;
   respKey = key;
   // 작은 몸의 울림은 k배 큰 몸의 울림을 k배 높은 자리로 옮긴 것이다

@@ -46,9 +46,9 @@ export const VOICES: VoicePreset[] = [
 
 export const voiceById = (id: string) => VOICES.find((v) => v.id === id) ?? VOICES[0];
 
-/** 목소리가 정하는 엔진 값. 앞 목소리가 바꿔 둔 값(떨림·후두·성구)이 다음 목소리에 남지 않게 빠진 값은 기본값으로 채운다 */
+/** 목소리가 정하는 엔진 값. 앞 목소리가 바꿔 둔 값(떨림·후두·후두관·성구)이 다음 목소리에 남지 않게 빠진 값은 기본값으로 채운다 */
 export function voiceEngine(v: VoicePreset): Partial<Params> {
-  return { vibrato: 0, vibratoRate: DEFAULTS.vibratoRate, larynx: 0, register: 0, ...v.engine };
+  return { vibrato: 0, vibratoRate: DEFAULTS.vibratoRate, larynx: 0, ring: 0, register: 0, ...v.engine };
 }
 
 /** 그 목소리로 말할 때의 말하기 값(말하기 탭·배우기·시험이 같은 값을 쓴다). 떨리는 목소리는 말할 때도 떨린다 */

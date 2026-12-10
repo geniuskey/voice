@@ -571,8 +571,9 @@ export interface SingOptions extends SpeakOptions {
   bpm: number; vibrato: number; transpose: number;
   /** 창법(styles.ts). 없으면 말하는 목 그대로 음만 맞춰 부른다 */
   style?: SingStyle;
-  /** 노래하는 동안의 후두 높이(cm)와 성구: 창법이 목소리의 값에 더해 정한다 */
+  /** 노래하는 동안의 후두 높이(cm)·후두관 조임·성구: 창법이 목소리의 값에 더해 정한다 */
   larynx?: number;
+  ring?: number;
   register?: number;
   /** 성도 길이 cm: 모음의 첫 공명은 몸집을 따라 달라진다(높은 음에서 입을 여는 때를 정한다) */
   length?: number;
@@ -773,7 +774,7 @@ export function planSong(notes: Note[], lyricSegs: Seg[][], opts: SingOptions): 
   let lastFlip = -9;
   at(c, 0, {
     breath: 0, voice: 1, aspiration: opts.aspiration, tension: opts.tension, rough: opts.rough ?? 0.08, creak: 0, tipDia: TIP_OFF, velum: 0, fric: 1, vibrato: 0, vibratoRate: st?.vibratoRate ?? 5.3,
-    ...(opts.larynx !== undefined && { larynx: opts.larynx }), ...(opts.register !== undefined && { register: opts.register }),
+    ...(opts.larynx !== undefined && { larynx: opts.larynx }), ...(opts.ring !== undefined && { ring: opts.ring }), ...(opts.register !== undefined && { register: opts.register }),
   }, 0);
   let prevNote: SungNote | null = null;
   S.forEach((s, i) => {

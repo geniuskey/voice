@@ -22,6 +22,7 @@ export interface SingStyle {
   airy: number; // 구 끝을 숨으로 거두는 정도 0..1
   // ── 관 ──
   larynx: number; // 후두 높이에 더하는 값 cm(−는 내림: 어둡고 깊게)
+  ring: number; // 후두관 조임 0..1: 성대 바로 위의 관을 조이고 그 위 인두를 넓힌다. 내린 후두와 만나면 3 kHz 둘레의 울림이 모인다(성악가 포먼트)
   register: number; // 성구에 더하는 값(−1이면 흉성을 높은 음까지 끌고 간다)
   open: number; // 음이 모음의 첫 공명(F1)을 넘어설 때 입을 여는 정도 0..1
   // ── 음 ──
@@ -38,11 +39,11 @@ export interface SingStyle {
 export const STYLES: SingStyle[] = [
   {
     id: "classical", name: L("성악", "Classical"),
-    hint: L("후두를 내리고 성대를 고르게 닫아요. 비브라토가 음마다 끊기지 않고, 높은 음에서는 입을 열어 소리를 키워요. 마이크 없이 객석 끝까지 가야 하니까요.",
-      "Lowered larynx, folds closing cleanly. Vibrato never stops between notes, and the mouth opens on high notes to keep them loud. It has to reach the back row without a mic."),
+    hint: L("후두를 내리고 성대 바로 위의 관을 조여 3 kHz 둘레의 울림을 모아요. 성대는 고르게 닫고, 비브라토는 음마다 끊기지 않고, 높은 음에서는 입을 열어요. 마이크 없이 객석 끝까지 가야 하니까요.",
+      "Lowered larynx, with the tube just above the folds squeezed so the resonances gather near 3 kHz. Folds close cleanly, vibrato never stops between notes, and the mouth opens on high notes. It has to reach the back row without a mic."),
     tension: 0.6, aspiration: 0.05, blend: 0.8, rough: 0.4,
     breath: 0.82, swell: 0.14, lift: 0.22, airy: 0,
-    larynx: -0.9, register: 0, open: 1,
+    larynx: -0.9, ring: 1, register: 0, open: 1,
     vibrato: 0.6, vibratoRate: 5.8, vibratoDelay: 0.14, vibratoMin: 0, vibratoShort: 1,
     scoop: 0, glide: 1.15, flip: 0,
   },
@@ -52,7 +53,7 @@ export const STYLES: SingStyle[] = [
       "Soft and breathy. The first note is scooped up from below, vibrato blooms only at the end of long notes, and phrases fade out on air. Needs a mic up close."),
     tension: 0.42, aspiration: 0.3, blend: 0.8, rough: 0.7,
     breath: 0.62, swell: 0.1, lift: 0.3, airy: 0.8,
-    larynx: 0.1, register: 0, open: 0.3,
+    larynx: 0.1, ring: 0, register: 0, open: 0.3,
     vibrato: 0.3, vibratoRate: 5.2, vibratoDelay: 0.42, vibratoMin: 0.6, vibratoShort: 0,
     scoop: 0.9, glide: 1.5, flip: 0,
   },
@@ -62,7 +63,7 @@ export const STYLES: SingStyle[] = [
       "Chest voice carried all the way up. Strong breath, wide-open mouth, a straight tone that only shakes at the end. The last note of Act One."),
     tension: 0.7, aspiration: 0.04, blend: 0.85, rough: 1,
     breath: 0.94, swell: 0.06, lift: 0.3, airy: 0,
-    larynx: 0.5, register: -1, open: 1,
+    larynx: 0.5, ring: 0, register: -1, open: 1,
     vibrato: 0.4, vibratoRate: 5.6, vibratoDelay: 0.5, vibratoMin: 0.7, vibratoShort: 0,
     scoop: 0.5, glide: 1, flip: 0,
   },
@@ -72,7 +73,7 @@ export const STYLES: SingStyle[] = [
       "At the head of a long note the melody settles on, the voice flips up and drops (kkeokgi). Vibrato is wide and fast, and the dynamics push and pull. Korea's highway rest-stop sound."),
     tension: 0.66, aspiration: 0.06, blend: 0.8, rough: 1,
     breath: 0.8, swell: 0.16, lift: 0.25, airy: 0,
-    larynx: 0.4, register: 0, open: 0.5,
+    larynx: 0.4, ring: 0, register: 0, open: 0.5,
     vibrato: 0.8, vibratoRate: 6.3, vibratoDelay: 0.3, vibratoMin: 0.45, vibratoShort: 0.25,
     scoop: 0.6, glide: 1.3, flip: 2,
   },
@@ -109,6 +110,7 @@ export function singOptions(v: VoicePreset, style: SingStyle | null, o: { bpm: n
     breath: style.breath,
     // 후두가 오르내리는 폭은 몸집을 따른다
     larynx: clamp((v.engine.larynx ?? 0) + (style.larynx * length) / 17.2, -2, 2),
+    ring: clamp((v.engine.ring ?? 0) + style.ring, 0, 1),
     register,
     length,
     bridge: k * passaggio(length * k, register),
