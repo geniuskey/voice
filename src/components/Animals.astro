@@ -1,5 +1,5 @@
 ---
-// 동물의 목소리: 강아지·고양이·참새의 성도 단면과 울음, 사람과 다른 점. 화면의 동작은 src/app/zoo.ts
+// 동물의 목소리: 강아지·고양이·염소·참새·닭의 성도 단면과 울음, 사람과 다른 점. 화면의 동작은 src/app/zoo.ts
 import Base from "../layouts/Base.astro";
 import Icon from "./Icon.astro";
 import { tr, pathFor, type Lang } from "../i18n.ts";
@@ -11,7 +11,9 @@ const P = (path: string) => pathFor(lang, path);
 const animals = [
   { id: "dog", name: L("강아지", "Dog"), tip: L("성도 11 cm · 성대는 사람과 같은 자리, 주둥이가 긴 관", "11 cm vocal tract · folds where ours are, with a long muzzle for a tube") },
   { id: "cat", name: L("고양이", "Cat"), tip: L("성도 7.5 cm · 그르릉은 1초에 26번", "7.5 cm vocal tract · purrs 26 times a second") },
+  { id: "goat", name: L("염소", "Goat"), tip: L("성도 15 cm · 다문 입을 벌리며 떨리는 한 음", "15 cm vocal tract · one wobbling note as the mouth opens") },
   { id: "bird", name: L("참새", "Sparrow"), tip: L("울대에서 부리까지 3.5 cm · 소리는 가슴 속에서 나요", "3.5 cm from syrinx to beak · the sound starts down in the chest") },
+  { id: "rooster", name: L("닭", "Rooster"), tip: L("울대에서 부리까지 19 cm · 대부분이 목을 타고 오르는 기관", "19 cm from syrinx to beak · most of it windpipe running up the neck") },
 ] as const;
 
 /** 단면도 옆의 한 줄 소개(고른 동물의 것만 보인다) */
@@ -29,10 +31,22 @@ const briefs = [
     facts: [[L("성도", "Tract"), "7.5 cm"], [L("야옹", "Meow"), "520–760 Hz"], [L("그르릉", "Purr"), "26 Hz"]],
   },
   {
+    id: "goat",
+    title: L("입을 열면 '애', 다물면 '음'", "Open for \"aa\", shut for \"mm\""),
+    text: L("매애는 모음 하나짜리 울음이에요. 다문 입(ㅁ)을 옆으로 크게 벌리면 '애'가 되고, 그동안 음높이와 세기가 함께 잘게 떨려요. 어미가 곁의 새끼를 부를 때는 입을 다문 채 코로만 낮게 내요. 윗앞니가 없어서, 단면도에서 윗잇몸 앞쪽은 이 대신 단단한 판이에요.", "A bleat is a one-vowel call. The closed mouth (\"m\") stretches wide into \"aa\", and all the while pitch and loudness quaver together. A mother calling the kid beside her keeps her mouth shut and hums low through the nose. There are no upper front teeth, so the front of the upper gum in the section is a hard pad."),
+    facts: [[L("성도", "Tract"), "15 cm"], [L("매애", "Bleat"), "300–345 Hz"], [L("떨림", "Quaver"), L("1초에 10번", "10 per second")]],
+  },
+  {
     id: "bird",
     title: L("목이 아니라 가슴에서 울어요", "It sings from the chest, not the throat"),
     text: L("새의 후두에는 성대가 없어요. 소리는 기관이 두 기관지로 갈라지는 곳의 울대에서 나요. 얇은 막이 떨어 낸 소리가 기관을 타고 올라와 입과 부리를 지나요. 높은 음일수록 부리를 크게 벌려 관의 울림을 그 음에 맞추기 때문에 휘파람처럼 맑아요.", "A bird's larynx has no vocal folds. The sound is made in the syrinx, where the windpipe splits into the two bronchi. Thin membranes vibrate there, and the sound travels up the trachea and out through the mouth and beak. The higher the note, the wider the beak opens to keep the tube's resonance on that note, which is why it comes out as clear as a whistle."),
     facts: [[L("울대 → 부리", "Syrinx → beak"), "3.5 cm"], [L("짹", "Cheep"), L("약 4 kHz", "≈ 4 kHz")], [L("한 음", "One note"), L("0.1초 안쪽", "under 0.1 s")]],
+  },
+  {
+    id: "rooster",
+    title: L("같은 울대, 다섯 배 긴 관", "Same syrinx, a tube five times as long"),
+    text: L("닭도 참새처럼 가슴 속 울대에서 소리를 내요. 다른 것은 그 위의 관이에요. 울대에서 부리 끝까지 19 cm쯤이고 그 대부분이 목을 타고 오르는 기관이에요. 막을 세게 맞붙여 떨어 배음이 많고, 길어서 울림이 촘촘한 관이 그 배음을 여럿 키워요. 그래서 휘파람이 아니라 나팔 소리가 나요.", "A rooster makes its sound in a syrinx deep in the chest, just like a sparrow. What differs is the tube above it: about 19 cm from syrinx to beak tip, most of it windpipe running up the neck. The membranes are pressed together hard, which makes plenty of overtones, and a long tube has closely spaced resonances that boost several of them at once. You hear a trumpet where the sparrow gives a whistle."),
+    facts: [[L("울대 → 부리", "Syrinx → beak"), "19 cm"], [L("꼬끼오", "Crow"), L("약 800 Hz", "≈ 800 Hz")], [L("가장 센 소리", "Strongest part"), L("둘째 배음 1.6 kHz", "2nd overtone, 1.6 kHz")]],
   },
 ] as const;
 
@@ -41,16 +55,18 @@ const rows = [
   [L("사람(어른 남성)", "Human (adult male)"), "17 cm", "515 Hz", "118 Hz", L("성대", "Vocal folds")],
   [L("강아지", "Dog"), "11 cm", "795 Hz", "290 Hz", L("성대", "Vocal folds")],
   [L("고양이", "Cat"), "7.5 cm", "1,170 Hz", "550 Hz", L("성대(그르릉은 후두 근육이 여닫아요)", "Vocal folds (for a purr, gated by the laryngeal muscles)")],
+  [L("염소", "Goat"), "15 cm", "585 Hz", "300 Hz", L("성대", "Vocal folds")],
   [L("참새", "Sparrow"), "3.5 cm", "2,500 Hz", "2,800 Hz", L("울대의 막", "Syrinx membranes")],
+  [L("닭", "Rooster"), "19 cm", "460 Hz", "600 Hz", L("울대의 막", "Syrinx membranes")],
 ];
 const ld = {
   "@type": "WebPage",
-  name: L("동물의 목소리 — 강아지·고양이·참새의 성도 단면", "Animal voices — vocal tract sections of a dog, a cat and a sparrow"),
+  name: L("동물의 목소리 — 강아지·고양이·염소·참새·닭의 성도 단면", "Animal voices — vocal tract sections of a dog, a cat, a goat, a sparrow and a rooster"),
   inLanguage: lang,
   isPartOf: { "@id": `${Astro.site!.href}#site` },
 };
 ---
-<Base lang={lang} title={L("동물의 목소리 — 강아지·고양이·참새의 성도 단면 | 숨", "Animal voices — a dog, a cat and a sparrow in cross-section | Soom")} description={L("강아지·고양이·참새가 소리를 내는 몸을 단면도로 보고 들어요. 멍멍·으르렁·야옹·그르릉·짹짹을 녹음 없이 숨 압력과 성대, 턱과 부리의 움직임만으로 물리 계산해 만들어요.", "See and hear how a dog, a cat and a sparrow make sound, in cross-section. Woofs, growls, meows, purrs and cheeps are computed from breath pressure, vocal folds, jaw and beak alone, with no recordings.")} jsonld={ld}>
+<Base lang={lang} title={L("동물의 목소리 — 강아지·고양이·염소·참새·닭의 성도 단면 | 숨", "Animal voices — a dog, a cat, a goat, a sparrow and a rooster in cross-section | Soom")} description={L("강아지·고양이·염소·참새·닭이 소리를 내는 몸을 단면도로 보고 들어요. 멍멍·야옹·그르릉·매애·짹짹·꼬끼오를 녹음 없이 숨 압력과 성대, 턱과 부리의 움직임만으로 물리 계산해 만들어요.", "See and hear how a dog, a cat, a goat, a sparrow and a rooster make sound, in cross-section. Woofs, meows, purrs, bleats, cheeps and crows are computed from breath pressure, vocal folds, jaw and beak alone, with no recordings.")} jsonld={ld}>
   <section id="zoo" class="studio wrap-wide" aria-label={L("동물 스튜디오", "Animal studio")}>
     <div class="app zoo-app">
       <div class="toolbar has-fs">
@@ -142,13 +158,13 @@ const ld = {
   <section class="zoo-hero wrap-wide" aria-labelledby="h-zoo">
     <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("동물의 목소리", "Animal voices")}</p>
     <h1 id="h-zoo">{L("멍멍, 야옹, 짹짹도 ", "Woof, meow and cheep, ")}<em>{L("공기", "made of air")}</em>{L("로 빚어요", "")}</h1>
-    <p class="lede">{L("사람의 머리에 동물 목소리를 얹지 않았어요. 강아지는 긴 주둥이로, 고양이는 작은 머리로, 참새는 가슴 속 울대로 울어요. 그 몸을 그대로 그리고, 숨과 성대와 턱만 그 동물이 하듯 움직여 소리를 계산해요. 녹음한 울음은 한 조각도 없어요. 간식도 안 들었어요.", "We didn't paste animal voices onto a human head. A dog barks with a long muzzle, a cat calls with a small skull, and a sparrow sings from a syrinx deep in its chest. Each body is drawn as it is, and the sound is computed by moving only the breath, the folds and the jaw the way that animal does. There isn't a single recorded call in here. No treats were involved either.")}</p>
+    <p class="lede">{L("사람의 머리에 동물 목소리를 얹지 않았어요. 강아지는 긴 주둥이로, 고양이는 작은 머리로, 염소는 떨리는 한 음으로, 참새는 가슴 속 울대로, 닭은 그 울대에 목만큼 긴 관을 달고 울어요. 그 몸을 그대로 그리고, 숨과 성대와 턱만 그 동물이 하듯 움직여 소리를 계산해요. 녹음한 울음은 한 조각도 없어요. 간식도 안 들었어요.", "We didn't paste animal voices onto a human head. A dog barks with a long muzzle, a cat calls with a small skull, a goat bleats one wobbling note, a sparrow sings from a syrinx deep in its chest, and a rooster crows from the same organ with a neck-long tube on top. Each body is drawn as it is, and the sound is computed by moving only the breath, the folds and the jaw the way that animal does. There isn't a single recorded call in here. No treats were involved either.")}</p>
   </section>
 
   <div class="wrap zoo-doc">
     <article class="article">
       <h2 id="how">{L("같은 물리, 다른 몸", "Same physics, different bodies")}</h2>
-      <p>{L("사람도 개도 참새도 소리를 내는 원리는 같아요. 숨이 얇은 조직을 떨게 하고(소리의 재료), 그 위의 관이 어떤 높이는 키우고 어떤 높이는 줄여요(울림). 다른 것은 몸이에요. 떠는 조직이 어디에 있는지, 관이 얼마나 길고 어떻게 생겼는지, 그 관을 무엇으로 움직이는지가 달라요.", "People, dogs and sparrows all make sound the same way. Breath sets a thin piece of tissue vibrating (the raw sound), and the tube above it boosts some frequencies and damps others (the resonances). What differs is the body: where the vibrating tissue sits, how long the tube is and what shape it has, and what the animal uses to move it.")}</p>
+      <p>{L("사람도 개도 염소도 참새도 소리를 내는 원리는 같아요. 숨이 얇은 조직을 떨게 하고(소리의 재료), 그 위의 관이 어떤 높이는 키우고 어떤 높이는 줄여요(울림). 다른 것은 몸이에요. 떠는 조직이 어디에 있는지, 관이 얼마나 길고 어떻게 생겼는지, 그 관을 무엇으로 움직이는지가 달라요.", "People, dogs, goats and sparrows all make sound the same way. Breath sets a thin piece of tissue vibrating (the raw sound), and the tube above it boosts some frequencies and damps others (the resonances). What differs is the body: where the vibrating tissue sits, how long the tube is and what shape it has, and what the animal uses to move it.")}</p>
       <table>
         <thead><tr><th>{L("몸", "Body")}</th><th>{L("성도 길이", "Tract length")}</th><th>{L("첫 울림(곧은 관)", "1st resonance (plain tube)")}</th><th>{L("평소 음높이", "Usual pitch")}</th><th>{L("떠는 것", "What vibrates")}</th></tr></thead>
         <tbody>{rows.map((r) => <tr>{r.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>))}</tr>)}</tbody>
@@ -175,6 +191,17 @@ const ld = {
       </ul>
       <p><a href="#cat" data-go-animal="cat">{L("고양이의 단면도 보기", "See the cat in section")} ↑</a></p>
 
+      <h2 id="about-goat">{L("염소: 떨리는 모음 하나", "Goat: one vowel, with a wobble")}</h2>
+      <p>{L("염소의 목과 입안은 개와 얼개가 같아요. 성대는 목에 있고, 그 위로 짧은 인두와 긴 입안이 이어져요. 성도는 15 cm쯤이라 울림이 어른 사람보다 조금 높아요. 울음은 단순해요. 다문 입을 옆으로 크게 벌려 '애'에 가까운 모음 하나를 내고 다시 닫아요. '매애'의 ㅁ은 입이 닫혀 있던 동안 코로 나온 소리예요.", "A goat's throat and mouth are laid out like a dog's. The folds sit in the throat, with a short pharynx and a long mouth above them. The tract is about 15 cm, so its resonances are a little higher than an adult human's. The call itself is simple: the closed mouth stretches wide into a single vowel close to \"aa\", then shuts again. The \"m\" of \"maa\" is the sound that came out through the nose while the mouth was still closed.")}</p>
+      <p>{L("염소 울음을 염소 울음답게 만드는 것은 떨림이에요. 음높이와 세기가 함께 잘게 흔들려서 '매애애애'로 들려요. 여기서는 그 떨림을 1초에 열 번, 음높이 위아래 5%로 넣었어요. 입을 다문 울음도 있어요. 어미가 바로 곁의 새끼를 부를 때는 입을 벌리지 않고 코로만 낮고 여리게 내요. 멀리 부를 때는 입을 벌려요.", "What makes a bleat sound like a bleat is the quaver. Pitch and loudness shake together, which is why we write it \"maa-a-a-a\". Here the quaver runs ten times a second, 5% above and below the note. There is a closed-mouth call, too. A mother calling a kid right beside her doesn't open her mouth; she hums low and soft through the nose. For distance, she opens up.")}</p>
+      <p>{L("단면도에서 사람이나 개와 다른 곳이 둘 보여요. 윗앞니가 없어요. 아래 앞니가 윗잇몸의 단단한 판(치판)에 닿아 풀을 끊어요. 그리고 뿔은 속이 빈 장식이 아니에요. 이마뼈에서 자란 뼈가 속에 들어 있고, 이마뼈 속의 굴이 그 뼈 안으로 이어져요. 눈동자가 가로로 긴 것은 소리와 상관없지만 빼놓을 수 없었어요.", "Two things in the section differ from a person or a dog. There are no upper front teeth: the lower incisors bite against a hard pad on the upper gum to crop grass. And the horn isn't a hollow ornament. It has a core of bone grown from the frontal bone, and the sinus inside that bone runs up into it. The sideways pupil has nothing to do with sound, but we couldn't leave it out.")}</p>
+      <ul>
+        <li><b>{L("매애", "Maa")}</b>: {L("다문 입에서 시작해 0.1초 만에 활짝 벌려요. 음은 345 Hz 언저리에서 조금씩 내려오고, 내내 떨려요. 스펙트로그램에서 배음들이 물결치는 게 보여요.", "Starts with the mouth shut and is wide open a tenth of a second later. The pitch drifts down from around 345 Hz, quavering all the way. In the spectrogram you can see the overtones ripple.")}</li>
+        <li><b>{L("음매애—", "Mmmaaa")}</b>: {L("입을 다문 채 0.4초쯤 끌다가 벌려요. 벌리는 순간 소리가 몇 배 커져요. 같은 성대 소리인데 코로 나갈 때와 입으로 나갈 때가 그만큼 달라요.", "Held for about 0.4 seconds with the mouth shut, then opened. The moment it opens, the sound gets several times louder. Same fold vibration, but that's how different it is going out through the nose versus the mouth.")}</li>
+        <li><b>{L("음음", "Mm-mm")}</b>: {L("입을 끝까지 다문 낮은 소리 두 번이에요. 코로만 나가서 여리고 둥글어요.", "Two low sounds with the mouth shut throughout. It all goes through the nose, so it comes out soft and round.")}</li>
+      </ul>
+      <p><a href="#goat" data-go-animal="goat">{L("염소의 단면도 보기", "See the goat in section")} ↑</a></p>
+
       <h2 id="about-bird">{L("참새: 울대에서 부리까지", "Sparrow: from syrinx to beak")}</h2>
       <p>{L("새는 소리를 내는 자리부터 달라요. 후두는 숨길을 여닫는 문일 뿐이고 성대가 없어요. 소리는 기관이 두 기관지로 갈라지는 가슴 속의 울대에서 나요. 기관지마다 얇은 막이 한 쌍씩 있어 소리의 재료가 둘이에요. 노래하는 새는 양쪽을 따로 써서 두 음을 한꺼번에 내거나 한 음 안에서 쪽을 바꿔요. 울대는 빗장뼈 사이 공기주머니 안에 들어 있고, 주머니의 압력이 막을 바깥에서 조여 줘요.", "Birds differ right from where the sound is made. The larynx is only a valve for the airway and has no vocal folds. The sound comes from the syrinx, down in the chest where the windpipe splits into two bronchi. Each bronchus has its own pair of thin membranes, so there are two sound sources. Songbirds use the two sides independently, singing two notes at once or switching sides in the middle of a note. The syrinx sits inside the air sac between the collarbones, and the pressure in that sac squeezes the membranes from outside.")}</p>
       <p>{L("그 소리가 기관을 타고 올라와 입과 부리를 지나요. 새는 높은 음일수록 부리를 크게 벌리고 목구멍을 좁혀, 관의 울림을 지금 내는 음에 맞춰요. 울림이 음을 따라다니니 배음은 눌리고 기음만 남아 휘파람처럼 맑아요. 헬륨을 마신 새의 노래에서 배음이 살아난다는 실험이, 새의 노래도 관이 거른 소리라는 것을 보여 줬어요.", "That sound travels up the trachea and out through the mouth and beak. For higher notes a bird opens its beak wider and narrows its throat, keeping the tube's resonance on the note it is singing. Since the resonance follows the note, the overtones are held down and the fundamental stands alone, clear as a whistle. An experiment in which the overtones came back when birds sang in helium showed that birdsong, too, is sound shaped by a tube.")}</p>
@@ -184,6 +211,16 @@ const ld = {
       </ul>
       <p><a href="#bird" data-go-animal="bird">{L("참새의 단면도 보기", "See the sparrow in section")} ↑</a></p>
 
+      <h2 id="about-rooster">{L("닭: 긴 관이 만드는 나팔 소리", "Rooster: a long tube makes a trumpet")}</h2>
+      <p>{L("닭의 소리도 울대에서 나요. 참새와 다른 것은 크기예요. 울대에서 부리 끝까지가 참새는 3.5 cm, 닭은 19 cm쯤이고, 그 대부분이 목을 따라 오르는 기관이에요. 곧은 관으로 치면 첫 울림이 460 Hz이고 그 위로 900 Hz쯤마다 울림이 하나씩 있어요. 실제 수탉의 녹음을 재 보면 꼬끼오의 음은 800~900 Hz이고, 가장 센 소리는 그 음이 아니라 두 배 높이의 둘째 배음(1.6~1.8 kHz)이에요. 닭은 울대의 막을 세게 맞붙여 떨어서 소리의 재료부터 배음이 많고, 관의 둘째 울림이 그 둘째 배음을 키워요. 참새는 얇은 막의 맑은 소리에 울림 하나를 맞춰 기음만 남기지만, 닭은 배음이 기음보다 커서 쨍한 나팔 소리가 나요.", "A rooster's sound also starts in the syrinx. What separates it from a sparrow is size. From syrinx to beak tip a sparrow measures 3.5 cm and a rooster about 19 cm, most of that being windpipe running up the neck. As a plain tube, its first resonance is at 460 Hz, with another roughly every 900 Hz above. Measure recordings of real roosters and the crow is sung at 800 to 900 Hz, but the strongest part of the sound isn't that note. It's the second overtone, twice as high, at 1.6 to 1.8 kHz. A rooster presses its syrinx membranes together hard, so the raw sound is already rich in overtones, and the tube's second resonance boosts that second overtone. A sparrow takes the clear sound of thin membranes, parks one resonance on the note and keeps only the fundamental. A rooster's overtones outweigh its fundamental, and out comes a bright, brassy blast.")}</p>
+      <p>{L("꼬끼오는 한 번의 날숨을 세 마디로 나눈 소리예요. 음이 계단처럼 오르지는 않아요. 마디가 시작하자마자 800 Hz 언저리에 있고 거기서 버텨요. 첫 마디는 짧고 거칠고, 둘째 마디는 1초에 서른 번쯤 잘게 떨리고, 가장 긴 마지막 마디는 한 계단 내려갔다 올라서 맑게 이어지다 뚝 끊겨요. 울 때는 목을 앞으로 길게 뻗어요. 단면도도 그 자세로 그렸어요. 볏은 몸 한가운데에 있어 단면에 그대로 잘려요. 턱볏은 양쪽에 하나씩이라 자리만 비쳐 그렸어요.", "A crow is a single out-breath in three syllables. The pitch doesn't climb like a staircase: each syllable starts right around 800 Hz and stays there. The first is short and rough, the second flutters about thirty times a second, and the last and longest steps down, steps back up, runs clear and then stops dead. To crow, a rooster stretches its neck forward, and that's the posture drawn in the section. The comb sits on the midline, so the slice goes right through it. The wattles come as a pair, one on each side, so they are ghosted in to show where they hang.")}</p>
+      <ul>
+        <li><b>{L("꼬끼오", "Cock-a-doodle-doo")}</b>: {L("짧은 '꼬', 잘게 떨리는 '끼', 0.6초쯤 끄는 '오'예요. 혀를 앞쪽 입천장으로 올려 관의 둘째 울림을 1.6 kHz에 맞췄어요. 스펙트럼에서 둘째 줄이 첫째 줄보다 높이 솟은 것을 참새의 한 줄짜리 소리와 견줘 보세요.", "A short first note, a fluttering second, and a last one held for about 0.6 seconds. The tongue is raised toward the front of the palate, which puts the tube's second resonance at 1.6 kHz. In the spectrum the second line stands taller than the first. Compare that with the sparrow's single line.")}</li>
+        <li><b>{L("꼬꼬꼬", "Cluck cluck")}</b>: {L("0.1초도 안 되는 낮은 음을 부리를 거의 다문 채 튕겨요. 음마다 숨을 따로 끊어요.", "Low notes under a tenth of a second, flicked out with the beak barely open. Each one gets its own puff of breath.")}</li>
+        <li><b>{L("꼬꼬댁", "Buk-buk-bagawk")}</b>: {L("꼬 셋 뒤에 부리를 활짝 벌리고 720 Hz로 솟았다가 내려와요. 알을 낳은 암탉이 내는 소리로 알려져 있지만, 여기서는 같은 몸으로 불러요.", "Three clucks, then the beak flies open and the pitch leaps to 720 Hz and falls. It's known as the call of a hen that has just laid, but here the same body sings it.")}</li>
+      </ul>
+      <p><a href="#rooster" data-go-animal="rooster">{L("닭의 단면도 보기", "See the rooster in section")} ↑</a></p>
+
       <h2 id="model">{L("이 모형이 하는 것과 못 하는 것", "What this model does and doesn't do")}</h2>
       <ul>
         <li>{L("소리는 사람 목소리와 같은 엔진이 계산해요. 폐의 압력, 성대 사이로 흐르는 공기, 관을 오가는 파동을 풀어요. 동물마다 관의 길이를 맞추고, 숨·성대·턱·혀를 그 동물이 하듯 움직여요.", "The sound comes from the same engine as the human voice. It solves for lung pressure, the air flowing between the folds, and the waves travelling along the tube. For each animal the tube is set to the right length, and the breath, folds, jaw and tongue are moved the way that animal moves them.")}</li>
@@ -191,6 +228,7 @@ const ld = {
         <li>{L("관의 모양은 사람 성도에서 가져온 조음 값(혀의 자리와 높이, 입술, 여린입천장)으로 정해요. 단면도는 그 값을 그 동물의 몸에 옮겨 그린 거예요. 공기 길의 넓이는 엔진 값 그대로지만, 머리뼈와 근육은 해부 그림을 참고한 그림이에요.", "The tube's shape is set by articulation values borrowed from the human tract: tongue place and height, lips, soft palate. The section maps those values onto the animal's body. The width of the airway is exactly the engine's, but the skull and muscles are an illustration drawn from anatomical figures.")}</li>
         <li>{L("참새의 울대는 재료가 둘인데 여기서는 하나예요. 얇게 늘여 가장자리만 떠는 성대(사람의 두성)가 울대의 막을 대신해요. 목구멍의 부피를 바꾸는 움직임은 없고 부리만 벌려요.", "A sparrow's syrinx has two sources. Here there's one. Folds stretched thin so that only their edges vibrate (head voice, in a person) stand in for the syrinx membranes. The throat doesn't change volume. Only the beak opens.")}</li>
         <li>{L("그르릉은 후두 근육이 성대를 여닫는 쪽으로 만들었어요. 들숨에는 떨지 않아요.", "The purr is built on the laryngeal muscles gating the folds. It doesn't sound on the in-breath.")}</li>
+        <li>{L("염소와 닭의 몸 길이는 머리뼈와 목 길이에서 어림한 값이에요. 매애의 떨림(1초에 열 번, ±5%)은 어림해 맞춘 값이지, 논문에서 가져온 수치가 아니에요. 꼬끼오의 음높이·마디 길이·배음의 세기는 위키미디어 공용에 있는 수탉 세 마리의 녹음을 재서 맞췄어요. 닭의 울대 막은 높은 음까지 꽉 닫히며 떠는 성대(사람의 흉성)가 대신해요. 염소의 목과 입안 그림은 개의 것을 바탕으로 얼굴과 뿔, 이를 고쳐 그렸어요.", "The goat's and the rooster's tube lengths are estimates from skull and neck length. The bleat's quaver (ten a second, ±5%) is a rough setting, not a published measurement. The crow's pitch, syllable lengths and overtone balance were matched to measurements of three rooster recordings on Wikimedia Commons. The rooster's syrinx membranes are played by folds that keep closing firmly up to high notes (chest voice, in a person). The drawing of the goat's throat and mouth starts from the dog's, with the face, horn and teeth redrawn.")}</li>
       </ul>
 
       <h2 id="refs">{L("참고 문헌", "References")}</h2>

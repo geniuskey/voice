@@ -1,4 +1,4 @@
-// 동물 페이지: 강아지·고양이·참새의 몸으로 바꾸고, 그 동물의 단면도에서 울음을 듣고 직접 움직여 본다.
+// 동물 페이지: 강아지·고양이·염소·참새·닭의 몸으로 바꾸고, 그 동물의 단면도에서 울음을 듣고 직접 움직여 본다.
 // 엔진과 재생은 스튜디오와 같은 것(studio.ts)을 쓰고, 화면만 동물 기준으로 따로 꾸민다.
 import { MAX_NOSE, MAX_SECTIONS, TIP_OFF, bodyParams, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type ParamKey, type Params } from "../engine/model.ts";
 import type { Keyframe } from "../engine/core.ts";
@@ -21,7 +21,9 @@ import { track, trackOnce } from "./track.ts";
 import { L } from "../i18n.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const IDS: AnimalId[] = ["dog", "cat", "bird"];
+const IDS: AnimalId[] = ["dog", "cat", "goat", "bird", "rooster"];
+/** 새: 성대 대신 울대, 턱 대신 부리 */
+const isBird = (id: AnimalId) => id === "bird" || id === "rooster";
 
 interface Body {
   /** 쉬는 자세(입은 거의 다물고) */
@@ -35,7 +37,9 @@ interface Body {
 const BODIES: Record<AnimalId, Body> = {
   dog: { rest: { ...shapeOf("ə"), lips: 0.22, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [70, 1400], fmax: 6000, say: L("간식 주세요.", "Treats, please.") },
   cat: { rest: { ...shapeOf("ə"), lips: 0.12, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [90, 2000], fmax: 8000, say: L("밥은 아직이야?", "Is dinner ready yet?") },
+  goat: { rest: { ...shapeOf("ə"), lips: 0.18, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [80, 1100], fmax: 5000, say: L("그 종이 다 읽었으면 저 주세요.", "If you're done with that paper, I'll take it.") },
   bird: { rest: { ...shapeOf("ə"), tongueD: 1.3, lips: 0.2, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [1200, 6000], fmax: 10000, say: L("안녕하세요.", "Hello there.") },
+  rooster: { rest: { ...shapeOf("ə"), tongueD: 1.25, lips: 0.2, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [150, 1100], fmax: 5000, say: L("일어나세요. 아침이에요.", "Wake up. It's morning.") },
 };
 
 let animal: AnimalId = "dog";
@@ -90,10 +94,12 @@ function updateResponse(p: Params, n: number, larynx: number, fmax: number) {
 }
 
 // ─── 직접 움직여 보기 ───
+/** 동물마다 다른 글. 적지 않은 동물은 새면 bird, 아니면 dog의 글을 쓴다 */
+type Per<T> = { dog: T; bird: T } & Partial<Record<AnimalId, T>>;
 interface Ctl {
   key: ParamKey | "breathLevel" | "tongueUp";
-  name: string | Record<AnimalId, string>;
-  hint: string | Record<AnimalId, string>;
+  name: string | Per<string>;
+  hint: string | Per<string>;
   min: number; max: number;
   log?: boolean;
   /** 이 동물에게만 보인다 */
@@ -102,17 +108,17 @@ interface Ctl {
 }
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const CTLS: Ctl[] = [
-  { key: "pitch", name: L("음높이", "Pitch"), hint: { dog: L("성대가 1초에 떨리는 횟수. 으르렁은 100 Hz, 짖음은 450 Hz 언저리예요", "How often the folds vibrate each second. A growl sits near 100 Hz, a bark near 450 Hz"), cat: L("성대가 1초에 떨리는 횟수. 야옹은 500~800 Hz를 오르내려요", "How often the folds vibrate each second. A meow glides between 500 and 800 Hz"), bird: L("울대의 막이 1초에 떨리는 횟수. 참새는 2~5 kHz에서 울어요", "How often the syrinx membranes vibrate each second. A sparrow calls at 2–5 kHz") }, min: 70, max: 1400, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
+  { key: "pitch", name: L("음높이", "Pitch"), hint: { dog: L("성대가 1초에 떨리는 횟수. 으르렁은 100 Hz, 짖음은 450 Hz 언저리예요", "How often the folds vibrate each second. A growl sits near 100 Hz, a bark near 450 Hz"), cat: L("성대가 1초에 떨리는 횟수. 야옹은 500~800 Hz를 오르내려요", "How often the folds vibrate each second. A meow glides between 500 and 800 Hz"), goat: L("성대가 1초에 떨리는 횟수. 매애는 300 Hz 언저리에서 떨려요", "How often the folds vibrate each second. A bleat wobbles around 300 Hz"), bird: L("울대의 막이 1초에 떨리는 횟수. 참새는 2~5 kHz에서 울어요", "How often the syrinx membranes vibrate each second. A sparrow calls at 2–5 kHz"), rooster: L("울대의 막이 1초에 떨리는 횟수. 꼬끼오는 800 Hz 언저리에서 버텨요", "How often the syrinx membranes vibrate each second. A crow sits near 800 Hz") }, min: 70, max: 1400, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
   { key: "breathLevel", name: L("숨의 세기", "Breath"), hint: L("허파(새는 공기주머니)가 미는 압력. 셀수록 소리가 커요", "Pressure from the lungs (air sacs, for the bird). More pressure, more sound"), min: 0.1, max: 1, fmt: pct },
-  { key: "lips", name: { dog: L("입 벌리기", "Jaw opening"), cat: L("입 벌리기", "Jaw opening"), bird: L("부리 벌리기", "Beak gape") }, hint: { dog: L("아래턱이 내려가는 만큼. 벌릴수록 울림이 높아져 소리가 밝아요", "How far the jaw drops. The wider it opens, the higher the resonances and the brighter the sound"), cat: L("야옹의 '아'는 입을 가장 크게 벌린 순간이에요", "The 'a' of a meow is the moment the mouth is widest"), bird: L("새는 높은 음일수록 부리를 크게 벌려 관의 울림을 그 음에 맞춰요", "Birds open the beak wider for higher notes, keeping the tube's resonance on the note") }, min: 0, max: 1, fmt: pct },
+  { key: "lips", name: { dog: L("입 벌리기", "Jaw opening"), bird: L("부리 벌리기", "Beak gape") }, hint: { dog: L("아래턱이 내려가는 만큼. 벌릴수록 울림이 높아져 소리가 밝아요", "How far the jaw drops. The wider it opens, the higher the resonances and the brighter the sound"), cat: L("야옹의 '아'는 입을 가장 크게 벌린 순간이에요", "The 'a' of a meow is the moment the mouth is widest"), goat: L("매애의 '애'는 입을 옆으로 크게 벌린 소리예요. 다물면 '음'이 돼요", "The 'aa' of a bleat is the mouth stretched wide. Shut it and you get 'mm'"), bird: L("새는 높은 음일수록 부리를 크게 벌려 관의 울림을 그 음에 맞춰요", "Birds open the beak wider for higher notes, keeping the tube's resonance on the note"), rooster: L("꼬끼오는 부리를 활짝 벌려요. 꼬꼬꼬는 거의 다문 채 내요", "A crow is sung with the beak wide open. Clucks come out with it almost shut") }, min: 0, max: 1, fmt: pct },
   { key: "tongueUp", name: L("혀 올리기", "Tongue height"), hint: L("혀를 입천장 쪽으로 올리면 그 자리가 좁아져요. 끝까지 올리면 바람 소리가 나요", "Raise the tongue toward the palate and the passage narrows there. All the way up, it turns to hiss"), min: 0, max: 1, fmt: pct },
-  { key: "tongueX", name: L("혀의 자리", "Tongue place"), hint: L("좁히는 곳을 목구멍 쪽(왼쪽)에서 앞니 쪽(오른쪽)으로 옮겨요", "Moves the narrow spot from the throat (left) to the front teeth (right)"), min: 0.2, max: 0.82, only: ["dog", "cat"], fmt: (v) => (v < 0.4 ? L("목구멍 쪽", "Throat") : v < 0.62 ? L("가운데", "Middle") : L("앞쪽", "Front")) },
-  { key: "round", name: L("입술 내밀기", "Lip rounding"), hint: L("하울링할 때처럼 입술을 모아 내밀면 관이 길어지고 울림이 내려가요", "Push the lips forward, as in a howl, and the tube gets longer and the resonances drop"), min: 0, max: 1, only: ["dog", "cat"], fmt: pct },
-  { key: "velum", name: L("코로 내기", "Through the nose"), hint: L("여린입천장을 내려 코로 가는 문을 열어요. 낑낑과 야옹의 첫머리가 코 소리예요", "Lowers the soft palate to open the way to the nose. A whine, and the start of a meow, come out this way"), min: 0, max: 1, only: ["dog", "cat"], fmt: pct },
-  { key: "tension", name: { dog: L("성대 조이기", "Fold tension"), cat: L("성대 조이기", "Fold tension"), bird: L("막 조이기", "Membrane tension") }, hint: L("느슨하면 부드럽고, 조이면 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요", "Loose is soft, tight is sharp. Squeeze all the way and they lock shut and stop vibrating"), min: 0, max: 1, fmt: pct },
+  { key: "tongueX", name: L("혀의 자리", "Tongue place"), hint: L("좁히는 곳을 목구멍 쪽(왼쪽)에서 앞니 쪽(오른쪽)으로 옮겨요", "Moves the narrow spot from the throat (left) to the front teeth (right)"), min: 0.2, max: 0.82, only: ["dog", "cat", "goat"], fmt: (v) => (v < 0.4 ? L("목구멍 쪽", "Throat") : v < 0.62 ? L("가운데", "Middle") : L("앞쪽", "Front")) },
+  { key: "round", name: L("입술 내밀기", "Lip rounding"), hint: L("하울링할 때처럼 입술을 모아 내밀면 관이 길어지고 울림이 내려가요", "Push the lips forward, as in a howl, and the tube gets longer and the resonances drop"), min: 0, max: 1, only: ["dog", "cat", "goat"], fmt: pct },
+  { key: "velum", name: L("코로 내기", "Through the nose"), hint: L("여린입천장을 내려 코로 가는 문을 열어요. 낑낑과 야옹의 첫머리가 코 소리예요", "Lowers the soft palate to open the way to the nose. A whine, and the start of a meow, come out this way"), min: 0, max: 1, only: ["dog", "cat", "goat"], fmt: pct },
+  { key: "tension", name: { dog: L("성대 조이기", "Fold tension"), bird: L("막 조이기", "Membrane tension") }, hint: L("느슨하면 부드럽고, 조이면 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요", "Loose is soft, tight is sharp. Squeeze all the way and they lock shut and stop vibrating"), min: 0, max: 1, fmt: pct },
   { key: "rough", name: L("거칠기", "Roughness"), hint: L("떨림이 고르지 않은 정도. 짖음과 으르렁이 거칠게 들리는 까닭이에요", "How uneven the vibration is. This is what makes a bark or a growl sound harsh"), min: 0, max: 1, fmt: pct },
 ];
-const pick = <T,>(v: T | Record<AnimalId, T>): T => (v !== null && typeof v === "object" && "dog" in (v as object) ? (v as Record<AnimalId, T>)[animal] : (v as T));
+const pick = <T,>(v: T | Per<T>): T => (v !== null && typeof v === "object" && "dog" in (v as object) ? (v as Per<T>)[animal] ?? (v as Per<T>)[isBird(animal) ? "bird" : "dog"] : (v as T));
 const STEPS = 400;
 interface Row { c: Ctl; row: HTMLElement; input: HTMLInputElement; out: HTMLOutputElement; label: HTMLElement }
 const rows: Row[] = [];

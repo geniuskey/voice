@@ -151,6 +151,68 @@ test("짹짹·지저귐: 2–4.5 kHz의 맑은 음(기음이 배음보다 세다
   assert.ok(h1.db - h2.db > 6, `기음 ${h1.hz.toFixed(0)} Hz ${h1.db.toFixed(1)} dB, 둘째 배음 ${h2.db.toFixed(1)} dB`);
 });
 
+/** 20 ms 크기 윤곽에서 조용했다가 커지는 횟수 */
+function bursts(out: Float32Array, dur: number, level: number) {
+  const env = Array.from({ length: Math.floor(dur / 0.02) }, (_, i) => rms(out, i * 0.02, (i + 1) * 0.02));
+  let n = 0;
+  for (let i = 0; i < env.length; i++) if (env[i] > level && !(env[i - 1] > level)) n++;
+  return { n, env };
+}
+
+test("매애: 다문 입이 열리고, 음높이가 1초에 열 번 떨린다", () => {
+  const { an } = call("bleat");
+  const on = an.filter((a) => a.vibAmp > 0.1);
+  const lips = on.map((a) => a.params.lips);
+  assert.ok(lips[0] < 0.2 && Math.max(...lips) > 0.85, `입술 ${lips[0].toFixed(2)} → ${Math.max(...lips).toFixed(2)}`);
+  // 떨림: 0.3–0.9초에 성대가 받은 음높이에서 느린 흐름을 뺀 뒤 0을 지나는 횟수(한 번 떨릴 때 두 번 지난다)
+  const hop = BLOCK / SR, f = an.slice(Math.round(0.3 / hop), Math.round(0.9 / hop)).map((a) => a.params.pitch);
+  const w = Math.round(0.1 / hop);
+  const d = f.map((x, i) => { const seg = f.slice(Math.max(0, i - (w >> 1)), i + (w >> 1) + 1); return x - seg.reduce((p, q) => p + q, 0) / seg.length; });
+  let zc = 0; for (let i = 1; i < d.length; i++) if (d[i - 1] <= 0 !== d[i] <= 0) zc++;
+  const hz = zc / 2 / 0.6;
+  assert.ok(Math.abs(hz - 10) < 1.5, `떨림 ${hz.toFixed(1)} Hz`);
+  const depth = (Math.max(...f.slice(0, w * 2)) - Math.min(...f.slice(0, w * 2))) / f[w];
+  assert.ok(depth > 0.03 && depth < 0.16, `떨림 폭 ${(depth * 100).toFixed(1)}%`);
+});
+
+test("음매애·음음: 입을 다문 동안은 여리고, 벌리면 커진다", () => {
+  const { out } = call("longbleat");
+  const shut = rms(out, 0.15, 0.4), open = rms(out, 0.8, 1.4);
+  assert.ok(open > shut * 2, `다문 입 ${shut.toFixed(3)} → 벌린 입 ${open.toFixed(3)}`);
+  const m = call("murmur");
+  const lips = Math.max(...m.an.filter((a) => a.vibAmp > 0.1).map((a) => a.params.lips));
+  assert.ok(lips < 0.05 && Math.max(...voiced(m.an)) < 240, `음음은 입을 다문 낮은 소리(입술 ${lips.toFixed(2)}, ${Math.round(Math.max(...voiced(m.an)))} Hz)`);
+  assert.equal(bursts(m.out, m.dur, 0.015).n, 2);
+});
+
+test("꼬끼오: 짧은 첫 마디 뒤에 길게, 800 Hz 언저리에서 버티고, 둘째 배음이 가장 세다", () => {
+  const { out, an, dur } = call("crow");
+  // 세 마디: 첫 마디 뒤는 길게 쉬고, 둘째와 셋째 사이는 음이 꺾이며 아주 잠깐 끊긴다
+  const b = bursts(out, dur, 0.05);
+  assert.equal(b.n, 3, b.env.map((e) => e.toFixed(2)).join(" "));
+  // 음은 계단처럼 오르거나 길게 미끄러지지 않는다: 소리가 나는 동안 내내 700–930 Hz
+  const hop = BLOCK / SR, sung = an.filter((a) => a.vibAmp > 0.04 && a.params.breath > 0.5).map((a) => a.folds.f0);
+  assert.ok(Math.min(...sung) > 690 && Math.max(...sung) < 935, `음높이 ${Math.round(Math.min(...sung))}–${Math.round(Math.max(...sung))} Hz`);
+  // 둘째 마디의 잔떨림: 0.55–0.85초에 성대가 받은 음높이가 1초에 서른 번쯤 오르내린다
+  const f = an.slice(Math.round(0.59 / hop), Math.round(0.89 / hop)).map((a) => a.params.pitch), m = f.reduce((p, q) => p + q, 0) / f.length;
+  let zc = 0; for (let i = 1; i < f.length; i++) if (f[i - 1] <= m !== f[i] <= m) zc++;
+  assert.ok(Math.abs(zc / 2 / 0.3 - 30) < 5, `잔떨림 ${(zc / 2 / 0.3).toFixed(1)} Hz`);
+  // 마지막 긴 마디: 가장 센 소리는 둘째 배음(1.6 kHz)이고, 여섯째 위로는 20 dB 넘게 약하다(참새의 지저귐과 반대, 사람 목소리보다 어둡다)
+  const f0 = an[Math.round(1.35 / hop)].folds.f0;
+  const h = [1, 2, 3, 4, 5, 6, 7].map((k) => peak(out, 1.35, f0 * (k - 0.12), f0 * (k + 0.12)).db);
+  assert.ok(h[1] > h[0] && h[1] < h[0] + 12 && h[1] > h[2] && Math.max(h[5], h[6]) < h[1] - 20, `배음 ${h.map((v) => v.toFixed(0)).join(" ")} dB`);
+});
+
+test("꼬꼬꼬는 다섯 번, 꼬꼬댁은 꼬 셋 뒤에 높이 솟는다", () => {
+  const c = call("clucks");
+  assert.equal(bursts(c.out, c.dur, 0.05).n, 5);
+  assert.ok(Math.max(...c.an.filter((a) => a.vibAmp > 0.04).map((a) => a.folds.f0)) < 450, "꼬는 낮다");
+  const k = call("cackle");
+  assert.equal(bursts(k.out, k.dur, 0.05).n, 4);
+  const late = k.an.slice(Math.round(((k.dur - 0.4) * SR) / BLOCK)).filter((a) => a.vibAmp > 0.04).map((a) => a.folds.f0);
+  assert.ok(Math.max(...late) > 650, `댁 ${Math.round(Math.max(...late))} Hz`);
+});
+
 test("동물의 몸으로도 사람 말을 한다", () => {
   for (const v of VOICES.filter((x) => x.animal)) {
     const plan = planSpeech(parseText("안녕하세요.").phrases, speakOptions(v));
