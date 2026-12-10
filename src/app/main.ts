@@ -169,7 +169,8 @@ function initVoices() {
     if (v.id === MY_VOICE) box.prepend(b); else box.append(b);
     return b;
   };
-  for (const v of VOICES) add(v);
+  // 동물의 몸은 동물 페이지(/animals/)에서 그 동물의 단면도와 함께 고른다
+  for (const v of VOICES) if (!v.animal) add(v);
   const quick = $("quick-voice");
   on.voice((v) => {
     // 마이크 거울이 방금 만든(또는 다시 잰) 내 목소리

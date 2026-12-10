@@ -82,7 +82,8 @@ export function applyVoice(v: VoicePreset | string) {
   audio.setScale(voice.scale ?? 1);
   // 속삭임도 성대는 모은 채다: 긴장과 뒤쪽 틈(숨소리)으로 떨림 없이 숨만 지나가게 한다
   setParams({ ...voiceEngine(voice), pitch: voice.pitch, aspiration: voice.aspiration, tension: voice.tension, voice: 1 }, 0.08);
-  try { localStorage.setItem("soom.voice", voice.id); } catch {}
+  // 동물의 몸은 동물 페이지에서만 쓴다: 스튜디오가 기억하는 목소리는 그대로 둔다
+  if (!voice.animal) try { localStorage.setItem("soom.voice", voice.id); } catch {}
   for (const f of listeners.voice) f(voice);
 }
 
@@ -143,5 +144,7 @@ export function initVoiceFromStorage() {
   // 공유 링크에 담긴 목소리가 먼저다
   const shared = new URLSearchParams(location.search).get("voice");
   if (shared && VOICES.some((v) => v.id === shared)) id = shared;
+  // 동물의 몸은 동물 페이지(/animals/)에 있다
+  if (voiceById(id).animal) id = "male";
   applyVoice(id);
 }

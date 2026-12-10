@@ -32,10 +32,13 @@ function emptyNote(g: CanvasRenderingContext2D, text: string, x: number, y: numb
 export class SpectrumView {
   s: Surface;
   private data: Float32Array<ArrayBuffer> = new Float32Array(2048);
+  /** 그리는 띠의 위 끝(Hz). 작은 동물은 울림이 높아 더 넓게 본다 */
+  fmax = FMAX;
   constructor(el: HTMLCanvasElement) { this.s = surface(el); }
 
   draw(an: AnalyserNode | null, sampleRate: number, resp: { freqs: Float64Array; db: Float64Array } | null, formants: number[], f0: number, live: boolean) {
     const { g, w, h } = this.s;
+    const FMAX = this.fmax, tick = FMAX > 6000 ? 2000 : 1000;
     g.clearRect(0, 0, w, h);
     const padL = 30, padB = 18, padT = 22, padR = 6;
     const pw = w - padL - padR, ph = h - padB - padT;
@@ -47,11 +50,11 @@ export class SpectrumView {
     g.font = `500 10px ${MONO}`;
     g.fillStyle = color("--faint");
     g.textAlign = "center";
-    for (let f = 0; f <= FMAX; f += 1000) {
+    for (let f = 0; f <= FMAX; f += tick) {
       const x = Math.round(X(f)) + 0.5;
       g.strokeStyle = color("--line");
       g.beginPath(); g.moveTo(x, padT); g.lineTo(x, padT + ph); g.stroke();
-      g.fillText(f === 0 ? "0" : f === FMAX ? "5 kHz" : `${f / 1000}k`, f === FMAX ? x - 14 : x, h - 4);
+      g.fillText(f === 0 ? "0" : f === FMAX ? `${FMAX / 1000} kHz` : `${f / 1000}k`, f === FMAX ? x - 14 : x, h - 4);
     }
     g.textAlign = "right";
     for (let db = -90; db <= -30; db += 20) {
@@ -152,6 +155,10 @@ export class SpectrogramView {
   private lut: Uint8ClampedArray = new Uint8ClampedArray(256 * 3);
   private lutKey: string | null = null;
   private quiet = 1e9; // 소리 없이 지나간 열의 수(화면이 다 비면 안내를 띄운다)
+  private top = FMAX;
+  /** 그리는 띠의 위 끝(Hz). 바꾸면 흘러간 그림은 지운다 */
+  get fmax() { return this.top; }
+  set fmax(v: number) { if (v !== this.top) { this.top = v; this.img = null; } }
   constructor(el: HTMLCanvasElement) { this.s = surface(el, () => { this.img = null; }); }
 
   /** 바탕색에서 시작해 호박 → 코랄 → 짙은 색으로 가는 따뜻한 색 띠(밝기가 고르게 변한다) */
@@ -179,6 +186,7 @@ export class SpectrogramView {
   /** 한 칸 왼쪽으로 밀고 새 열을 그린다 */
   push(an: AnalyserNode | null, sampleRate: number, live: boolean, paint = true) {
     const { g, w, h, dpr } = this.s;
+    const FMAX = this.top;
     this.buildLut();
     const W = Math.round(w * dpr), H = Math.round(h * dpr);
     if (!this.img || this.img.width !== W || this.img.height !== H) {
@@ -214,7 +222,7 @@ export class SpectrogramView {
     // 주파수 눈금
     g.font = `500 10px ${MONO}`;
     g.textAlign = "left";
-    for (const f of [1000, 2000, 3000, 4000]) {
+    for (let f = FMAX > 6000 ? 2000 : 1000; f < FMAX; f += FMAX > 6000 ? 2000 : 1000) {
       const y = Math.round(h * (1 - f / FMAX)) + 0.5;
       g.strokeStyle = alpha(color("--ink-hex"), 0.07);
       g.lineWidth = 1;

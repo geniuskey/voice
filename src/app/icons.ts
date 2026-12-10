@@ -47,6 +47,7 @@ const PATHS = {
   mic: '<rect x="9" y="3.25" width="6" height="10.5" rx="3"/><path d="M5.75 11.25a6.25 6.25 0 0 0 12.5 0"/><path d="M12 17.5v3.25"/>',
   film: '<rect x="3.25" y="5.75" width="13" height="12.5" rx="2.2"/><path d="m16.25 10.4 4.5-2.6v8.4l-4.5-2.6"/>',
   clock: '<circle cx="12" cy="12" r="8.75"/><path d="M12 7.25V12l3 2"/>',
+  paw: '<ellipse cx="6.6" cy="10" rx="1.55" ry="2.05" transform="rotate(-18 6.6 10)"/><ellipse cx="10.2" cy="6.4" rx="1.55" ry="2.1" transform="rotate(-6 10.2 6.4)"/><ellipse cx="14.4" cy="6.6" rx="1.55" ry="2.1" transform="rotate(8 14.4 6.6)"/><ellipse cx="17.7" cy="10.4" rx="1.55" ry="2.05" transform="rotate(20 17.7 10.4)"/><path d="M12.1 11.6c-2.5 0-4.9 2.5-4.9 4.9 0 1.5 1.15 2.3 2.5 2.3 1 0 1.5-.5 2.4-.5s1.4.5 2.4.5c1.35 0 2.5-.8 2.5-2.3 0-2.4-2.4-4.9-4.9-4.9z"/>',
   metronome: '<path d="M9.2 3.75h5.6l4 16.5H5.2z"/><path d="M12 15.5 16.5 6.5"/><path d="M7.2 15.5h9.6"/>',
 } as const;
 

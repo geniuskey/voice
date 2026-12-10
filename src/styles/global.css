@@ -523,8 +523,6 @@ canvas { display: block; }
 .examples { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 2px; margin-top: 10px; mask-image: linear-gradient(90deg, #000 92%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); }
 .examples::-webkit-scrollbar { display: none; }
 .examples .chip { flex: none; }
-.examples.animals { margin-top: 6px; align-items: center; }
-.examples-label { flex: none; font-size: 12px; font-weight: 650; color: var(--muted); margin-right: 2px; }
 .transport { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .transport .grow { flex: 1; }
 .opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 4px 18px; margin-top: 14px; }
@@ -964,3 +962,65 @@ body.mic-on .coach { display: none; }
   .m-tract .mod-head .mod-actions { gap: 3px; min-width: 0; }
   .m-tract .seg button { padding: 0 8px; }
 }
+
+/* ─── 동물의 목소리(/animals/) ─── */
+.zoo-hero { padding: 34px 0 24px; }
+.zoo-hero h1 { font-size: clamp(30px, 3.6vw, 48px); line-height: 1.16; margin: 0 0 14px; font-weight: 800; letter-spacing: -0.045em; text-wrap: balance; }
+.zoo-hero h1 em { font-style: normal; color: var(--accent); }
+.zoo-hero .lede { max-width: 820px; }
+.app.zoo-app { height: auto; min-height: 0; max-height: none; }
+.zoo-work { display: grid; gap: 1px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "animal" "panel" "scopes"; }
+.m-animal { grid-area: animal; }
+.m-animal .mod-body { aspect-ratio: 1.2; max-height: min(72vh, 640px); }
+.m-animal .mod-body > canvas { border-radius: 8px; }
+.zoo-panel { grid-area: panel; padding: 14px 16px 16px; display: block; }
+.zoo-scopes { grid-area: scopes; }
+.zoo-brief h3 { font-size: 17px; margin: 2px 0 6px; letter-spacing: -0.025em; }
+.zoo-brief p { margin: 0 0 10px; font-size: 14px; line-height: 1.65; color: var(--ink-2); }
+.zoo-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.zoo-facts div { display: flex; align-items: baseline; gap: 6px; padding: 5px 9px; border-radius: 8px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.zoo-facts dt { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.zoo-facts dd { margin: 0; font: 600 12.5px var(--font-mono); color: var(--ink); }
+.zoo-h { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 750; margin: 20px 0 9px; padding-top: 14px; border-top: 1px solid var(--line); letter-spacing: -0.01em; }
+.zoo-h .ic { color: var(--accent-text); }
+.zoo-panel .demos { margin: 0; }
+.demo.call { align-items: flex-start; }
+.demo.call .pb { margin-top: 1px; }
+.call-text { display: grid; gap: 2px; min-width: 0; }
+.call-text b { font-size: 14.5px; }
+.call-text small { font: 500 12.5px/1.5 var(--font-sans); color: var(--muted); }
+.zoo-transport { margin-top: 10px; gap: 8px 14px; }
+.zoo-hold { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+#zoo-hold { touch-action: none; user-select: none; -webkit-user-select: none; }
+#zoo-hold.on { background: color-mix(in srgb, var(--accent-strong) 82%, #000); }
+.zoo-sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 2px 18px; }
+.zoo-say { display: flex; gap: 8px; }
+.zoo-say input { flex: 1; min-width: 0; height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); font: 500 14.5px var(--font-sans); }
+.zoo-say input:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--ring); }
+.zoo-note { margin: 8px 0 0; }
+.zoo-doc { padding-top: 28px; }
+.zoo-doc .article { max-width: 820px; }
+.zoo-doc .article h2:first-child { margin-top: 8px; }
+.zoo-doc .article a[data-go-animal] { font-weight: 700; color: var(--accent-text); text-decoration: none; }
+.zoo-doc .article a[data-go-animal]:hover { text-decoration: underline; }
+@media (min-width: 720px) { .zoo-scopes { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 1024px) {
+  .zoo-work { grid-template-columns: minmax(0, 1.25fr) minmax(360px, 0.75fr); grid-template-areas: "animal panel" "scopes panel"; grid-template-rows: auto minmax(0, 1fr); }
+  .zoo-sliders { grid-template-columns: 1fr; }
+  .zoo-scopes .mod-body { height: 190px; }
+}
+@media (min-width: 1500px) { .zoo-sliders { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 1023.98px) {
+  .m-animal { position: sticky; top: var(--header-h); z-index: 6; border-bottom: 1px solid var(--line); box-shadow: 0 10px 20px -16px rgba(0, 0, 0, 0.45); }
+  .zoo-work:has(input[type="text"]:focus) .m-animal { position: relative; }
+  .m-animal .mod-body { aspect-ratio: auto; height: min(40svh, 460px); }
+  .m-animal .mod-foot { display: none; }
+}
+@media (max-width: 719.98px) {
+  .m-animal .mod-head { min-height: 40px; padding: 6px 8px 4px 12px; }
+  .m-animal .mod-body { height: min(34svh, 300px); margin: 0 8px 8px; }
+  .zoo-panel { padding: 12px; }
+  .zoo-app .readout { overflow-x: auto; }
+  .article table { display: block; overflow-x: auto; }
+}
+.demo[hidden], .zoo-brief[hidden], .prm[hidden] { display: none; }

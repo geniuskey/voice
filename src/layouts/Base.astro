@@ -96,6 +96,7 @@ const siteName = L("숨 — 공기로 빚은 목소리", "Soom — a voice made 
       <nav class="nav" aria-label={L("주 메뉴", "Main menu")}>
         {tabs.map(([id, name]) => <a href={`${P("/")}#${id}`} data-open-tab={id}>{name}</a>)}
         <span class="nav-sep" aria-hidden="true"></span>
+        <a class="keep" href={P("/animals/")} aria-current={koPath.startsWith("/animals") ? "page" : undefined}><Icon name="paw" size={16} /><span class="nav-long">{L("동물의 목소리", "Animal voices")}</span><span class="nav-short">{L("동물", "Animals")}</span></a>
         <a class="keep" href={P("/how/")} aria-current={koPath.startsWith("/how") ? "page" : undefined}><Icon name="book" size={16} /><span class="nav-long">{L("원리", "How it works")}</span><span class="nav-short">{L("원리", "How")}</span></a>
       </nav>
       <div class="head-actions">
@@ -122,6 +123,7 @@ const siteName = L("숨 — 공기로 빚은 목소리", "Soom — a voice made 
         <ul>
           <li><a href={`${P("/")}#learn`} data-open-tab="learn"><Icon name="learn" size={16} />{L("배우기: 강의와 보컬 트레이닝", "Learn: lessons and vocal training")}</a></li>
           <li><a href={`${P("/")}#speak`} data-open-tab="speak"><Icon name="speech" size={16} />{L("한국어 말하기", "Speak English, Korean or Japanese")}</a></li>
+          <li><a href={P("/animals/")}><Icon name="paw" size={16} />{L("동물의 목소리: 강아지 · 고양이 · 참새", "Animal voices: dog · cat · sparrow")}</a></li>
           <li><a href={P("/how/")}><Icon name="book" size={16} />{L("원리와 참고 문헌", "How it works and references")}</a></li>
           <li><a href={otherPath} hreflang={L("en", "ko")} lang={L("en", "ko")}><Icon name="globe" size={16} />{L("English", "한국어")}</a></li>
         </ul>
