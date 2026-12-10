@@ -16,7 +16,8 @@ const koPath = path.startsWith("/en/") ? path.slice(3) : path;
 const enPath = pathFor("en", koPath);
 const otherPath = lang === "en" ? koPath : enPath;
 const canonical = new URL(path, Astro.site).href;
-const og = new URL("/og.png", Astro.site).href;
+// 공유 미리 보기: 그림을 바꾸면 v를 올려 메신저·SNS가 예전 그림을 계속 쓰지 않게 한다(npm run og)
+const og = new URL(lang === "en" ? "/og-en.png?v=2" : "/og.png?v=2", Astro.site).href;
 const SITE = Astro.site!.href;
 const ORG = { "@type": "Organization", "@id": "https://euiyun.com/#org", name: "Euiyun Lab", url: "https://euiyun.com" };
 const graph: object[] = [];
@@ -54,16 +55,19 @@ const siteName = L("숨 — 공기로 빚은 목소리", "Soom — a voice made 
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
   <meta property="og:url" content={canonical} />
-  <meta property="og:image" content={lang === "en" ? new URL("/og-en.png", Astro.site).href : og} />
+  <meta property="og:image" content={og} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content={L("숨 로고와 함께, 엔진이 합성한 모음 ‘아’의 관 굵기·소리 파형·공명(F1 F2 F3)", "Soom logo beside the tube shape, waveform and resonances (F1 F2 F3) of the vowel /a/ synthesized by the engine")} />
   <meta property="og:locale" content={L("ko_KR", "en_US")} />
   <meta property="og:locale:alternate" content={L("en_US", "ko_KR")} />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="theme-color" content="#f5f3ee" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#12110f" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
   <link rel="sitemap" href="/sitemap.xml" />
   {ld && <script type="application/ld+json" set:html={JSON.stringify(ld)} />}
   {/* 방문 통계는 공개 사이트에서만 GA4 웹 스트림 "voice"(G-RY7K6M30P6) 하나로 보낸다. 로컬 개발·미리 보기에서는 태그를 불러오지 않는다 */}
