@@ -127,7 +127,7 @@ function initTabs() {
     document.body.dataset.tab = id;
     // 조작판 안쪽 스크롤은 처음으로
     document.querySelector(".panes")?.scrollTo({ top: 0 });
-    if (location.hash.slice(1) !== id) history.replaceState(null, "", id === "play" ? location.pathname + location.search : `#${id}`);
+    if (location.hash.slice(1) !== id) history.replaceState(null, "", id === "speak" ? location.pathname + location.search : `#${id}`);
     if (id !== "play") { stopSustain(); soundOff(true); }
   };
   tabs.forEach((t, i) => {
@@ -140,7 +140,7 @@ function initTabs() {
     });
   });
   const h = location.hash.slice(1);
-  select(tabs.some((t) => t.dataset.tab === h) ? h : "play");
+  select(tabs.some((t) => t.dataset.tab === h) ? h : "speak");
   document.querySelectorAll<HTMLAnchorElement>("a[data-open-tab]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
     select(a.dataset.openTab!);
@@ -350,8 +350,6 @@ export function boot() {
   initSing();
   initLearn();
   initVoiceFromStorage();
-  // 공유 링크로 왔으면 받은 문장이 바로 보이도록 말하기 탭을 열어 둔다(자동 재생은 브라우저가 막는다)
-  if (new URLSearchParams(location.search).has("say") && !location.hash) select("speak");
   placeVowelMap();
   initTour({
     vowel: () => {

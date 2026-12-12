@@ -98,13 +98,13 @@ const features = [
 
         <section class="mod m-insp" aria-label={L("조작판", "Controls")}>
           <div class="tabs" role="tablist" aria-label={L("모드", "Mode")}>
-            <button role="tab" type="button" data-tab="play" id="tab-play" aria-controls="pane-play"><Icon name="piano" size={17} /><span>{L("연주", "Play")}</span><i class="live" aria-hidden="true"></i></button>
             <button role="tab" type="button" data-tab="speak" id="tab-speak" aria-controls="pane-speak"><Icon name="speech" size={17} /><span>{L("말하기", "Speak")}</span><i class="live" aria-hidden="true"></i></button>
             <button role="tab" type="button" data-tab="sing" id="tab-sing" aria-controls="pane-sing"><Icon name="music" size={17} /><span>{L("노래", "Sing")}</span><i class="live" aria-hidden="true"></i></button>
+            <button role="tab" type="button" data-tab="play" id="tab-play" aria-controls="pane-play"><Icon name="piano" size={17} /><span>{L("연주", "Play")}</span><i class="live" aria-hidden="true"></i></button>
             <button role="tab" type="button" data-tab="learn" id="tab-learn" aria-controls="pane-learn"><Icon name="learn" size={17} /><span>{L("배우기", "Learn")}</span><i class="live" aria-hidden="true"></i></button>
           </div>
           <div class="panes">
-            <div class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play">
+            <div class="pane" id="pane-play" role="tabpanel" aria-labelledby="tab-play" hidden>
               <div id="vowel-slot"></div>
               <div class="sec">
                 <div class="row between">
@@ -143,7 +143,7 @@ const features = [
               </div>
             </div>
 
-            <div class="pane" id="pane-speak" role="tabpanel" aria-labelledby="tab-speak" hidden>
+            <div class="pane" id="pane-speak" role="tabpanel" aria-labelledby="tab-speak">
               <div class="sec">
                 <div class="field-label"><label for="say">{L("말할 문장", "What to say")}</label><span class="hint">{L("한국어 · English · かな", "English · 한국어 · かな")}</span></div>
                 <div class="editor">

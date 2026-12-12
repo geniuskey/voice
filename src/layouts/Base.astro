@@ -32,9 +32,9 @@ if (jsonld) graph.push(jsonld);
 const ld = graph.length ? { "@context": "https://schema.org", "@graph": graph } : null;
 // 첫 화면에서는 탭을 바로 열고, 다른 페이지에서는 스튜디오의 그 탭으로 간다
 const tabs = [
-  ["play", L("연주", "Play")],
   ["speak", L("말하기", "Speak")],
   ["sing", L("노래", "Sing")],
+  ["play", L("연주", "Play")],
   ["learn", L("배우기", "Learn")],
 ] as const;
 const siteName = L("숨 — 공기로 빚은 목소리", "Soom — a voice made of air");
