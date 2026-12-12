@@ -1,4 +1,4 @@
-// 동물 소리: 강아지·고양이·염소·참새·닭의 울음을 엔진 키프레임으로 적는다.
+// 동물 소리: 강아지·고양이·염소·참새·닭·돌고래의 울음을 엔진 키프레임으로 적는다.
 // 보컬 시범(drills.ts)처럼 소리를 꾸며 넣지 않는다. 몸(성도 길이)을 그 동물에 맞추고, 숨 압력·성대·입 모양만 그 동물이 하듯 움직인다.
 //  · 짖기는 높은 압력으로 짧게 터뜨리며 입을 벌렸다 닫고, 거친 성대가 한 음 올랐다 떨어진다.
 //  · 야옹은 입을 다문 콧소리에서 시작해 입을 벌렸다 오므리는 동안 음이 올랐다 내려온다(미-아-오-우).
@@ -7,13 +7,17 @@
 //  · 염소의 매애는 다문 입(ㅁ)을 벌려 내는 한 음인데, 음높이와 세기가 1초에 열 번쯤 함께 떨린다(빠르기와 깊이는 어림한 값).
 //  · 닭은 참새와 같은 울대로 울지만 막을 세게 맞붙여(성구 −1: 높은 음까지 꽉 닫히는 떨림) 배음이 많고, 다섯 배 긴 기관의
 //    촘촘한 울림이 그 배음을 여럿 키운다. 그래서 맑지 않고 쨍하다.
+//  · 돌고래는 목이 아니라 콧길에서 소리를 낸다. 숨구멍 바로 아래의 소리 입술(phonic lips)을 콧길에 채운 공기가 밀어 떨게 한다.
+//    떨림은 사람의 성구와 같은 셋이다(Madsen 외 2023): 휘파람은 가장자리만 떠는 가성, 깩깩은 세게 닫히는 흉성, 딸깍은 한 번 열렸다
+//    닫힌 채 쉬는 프라이. 물속에서는 그 떨림이 이마의 지방(멜론)을 지나 물로 나가는데, 엔진이 푸는 것은 공기 길이라서
+//    여기서는 물 위에서 숨구멍을 열고 낼 때의 소리를 계산한다(lips가 숨구멍의 벌림이다).
 // 값은 모두 실제 단위다(Hz, 초). 작은 몸을 엔진에 넣는 일은 engine/scaled.ts가 한다.
 import type { Keyframe } from "../engine/core.ts";
 import { TIP_OFF, type Params } from "../engine/model.ts";
 import { L } from "../i18n.ts";
 import { seq, shapeOf, type Drill } from "./drills.ts";
 
-export type AnimalId = "dog" | "cat" | "goat" | "bird" | "rooster";
+export type AnimalId = "dog" | "cat" | "goat" | "bird" | "rooster" | "dolphin";
 
 export interface AnimalCall {
   id: string;
@@ -119,6 +123,7 @@ function quaver(t0: number, t1: number, hz: number, f: (t: number) => number, de
   return steps;
 }
 const byTime = (steps: Step[]) => steps.sort((a, b) => a[0] - b[0]);
+const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** 매애: ㅁ(다문 입, 코) → 애(입을 옆으로 크게). 음은 조금 올랐다 내려오고, 내내 떨린다 */
 function bleat(top = 345, len = 1): Drill {
   const end = 0.2 + 0.75 * len, f = (t: number) => top * (1 - 0.14 * Math.max(0, (t - 0.3) / (end - 0.3)));
@@ -229,6 +234,50 @@ const cackle = () => seq([
   ], 0.48),
 ], 0.09);
 
+// ── 돌고래(소리 입술에서 숨구멍까지 2.5 cm) ──
+const DOLPHIN: Partial<Params> = { ...shapeOf("ə"), tension: 0.6, aspiration: 0.03, rough: 0.03, register: 1 };
+/** 휘파람: 숨구멍을 열고, 한 번의 숨에 음높이가 pts([초, Hz])를 따라 미끄러진다. 얇게 늘인 소리 입술의 가장자리만 떤다(가성) */
+function whistle(pts: [number, number][], breath = 0.9): Drill {
+  const end = pts[pts.length - 1][0];
+  return call({ ...DOLPHIN, pitch: pts[0][1], lips: 0.2 }, [
+    [0, { lips: 0.85 }, 0.05],
+    [0.03, { breath }, 0.04],
+    ...pts.slice(1).map(([t, hz], i): Step => [pts[i][0] + 0.04, { pitch: hz }, t - pts[i][0]]),
+    [end + 0.04, { breath: 0 }, 0.05],
+    [end + 0.1, { lips: 0.2 }, 0.08],
+  ], end + 0.22);
+}
+/** 이름 휘파람: 솟았다 내려오는 고리 둘. 돌고래마다 가락이 다르고, 이 가락은 여기서 지은 것이다 */
+const signature = () => whistle([[0, 5200], [0.26, 11200], [0.4, 12000], [0.62, 7000], [0.88, 12400], [1.02, 12800], [1.2, 8200]]);
+/** 딸깍: 소리 입술을 꽉 맞붙여 두고 클릭마다 3 ms만 놓는다. 놓인 틈에 두세 번 열렸다가 탁 닫히고 다시 붙들린다(고양이의 그르릉과 같은 방법).
+ *  실제 클릭은 한 번 열렸다 닫히는 소리다. 이 엔진의 떨림은 몇 ms에 걸쳐 자라서, 한 번만 떨게 하면 소리가 너무 여리다.
+ *  times는 클릭이 나는 때(초) */
+function clickTrain(times: number[], dur: number): Drill {
+  const steps: Step[] = [[0, { lips: 0.9 }, 0.05], [0.02, { breath: 1 }, 0.03]];
+  for (const t of times) steps.push([t, { tension: 0.85 }, 0.0006], [t + 0.003, { tension: 1 }, 0.0006]);
+  steps.push([dur, { breath: 0 }, 0.04], [dur + 0.05, { lips: 0.2 }, 0.08]);
+  return call({ ...DOLPHIN, register: -1, pitch: 900, tension: 1, rough: 0, aspiration: 0.02, lips: 0.2 }, byTime(steps), dur + 0.16);
+}
+/** 먹이 찾기: 1초에 14번으로 훑다가, 다가갈수록 빨라져 110번까지 간다 */
+function sonar(): Drill {
+  const times: number[] = [], end = 2.1;
+  for (let t = 0.08; t < end; t += 0.071 * Math.pow(0.009 / 0.071, smooth((t - 0.7) / 1.1))) times.push(t);
+  return clickTrain(times, end);
+}
+/** 깩: 맥박이 1초에 수백 번 이어진다(burst pulse). 두껍게 뭉친 소리 입술이 세게 닫히며 거칠게 떤다(흉성) */
+function squawk(f: number, len = 1): Drill {
+  return call({ ...DOLPHIN, register: -1, tension: 0.82, rough: 0.45, aspiration: 0.06, pitch: f * 0.7, lips: 0.3 }, [
+    [0, { lips: 1 }, 0.03],
+    [0.01, { breath: 1 }, 0.02],
+    [0.02, { pitch: f * 1.25 }, 0.07],
+    [0.1, { pitch: f }, 0.1 * len],
+    [0.1 + 0.16 * len, { pitch: f * 0.6 }, 0.08],
+    [0.14 + 0.16 * len, { breath: 0 }, 0.04],
+    [0.18 + 0.16 * len, { lips: 0.2 }, 0.05],
+  ], 0.22 + 0.16 * len);
+}
+const squawks = () => seq([squawk(520), squawk(600, 1.4), squawk(470)], 0.05);
+
 export const ANIMAL_CALLS: AnimalCall[] = [
   { id: "bark", animal: "dog", name: L("멍멍", "Woof woof"), hint: L("다문 입 뒤에 숨을 모았다가 터뜨려요. 거친 성대가 한 음 솟았다 떨어져요", "Pressure builds behind closed lips, then bursts. The rough folds jump up a note and drop"), make: bark },
   { id: "growl", animal: "dog", name: L("으르렁", "Grrr"), hint: L("성대를 꽉 눌러 낮고 들쭉날쭉한 맥박으로 떨어요. 사람의 보컬 프라이와 같은 떨림이에요", "Folds pressed hard, pulsing low and uneven. The same vibration as human vocal fry"), make: growl },
@@ -245,6 +294,9 @@ export const ANIMAL_CALLS: AnimalCall[] = [
   { id: "crow", animal: "rooster", name: L("꼬끼오", "Cock-a-doodle-doo"), hint: L("짧고 거친 '꼬', 잘게 떨리는 '끼', 맑게 끌다 뚝 끊는 '오'. 음은 내내 800 Hz 언저리에서 버텨요", "A short, rough first note, a fluttering second, and a clear last one that holds and stops dead. The pitch sits near 800 Hz throughout"), make: crow },
   { id: "clucks", animal: "rooster", name: L("꼬꼬꼬", "Cluck cluck"), hint: L("부리를 거의 다문 채 짧게 튕기는 낮은 음이에요", "Short, low notes flicked out with the beak barely open"), make: clucks },
   { id: "cackle", animal: "rooster", name: L("꼬꼬댁", "Buk-buk-bagawk"), hint: L("꼬 셋 뒤에 부리를 활짝 벌리고 높이 솟아요", "Three clucks, then the beak flies open and the pitch leaps"), make: cackle },
+  { id: "whistle", animal: "dolphin", name: L("휘이익", "Whistle"), hint: L("한 번의 숨에 5 kHz에서 13 kHz까지 솟았다 내려오는 고리 둘. 돌고래는 저마다 다른 가락을 제 이름처럼 써요", "Two loops in one breath, swooping from 5 kHz up to 13 kHz and back. Each dolphin has a contour of its own that works like a name"), make: signature },
+  { id: "sonar", animal: "dolphin", name: L("딸깍딸깍", "Clicks"), hint: L("소리 입술이 천분의 몇 초만 열렸다 탁 닫혀요. 1초에 14번으로 훑다가 먹이에 다가갈수록 빨라져요", "The phonic lips open for a few thousandths of a second and snap shut. It scans at 14 a second, then speeds up closing in on prey"), make: sonar },
+  { id: "squawk", animal: "dolphin", name: L("깩깩", "Squawk"), hint: L("맥박이 1초에 수백 번 이어져 거친 소리가 돼요. 다투거나 들떴을 때 내요", "Hundreds of pulses a second run together into a harsh buzz, heard in squabbles and excitement"), make: squawks },
 ];
 
 export const animalCall = (id: string) => ANIMAL_CALLS.find((c) => c.id === id);

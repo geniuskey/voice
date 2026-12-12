@@ -1,5 +1,5 @@
 ---
-// 동물의 목소리: 강아지·고양이·염소·참새·닭의 성도 단면과 울음, 사람과 다른 점. 화면의 동작은 src/app/zoo.ts
+// 동물의 목소리: 강아지·고양이·염소·참새·닭·돌고래의 성도 단면과 울음, 사람과 다른 점. 화면의 동작은 src/app/zoo.ts
 import Base from "../layouts/Base.astro";
 import Icon from "./Icon.astro";
 import { tr, pathFor, type Lang } from "../i18n.ts";
@@ -14,6 +14,7 @@ const animals = [
   { id: "goat", name: L("염소", "Goat"), tip: L("성도 15 cm · 다문 입을 벌리며 떨리는 한 음", "15 cm vocal tract · one wobbling note as the mouth opens") },
   { id: "bird", name: L("참새", "Sparrow"), tip: L("울대에서 부리까지 3.5 cm · 소리는 가슴 속에서 나요", "3.5 cm from syrinx to beak · the sound starts down in the chest") },
   { id: "rooster", name: L("닭", "Rooster"), tip: L("울대에서 부리까지 19 cm · 대부분이 목을 타고 오르는 기관", "19 cm from syrinx to beak · most of it windpipe running up the neck") },
+  { id: "dolphin", name: L("돌고래", "Dolphin"), tip: L("소리 입술에서 숨구멍까지 2.5 cm · 목이 아니라 콧길에서 나는 소리", "2.5 cm from phonic lips to blowhole · a voice made in the nose, not the throat") },
 ] as const;
 
 /** 단면도 옆의 한 줄 소개(고른 동물의 것만 보인다) */
@@ -48,6 +49,12 @@ const briefs = [
     text: L("닭도 참새처럼 가슴 속 울대에서 소리를 내요. 다른 것은 그 위의 관이에요. 울대에서 부리 끝까지 19 cm쯤이고 그 대부분이 목을 타고 오르는 기관이에요. 막을 세게 맞붙여 떨어 배음이 많고, 길어서 울림이 촘촘한 관이 그 배음을 여럿 키워요. 그래서 휘파람이 아니라 나팔 소리가 나요.", "A rooster makes its sound in a syrinx deep in the chest, just like a sparrow. What differs is the tube above it: about 19 cm from syrinx to beak tip, most of it windpipe running up the neck. The membranes are pressed together hard, which makes plenty of overtones, and a long tube has closely spaced resonances that boost several of them at once. You hear a trumpet where the sparrow gives a whistle."),
     facts: [[L("울대 → 부리", "Syrinx → beak"), "19 cm"], [L("꼬끼오", "Crow"), L("약 800 Hz", "≈ 800 Hz")], [L("가장 센 소리", "Strongest part"), L("둘째 배음 1.6 kHz", "2nd overtone, 1.6 kHz")]],
   },
+  {
+    id: "dolphin",
+    title: L("목이 아니라 코로 내는 소리", "A voice made in the nose, not the throat"),
+    text: L("돌고래는 후두로 소리를 내지 않아요. 소리는 숨구멍 바로 아래, 콧길을 가로막은 한 쌍의 소리 입술에서 나요. 콧길에 가둔 공기가 입술을 밀어 떨게 하는 것은 성대와 같은 원리예요. 물속에서는 숨구멍을 닫고 그 떨림을 이마의 기름 덩이(멜론)에 실어 물로 내보내요. 여기서 계산하는 것은 숨구멍을 열고 물 밖으로 내는 소리예요. 그 짧은 길은 돋보기 속에 키워 그렸어요.", "A dolphin doesn't make its sounds in the larynx. They come from a pair of phonic lips set across the nasal passage, just under the blowhole. Air held in the passage pushes the lips into vibration, the same way breath drives vocal folds. Underwater the blowhole stays shut and the vibration is carried into the fatty melon in the forehead and out into the water. What is computed here is the sound made with the blowhole open, out in the air. That short path is drawn enlarged in the magnifier."),
+    facts: [[L("소리 입술 → 숨구멍", "Phonic lips → blowhole"), "2.5 cm"], [L("휘파람", "Whistle"), "5–13 kHz"], [L("딸깍", "Clicks"), L("1초에 14~110번", "14–110 per second")]],
+  },
 ] as const;
 
 /** 사람과 견준 몸 */
@@ -58,15 +65,16 @@ const rows = [
   [L("염소", "Goat"), "15 cm", "585 Hz", "300 Hz", L("성대", "Vocal folds")],
   [L("참새", "Sparrow"), "3.5 cm", "2,500 Hz", "2,800 Hz", L("울대의 막", "Syrinx membranes")],
   [L("닭", "Rooster"), "19 cm", "460 Hz", "600 Hz", L("울대의 막", "Syrinx membranes")],
+  [L("돌고래(물 밖에서)", "Dolphin (in air)"), "2.5 cm", "3,500 Hz", "8,000 Hz", L("콧길 속의 소리 입술", "Phonic lips in the nasal passage")],
 ];
 const ld = {
   "@type": "WebPage",
-  name: L("동물의 목소리 — 강아지·고양이·염소·참새·닭의 성도 단면", "Animal voices — vocal tract sections of a dog, a cat, a goat, a sparrow and a rooster"),
+  name: L("동물의 목소리 — 강아지·고양이·염소·참새·닭·돌고래의 성도 단면", "Animal voices — vocal tract sections of a dog, a cat, a goat, a sparrow, a rooster and a dolphin"),
   inLanguage: lang,
   isPartOf: { "@id": `${Astro.site!.href}#site` },
 };
 ---
-<Base lang={lang} title={L("동물의 목소리 — 강아지·고양이·염소·참새·닭의 성도 단면 | 숨", "Animal voices — a dog, a cat, a goat, a sparrow and a rooster in cross-section | Soom")} description={L("강아지·고양이·염소·참새·닭이 소리를 내는 몸을 단면도로 보고 들어요. 멍멍·야옹·그르릉·매애·짹짹·꼬끼오를 녹음 없이 숨 압력과 성대, 턱과 부리의 움직임만으로 물리 계산해 만들어요.", "See and hear how a dog, a cat, a goat, a sparrow and a rooster make sound, in cross-section. Woofs, meows, purrs, bleats, cheeps and crows are computed from breath pressure, vocal folds, jaw and beak alone, with no recordings.")} jsonld={ld}>
+<Base lang={lang} title={L("동물의 목소리 — 강아지·고양이·염소·참새·닭·돌고래의 성도 단면 | 숨", "Animal voices — a dog, a cat, a goat, a sparrow, a rooster and a dolphin in cross-section | Soom")} description={L("강아지·고양이·염소·참새·닭·돌고래가 소리를 내는 몸을 단면도로 보고 들어요. 멍멍·야옹·그르릉·매애·짹짹·꼬끼오와 돌고래의 휘파람을 녹음 없이 숨 압력과 성대, 턱과 부리의 움직임만으로 물리 계산해 만들어요.", "See and hear how a dog, a cat, a goat, a sparrow, a rooster and a dolphin make sound, in cross-section. Woofs, meows, purrs, bleats, cheeps, crows and dolphin whistles are computed from breath pressure, vocal folds, jaw and beak alone, with no recordings.")} jsonld={ld}>
   <section id="zoo" class="studio wrap-wide" aria-label={L("동물 스튜디오", "Animal studio")}>
     <div class="app zoo-app">
       <div class="toolbar has-fs">
@@ -101,10 +109,11 @@ const ld = {
               <button id="labels" class="icon-btn sm" type="button" aria-pressed="true" aria-label={L("이름표", "Labels")} data-tip={L("이름표 켜기 · 끄기", "Labels on · off")}><Icon name="tag" size={17} /></button>
             </div>
           </header>
-          <div class="mod-body"><canvas id="animal" role="img" aria-label={L("소리가 나는 곳에서 입(부리) 끝까지, 그 동물의 공기 길과 소리 압력", "That animal's airway and its sound pressure, from the sound source to the tip of the mouth or beak")}></canvas></div>
+          <div class="mod-body"><canvas id="animal" role="img" aria-label={L("소리가 나는 곳에서 입·부리·숨구멍까지, 그 동물의 공기 길과 소리 압력", "That animal's airway and its sound pressure, from the sound source to the mouth, beak or blowhole")}></canvas></div>
           <figcaption class="mod-foot">
             <span class="press-scale"><i aria-hidden="true"></i>{L("소리 압력 낮음 → 높음", "Sound pressure low → high")}</span>
-            <span class="foot-note">{L("울음 단추를 누르면 턱·혀·성대가 그 소리를 내는 대로 움직여요", "Press a call and the jaw, tongue and folds move the way they do to make it")}</span>
+            <span class="foot-note" data-except="dolphin">{L("울음 단추를 누르면 턱·혀·성대가 그 소리를 내는 대로 움직여요", "Press a call and the jaw, tongue and folds move the way they do to make it")}</span>
+            <span class="foot-note" data-animal="dolphin" hidden>{L("돋보기 속이 계산하는 공기 길이에요. 점선 물결은 물속 길을 보이는 그림이에요", "The magnifier holds the airway that is computed. The dashed ripples only illustrate the underwater path")}</span>
           </figcaption>
         </figure>
 
@@ -136,7 +145,8 @@ const ld = {
             <input id="zoo-say" type="text" maxlength="80" autocomplete="off" enterkeyhint="go" aria-label={L("시킬 말", "What to say")} />
             <button type="submit" class="btn"><Icon name="play" size={14} />{L("말하기", "Speak")}</button>
           </form>
-          <p class="hint zoo-note">{L("이때는 혀와 입술이 사람의 발음대로 움직여요. 실제 동물은 이렇게 못 해요. 혀를 그만큼 자유롭게 못 쓰고, 무엇보다 그럴 마음이 없어요.", "Here the tongue and lips move the way human speech needs. A real animal can't do this. Its tongue isn't that free, and more to the point, it has no intention of trying.")}</p>
+          <p class="hint zoo-note" data-except="dolphin">{L("이때는 혀와 입술이 사람의 발음대로 움직여요. 실제 동물은 이렇게 못 해요. 혀를 그만큼 자유롭게 못 쓰고, 무엇보다 그럴 마음이 없어요.", "Here the tongue and lips move the way human speech needs. A real animal can't do this. Its tongue isn't that free, and more to the point, it has no intention of trying.")}</p>
+          <p class="hint zoo-note" data-animal="dolphin" hidden>{L("이때는 콧길이 사람의 혀와 입술처럼 모양을 바꿔요. 실제 콧길에는 혀가 없어 이렇게 못 해요. 음이 관의 울림보다 한참 높아 모음은 묻히고, 말의 가락만 휘파람으로 남아요. 그래도 1965년의 한 실험에서 큰돌고래는 숨구멍으로 낸 소리로 사람 말의 마디 수와 길이를 따라 했어요.", "Here the nasal passage changes shape the way a human tongue and lips would. A real one has no tongue in it and can't. The pitch sits far above the tube's resonances, so the vowels are lost and only the melody of the sentence survives, as a whistle. Even so, in a 1965 experiment a bottlenose dolphin used sounds from its blowhole to match the number and length of the bursts in a person's speech.")}</p>
         </section>
 
         <div class="scopes zoo-scopes">
@@ -158,7 +168,7 @@ const ld = {
   <section class="zoo-hero wrap-wide" aria-labelledby="h-zoo">
     <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("동물의 목소리", "Animal voices")}</p>
     <h1 id="h-zoo">{L("멍멍, 야옹, 짹짹도 ", "Woof, meow and cheep, ")}<em>{L("공기", "made of air")}</em>{L("로 빚어요", "")}</h1>
-    <p class="lede">{L("사람의 머리에 동물 목소리를 얹지 않았어요. 강아지는 긴 주둥이로, 고양이는 작은 머리로, 염소는 떨리는 한 음으로, 참새는 가슴 속 울대로, 닭은 그 울대에 목만큼 긴 관을 달고 울어요. 그 몸을 그대로 그리고, 숨과 성대와 턱만 그 동물이 하듯 움직여 소리를 계산해요. 녹음한 울음은 한 조각도 없어요. 간식도 안 들었어요.", "We didn't paste animal voices onto a human head. A dog barks with a long muzzle, a cat calls with a small skull, a goat bleats one wobbling note, a sparrow sings from a syrinx deep in its chest, and a rooster crows from the same organ with a neck-long tube on top. Each body is drawn as it is, and the sound is computed by moving only the breath, the folds and the jaw the way that animal does. There isn't a single recorded call in here. No treats were involved either.")}</p>
+    <p class="lede">{L("사람의 머리에 동물 목소리를 얹지 않았어요. 강아지는 긴 주둥이로, 고양이는 작은 머리로, 염소는 떨리는 한 음으로, 참새는 가슴 속 울대로, 닭은 그 울대에 목만큼 긴 관을 달고 울어요. 돌고래는 목도 입도 쓰지 않고 콧속의 입술로 휘파람을 불어요. 그 몸을 그대로 그리고, 숨과 성대와 턱만 그 동물이 하듯 움직여 소리를 계산해요. 녹음한 울음은 한 조각도 없어요. 간식도 안 들었어요.", "We didn't paste animal voices onto a human head. A dog barks with a long muzzle, a cat calls with a small skull, a goat bleats one wobbling note, a sparrow sings from a syrinx deep in its chest, and a rooster crows from the same organ with a neck-long tube on top. A dolphin uses neither throat nor mouth, and whistles with a pair of lips inside its nose. Each body is drawn as it is, and the sound is computed by moving only the breath, the folds and the jaw the way that animal does. There isn't a single recorded call in here. No treats were involved either.")}</p>
   </section>
 
   <div class="wrap zoo-doc">
@@ -221,14 +231,27 @@ const ld = {
       </ul>
       <p><a href="#rooster" data-go-animal="rooster">{L("닭의 단면도 보기", "See the rooster in section")} ↑</a></p>
 
+      <h2 id="about-dolphin">{L("돌고래: 콧속의 입술로 부는 휘파람", "Dolphin: whistling with lips inside the nose")}</h2>
+      <p>{L("돌고래의 콧구멍은 머리 꼭대기로 옮겨 가 숨구멍이 되었어요. 후두는 대롱처럼 길게 자라 코 쪽으로 꽂혀 있어서, 숨길이 허파에서 숨구멍까지 곧장 이어지고 입과는 만나지 않아요. 입에 물과 먹이를 문 채로 숨길을 따로 쓸 수 있어요. 소리도 후두가 아니라 이 숨길의 끝, 숨구멍 바로 아래에서 나요. 콧길을 앞뒤에서 가로막은 한 쌍의 소리 입술이 있고, 입술마다 길쭉한 기름주머니가 하나씩 들어 있어요.", "A dolphin's nostrils have migrated to the top of its head and become the blowhole. The larynx has grown into a long spout that plugs up into the nasal side, so the airway runs straight from the lungs to the blowhole and never meets the mouth. A dolphin can hold water and food in its mouth and still use the airway on its own. Its sounds don't come from the larynx either, but from the far end of this airway, just under the blowhole. A pair of phonic lips closes the nasal passage from front and back, and each lip holds an elongated body of fat.")}</p>
+      <p>{L("돌고래는 콧길에 공기를 가두고 눌러 이 입술 사이로 밀어 올려요. 입술이 벌어졌다 닫히기를 되풀이하는 것은 사람의 성대와 같은 원리예요. 휘파람이라고 부르지만 바람이 내는 소리가 아니에요. 헬륨을 섞은 공기를 마신 돌고래의 휘파람은 음높이가 그대로였어요. 관에 든 공기의 울림이 음을 정한다면 올라갔을 거예요. 2023년에는 돌고래가 사람처럼 떨림의 방식(성구)을 바꿔 쓴다는 연구가 나왔어요. 먹이를 찾는 클릭은 사람의 보컬 프라이에, 휘파람은 가성에 해당해요.", "A dolphin traps air in the nasal passage, pressurises it and drives it up between these lips. They open and shut over and over, the same principle as human vocal folds. We call the result a whistle, but it isn't made by rushing air. When a dolphin breathed a helium mixture, the pitch of its whistles stayed where it was. Had the resonance of the air in a tube been setting the note, it would have gone up. In 2023 a study showed that dolphins switch between modes of vibration, registers, as people do. Their hunting clicks correspond to human vocal fry, their whistles to falsetto.")}</p>
+      <p>{L("물속에서는 숨구멍을 닫아요. 입술의 떨림은 앞쪽 기름주머니를 지나 이마의 멜론으로 들어가요. 멜론은 속으로 갈수록 소리가 느리게 지나가는 기름 덩이라, 머리뼈와 공기주머니가 되비춘 소리와 함께 떨림을 앞으로 모아 물로 내보내는 데 한몫한다고 봐요. 입술을 지난 공기는 위쪽 공기주머니에 모였다가 되돌아가 다시 쓰여요. 숨을 내쉬지 않고도 소리를 낼 수 있는 까닭이에요.", "Underwater the blowhole is shut. The vibration of the lips passes through the fat body in the front lip and on into the melon in the forehead. The melon is a mass of fat in which sound travels more slowly toward the core, and together with reflections from the skull and the air sacs it is thought to help gather the vibration forward and send it into the water. The air that has passed the lips collects in a sac above them and is shunted back to be used again, which is how a dolphin can make sound without breathing out.")}</p>
+      <p>{L("돌고래는 물 밖에서 숨구멍을 열고도 소리를 내요. 1965년의 한 실험에서 큰돌고래는 그렇게 낸 소리로 사람이 낸 소리 마디의 수와 길이를 따라 했어요. 이 페이지가 계산하는 것이 그 소리예요. 소리 입술에서 숨구멍까지의 짧은 공기 길을 관으로 삼고, 숨구멍을 여닫아요. 단면도는 머리 전체를 줄여 그리고 그 길만 돋보기로 키웠어요. 그림에는 소리와 상관없는 것도 있어요. 뇌는 크고 주름이 잦은데 냄새를 맡는 후각망울이 없어요. 목뼈 일곱 개는 얇게 눌려 있고, 이는 위아래 모두 같은 원뿔 꼴이에요.", "A dolphin also makes sound in air, with the blowhole open. In a 1965 experiment a bottlenose dolphin used such sounds to match the number and length of the bursts in a person's voice. That is the sound this page computes. The short airway from the phonic lips to the blowhole serves as the tube, and the blowhole opens and closes. The section draws the whole head at reduced scale and enlarges just that path in a magnifier. Some of what's drawn has nothing to do with sound. The brain is large and densely folded, but has no olfactory bulbs for smell. The seven neck vertebrae are squashed thin, and the teeth are all the same cone, top and bottom.")}</p>
+      <ul>
+        <li><b>{L("휘이익", "Whistle")}</b>: {L("한 번의 숨에 5 kHz에서 13 kHz 가까이 솟았다 내려오는 고리 둘이에요. 얇게 늘여 가장자리만 떠는 떨림(가성)이라 배음이 약하고 맑아요. 음이 관의 첫 울림(3.5 kHz)보다 한참 높아서 관은 거의 따라 울지 않아요. 돋보기 속의 공기 길이 다른 동물만큼 빛나지 않는 까닭이에요. 음높이를 화면 위의 '첫 울림' 값까지 내려 보면 관이 환해져요. 큰돌고래는 저마다 다른 가락의 휘파람을 제 이름처럼 써요. 이 가락은 여기서 지은 거예요.", "Two loops in one breath, swooping from 5 kHz up toward 13 kHz and back. The lips are stretched thin so only their edges vibrate (falsetto), which keeps the overtones weak and the tone clear. The note sits far above the tube's first resonance (3.5 kHz), so the tube hardly rings along with it. That's why the airway in the magnifier doesn't glow the way it does in the other animals. Slide the pitch down to the 1st resonance shown in the readout and the tube lights up. Every bottlenose dolphin has a whistle with a contour of its own that it uses like a name. This contour was made up here.")}</li>
+        <li><b>{L("딸깍딸깍", "Clicks")}</b>: {L("소리 입술을 꽉 맞붙여 두고 천분의 3초씩만 놓아요. 처음에는 1초에 14번, 끝에는 100번 넘게 빨라져요. 먹이에 다가갈수록 메아리가 빨리 돌아오니 클릭도 촘촘해지는 것을 따랐어요. 실제 클릭은 십만분의 몇 초짜리이고 힘의 대부분이 100 kHz 위에 실려 있어 사람 귀에는 일부만 들려요. 여기서는 잘 들리도록 훨씬 길고 낮게 냈어요.", "The phonic lips are held tightly together and let go for just three thousandths of a second at a time. The train starts at 14 clicks a second and ends past 100. That follows what happens as a dolphin closes on its prey: the echoes return sooner, so the clicks come closer together. A real click lasts a few hundred-thousandths of a second and carries most of its energy above 100 kHz, so we hear only a fraction of it. Here it's made far longer and lower so that you hear it plainly.")}</li>
+        <li><b>{L("깩깩", "Squawk")}</b>: {L("맥박이 1초에 400~750번 이어지면 클릭 하나하나가 아니라 거친 한 소리로 들려요. 세게 닫히는 떨림에 거칠기를 넣었어요. 다투거나 들떴을 때 내는 소리예요.", "Run the pulses together at 400 to 750 a second and you no longer hear separate clicks but one harsh sound. It's a firmly closing vibration with roughness added, the kind of sound heard in squabbles and excitement.")}</li>
+      </ul>
+      <p><a href="#dolphin" data-go-animal="dolphin">{L("돌고래의 단면도 보기", "See the dolphin in section")} ↑</a></p>
+
       <h2 id="model">{L("이 모형이 하는 것과 못 하는 것", "What this model does and doesn't do")}</h2>
       <ul>
         <li>{L("소리는 사람 목소리와 같은 엔진이 계산해요. 폐의 압력, 성대 사이로 흐르는 공기, 관을 오가는 파동을 풀어요. 동물마다 관의 길이를 맞추고, 숨·성대·턱·혀를 그 동물이 하듯 움직여요.", "The sound comes from the same engine as the human voice. It solves for lung pressure, the air flowing between the folds, and the waves travelling along the tube. For each animal the tube is set to the right length, and the breath, folds, jaw and tongue are moved the way that animal moves them.")}</li>
-        <li>{L("고양이와 참새의 몸은 엔진의 격자보다 작아요. 파동 방정식은 크기를 가리지 않으니, 두 배·네 배 큰 몸을 그만큼 빨리 돌려 계산해요. 길이를 반으로 줄인 몸은 원래 소리를 두 배 빨리 돌린 소리를 내요.", "A cat and a sparrow are smaller than the engine's grid. The wave equation doesn't care about size, so we compute a body two or four times larger, running that many times faster. A body half as long makes exactly the sound of the original played at double speed.")}</li>
+        <li>{L("고양이와 참새의 몸, 돌고래의 콧길은 엔진의 격자보다 작아요. 파동 방정식은 크기를 가리지 않으니, 두 배·네 배 큰 몸을 그만큼 빨리 돌려 계산해요. 길이를 반으로 줄인 몸은 원래 소리를 두 배 빨리 돌린 소리를 내요.", "A cat, a sparrow and a dolphin's nasal passage are smaller than the engine's grid. The wave equation doesn't care about size, so we compute a body two or four times larger, running that many times faster. A body half as long makes exactly the sound of the original played at double speed.")}</li>
         <li>{L("관의 모양은 사람 성도에서 가져온 조음 값(혀의 자리와 높이, 입술, 여린입천장)으로 정해요. 단면도는 그 값을 그 동물의 몸에 옮겨 그린 거예요. 공기 길의 넓이는 엔진 값 그대로지만, 머리뼈와 근육은 해부 그림을 참고한 그림이에요.", "The tube's shape is set by articulation values borrowed from the human tract: tongue place and height, lips, soft palate. The section maps those values onto the animal's body. The width of the airway is exactly the engine's, but the skull and muscles are an illustration drawn from anatomical figures.")}</li>
         <li>{L("참새의 울대는 재료가 둘인데 여기서는 하나예요. 얇게 늘여 가장자리만 떠는 성대(사람의 두성)가 울대의 막을 대신해요. 목구멍의 부피를 바꾸는 움직임은 없고 부리만 벌려요.", "A sparrow's syrinx has two sources. Here there's one. Folds stretched thin so that only their edges vibrate (head voice, in a person) stand in for the syrinx membranes. The throat doesn't change volume. Only the beak opens.")}</li>
         <li>{L("그르릉은 후두 근육이 성대를 여닫는 쪽으로 만들었어요. 들숨에는 떨지 않아요.", "The purr is built on the laryngeal muscles gating the folds. It doesn't sound on the in-breath.")}</li>
         <li>{L("염소와 닭의 몸 길이는 머리뼈와 목 길이에서 어림한 값이에요. 매애의 떨림(1초에 열 번, ±5%)은 어림해 맞춘 값이지, 논문에서 가져온 수치가 아니에요. 꼬끼오의 음높이·마디 길이·배음의 세기는 위키미디어 공용에 있는 수탉 세 마리의 녹음을 재서 맞췄어요. 닭의 울대 막은 높은 음까지 꽉 닫히며 떠는 성대(사람의 흉성)가 대신해요. 염소의 목과 입안 그림은 개의 것을 바탕으로 얼굴과 뿔, 이를 고쳐 그렸어요.", "The goat's and the rooster's tube lengths are estimates from skull and neck length. The bleat's quaver (ten a second, ±5%) is a rough setting, not a published measurement. The crow's pitch, syllable lengths and overtone balance were matched to measurements of three rooster recordings on Wikimedia Commons. The rooster's syrinx membranes are played by folds that keep closing firmly up to high notes (chest voice, in a person). The drawing of the goat's throat and mouth starts from the dog's, with the face, horn and teeth redrawn.")}</li>
+        <li>{L("돌고래의 관 길이(소리 입술에서 숨구멍까지 2.5 cm)는 해부 그림에 견준 어림이지 잰 값이 아니에요. 계산하는 것은 숨구멍을 연 채 공기 중으로 내는 소리뿐이에요. 물속에서 떨림이 멜론을 지나 물로 나가는 길은 계산하지 않아요. 단면도의 점선 물결은 그 길을 보이는 그림이에요. 소리 입술은 좌우 콧길에 한 쌍씩 두 벌인데 여기서는 한 벌이에요. 큰돌고래가 클릭은 오른쪽으로, 휘파람은 왼쪽으로 낸다는 측정이 있어요. 관의 모양은 사람의 조음 값에서 왔고, 숨구멍을 여는 정도만 바꿔요. 클릭은 그르릉처럼 입술의 긴장을 여닫아 만들어요. 실제로는 한 번 열렸다 닫히는 소리인데 여기서는 두세 번 떨고, 수십 배 길고 훨씬 낮아요. 휘파람의 가락과 깩깩의 맥박 수는 녹음을 재서 맞춘 것이 아니라 여기서 지은 값이에요.", "The dolphin's tube length (2.5 cm from phonic lips to blowhole) is an estimate judged against anatomical figures, not a measurement. Only the sound made in air, with the blowhole open, is computed. The path the vibration takes underwater, through the melon and into the water, is not. The dashed ripples in the section are there to show that path. There are two sets of phonic lips, a pair in each nasal passage, and here there is one. Measurements suggest bottlenose dolphins click on the right side and whistle on the left. The tube's shape comes from human articulation values, and only the blowhole opening is varied. Clicks are made, like the purr, by gating the tension of the lips. A real click is a single opening and closing. Here the lips vibrate two or three times, and the click is tens of times longer and far lower. The whistle contour and the squawk's pulse rates are not matched to recordings. They were made up here.")}</li>
       </ul>
 
       <h2 id="refs">{L("참고 문헌", "References")}</h2>
@@ -243,6 +266,14 @@ const ld = {
         <li>Suthers, R. A. (1990). Contributions to birdsong from the left and right sides of the intact syrinx. <i>Nature</i>, 347, 473–477.</li>
         <li>Westneat, M. W., Long, J. H., Hoese, W., &amp; Nowicki, S. (1993). Kinematics of birdsong: functional correlation of cranial movements and acoustic features in sparrows. <i>Journal of Experimental Biology</i>, 182, 147–171.</li>
         <li>Riede, T., Suthers, R. A., Fletcher, N. H., &amp; Blevins, W. E. (2006). Songbirds tune their vocal tract to the fundamental frequency of their song. <i>PNAS</i>, 103, 5543–5548.</li>
+        <li>Cranford, T. W., Amundin, M., &amp; Norris, K. S. (1996). Functional morphology and homology in the odontocete nasal complex: implications for sound generation. <i>Journal of Morphology</i>, 228, 223–285.</li>
+        <li>Madsen, P. T., Jensen, F. H., Carder, D., &amp; Ridgway, S. (2012). Dolphin whistles: a functional misnomer revealed by heliox breathing. <i>Biology Letters</i>, 8, 211–213.</li>
+        <li>Madsen, P. T., Lammers, M., Wisniewska, D., &amp; Beedholm, K. (2013). Nasal sound production in echolocating delphinids (<i>Tursiops truncatus</i> and <i>Pseudorca crassidens</i>) is dynamic, but unilateral: clicking on the right side and whistling on the left side. <i>Journal of Experimental Biology</i>, 216, 4091–4102.</li>
+        <li>Madsen, P. T., Siebert, U., &amp; Elemans, C. P. H. (2023). Toothed whales use distinct vocal registers for echolocation and communication. <i>Science</i>, 379, 928–933.</li>
+        <li>Norris, K. S., &amp; Harvey, G. W. (1974). Sound transmission in the porpoise head. <i>Journal of the Acoustical Society of America</i>, 56, 659–664.</li>
+        <li>Au, W. W. L. (1993). <i>The Sonar of Dolphins</i>. Springer.</li>
+        <li>Janik, V. M., &amp; Sayigh, L. S. (2013). Communication in bottlenose dolphins: 50 years of signature whistle research. <i>Journal of Comparative Physiology A</i>, 199, 479–489.</li>
+        <li>Lilly, J. C. (1965). Vocal mimicry in <i>Tursiops</i>: ability to match numbers and durations of human vocal bursts. <i>Science</i>, 147, 300–301.</li>
       </ul>
       <p class="back"><a class="btn" href={P("/")}><Icon name="chevronLeft" size={15} />{L("사람 목소리 스튜디오로", "Back to the human voice studio")}</a> <a class="btn ghost" href={P("/how/")}><Icon name="book" size={15} />{L("계산 원리 읽기", "Read how it's computed")}</a></p>
     </article>

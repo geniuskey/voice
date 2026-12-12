@@ -213,6 +213,55 @@ test("꼬꼬꼬는 다섯 번, 꼬꼬댁은 꼬 셋 뒤에 높이 솟는다", ()
   assert.ok(Math.max(...late) > 650, `댁 ${Math.round(Math.max(...late))} Hz`);
 });
 
+test("휘이익: 한 번의 숨에 5–13 kHz를 두 번 오르내리고, 가장 센 소리는 그 음 자체다", () => {
+  const { out, an, dur } = call("whistle");
+  const f = voiced(an);
+  assert.ok(Math.min(...f) > 4800 && Math.max(...f) > 12000 && Math.max(...f) < 13500, `음높이 ${Math.round(Math.min(...f))}–${Math.round(Math.max(...f))} Hz`);
+  // 고리 둘: 10 kHz 위로 두 번 올라간다
+  let loops = 0;
+  for (let i = 1; i < f.length; i++) if (f[i] > 10000 && f[i - 1] <= 10000) loops++;
+  assert.equal(loops, 2);
+  assert.equal(bursts(out, dur, 0.02).n, 1, "숨을 끊지 않는다");
+  // 엔진이 받은 음높이 그대로 나온다(4배 빨리 도는 몸의 2–3 kHz). 얇은 가장자리만 떨어 배음은 약하다
+  for (const t of [0.2, 0.75]) {
+    const f0 = an[Math.round((t * SR) / BLOCK)].folds.f0;
+    const all = peak(out, t, 1000, 22000, 1024), h1 = peak(out, t, f0 * 0.9, f0 * 1.1, 1024), h2 = peak(out, t, f0 * 1.8, f0 * 2.2, 1024);
+    assert.ok(Math.abs(all.hz / f0 - 1) < 0.08, `${t}초: ${Math.round(f0)} Hz를 불렀는데 가장 센 소리는 ${Math.round(all.hz)} Hz`);
+    assert.ok(h1.db - h2.db > 6, `${t}초: 기음 ${h1.db.toFixed(1)} dB, 둘째 배음 ${h2.db.toFixed(1)} dB`);
+  }
+});
+
+test("딸깍딸깍: 짧은 클릭이 하나씩 떨어져 나고, 갈수록 빨라진다", () => {
+  const { out, dur } = call("sonar");
+  // 0.5 ms 크기 윤곽에서 클릭이 시작하는 때
+  const hop = 0.0005, env = Array.from({ length: Math.floor(dur / hop) }, (_, i) => rms(out, i * hop, (i + 1) * hop));
+  const top = Math.max(...env), on: number[] = [], len: number[] = [];
+  for (let i = 1, quiet = 99; i < env.length; i++) {
+    if (env[i] > top * 0.25) { if (quiet >= 4) { on.push(i * hop); len.push(0); } len[len.length - 1] = i * hop - on[on.length - 1] + hop; quiet = 0; }
+    else quiet++;
+  }
+  const gaps = on.slice(1).map((t, i) => t - on[i]);
+  const early = gaps.filter((_, i) => on[i] < 0.6), late = gaps.filter((_, i) => on[i] > 1.9);
+  const mean = (a: number[]) => a.reduce((p, q) => p + q, 0) / a.length;
+  assert.ok(on.length > 60 && on.length < 110, `클릭 ${on.length}번`);
+  assert.ok(Math.abs(mean(early) - 0.071) < 0.006, `처음에는 ${(mean(early) * 1000).toFixed(1)} ms마다`);
+  assert.ok(mean(late) < 0.012 && mean(late) > 0.007, `끝에는 ${(mean(late) * 1000).toFixed(1)} ms마다`);
+  assert.ok(Math.max(...len) < 0.007, `가장 긴 클릭 ${(Math.max(...len) * 1000).toFixed(1)} ms`);
+  // 느린 구간에서는 클릭 사이가 조용하다
+  for (const t of on.filter((x) => x < 0.6)) assert.ok(rms(out, t + 0.02, t + 0.05) < top * 0.02, `${t.toFixed(3)}초 뒤가 조용하지 않다`);
+});
+
+test("깩깩: 세 번, 1초에 수백 번 뛰는 거친 맥박(휘파람보다 한참 낮다)", () => {
+  const { out, an, dur } = call("squawk");
+  assert.equal(bursts(out, dur, 0.03).n, 3);
+  const f = an.filter((a) => a.vibAmp > 0.1 && a.params.breath > 0.5).map((a) => a.folds.f0);
+  assert.ok(Math.min(...f) > 250 && Math.max(...f) < 900, `맥박 ${Math.round(Math.min(...f))}–${Math.round(Math.max(...f))} Hz`);
+  // 세게 닫히는 떨림이라 배음이 많다: 관의 첫 울림(3.5 kHz 언저리)이 기음보다 세다
+  const t = 0.2, f0 = an[Math.round((t * SR) / BLOCK)].folds.f0;
+  const h1 = peak(out, t, f0 * 0.8, f0 * 1.25), res = peak(out, t, 2500, 4500);
+  assert.ok(res.db > h1.db, `기음 ${h1.db.toFixed(1)} dB, 울림 ${res.hz.toFixed(0)} Hz ${res.db.toFixed(1)} dB`);
+});
+
 test("동물의 몸으로도 사람 말을 한다", () => {
   for (const v of VOICES.filter((x) => x.animal)) {
     const plan = planSpeech(parseText("안녕하세요.").phrases, speakOptions(v));

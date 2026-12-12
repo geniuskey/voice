@@ -833,6 +833,9 @@ html.sim-full .app { min-height: 100dvh; border: 0; border-radius: 0; box-shadow
   .m-tract .mod-head { min-height: 40px; padding: 6px 8px 4px 12px; }
   .m-tract .mod-body { height: min(34svh, 300px); margin: 0 8px 8px; }
   .voices { mask-image: linear-gradient(90deg, #000 86%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); }
+  .voices[data-scroll="mid"] { mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); }
+  .voices[data-scroll="end"] { mask-image: linear-gradient(90deg, transparent, #000 14%); -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%); }
+  .voices[data-scroll="none"] { mask-image: none; -webkit-mask-image: none; }
   .mod-body { margin: 0 10px 10px; }
   .mod-head { padding-left: 12px; }
   .pane { padding: 14px 14px 20px; }

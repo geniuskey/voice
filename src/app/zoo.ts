@@ -1,4 +1,4 @@
-// 동물 페이지: 강아지·고양이·염소·참새·닭의 몸으로 바꾸고, 그 동물의 단면도에서 울음을 듣고 직접 움직여 본다.
+// 동물 페이지: 강아지·고양이·염소·참새·닭·돌고래의 몸으로 바꾸고, 그 동물의 단면도에서 울음을 듣고 직접 움직여 본다.
 // 엔진과 재생은 스튜디오와 같은 것(studio.ts)을 쓰고, 화면만 동물 기준으로 따로 꾸민다.
 import { MAX_NOSE, MAX_SECTIONS, TIP_OFF, bodyParams, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type ParamKey, type Params } from "../engine/model.ts";
 import type { Keyframe } from "../engine/core.ts";
@@ -21,7 +21,9 @@ import { track, trackOnce } from "./track.ts";
 import { L } from "../i18n.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const IDS: AnimalId[] = ["dog", "cat", "goat", "bird", "rooster"];
+const IDS: AnimalId[] = ["dog", "cat", "goat", "bird", "rooster", "dolphin"];
+/** 혀가 관의 모양을 바꾸는 동물(돌고래의 관은 콧길이라 혀가 없다) */
+const TONGUED: AnimalId[] = ["dog", "cat", "goat", "bird", "rooster"];
 /** 새: 성대 대신 울대, 턱 대신 부리 */
 const isBird = (id: AnimalId) => id === "bird" || id === "rooster";
 
@@ -33,6 +35,8 @@ interface Body {
   fmax: number;
   /** 사람 말을 시킬 때의 한마디 */
   say: string;
+  /** 그림의 제목(적지 않으면 '성도 단면') */
+  title?: string;
 }
 const BODIES: Record<AnimalId, Body> = {
   dog: { rest: { ...shapeOf("ə"), lips: 0.22, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [70, 1400], fmax: 6000, say: L("간식 주세요.", "Treats, please.") },
@@ -40,6 +44,8 @@ const BODIES: Record<AnimalId, Body> = {
   goat: { rest: { ...shapeOf("ə"), lips: 0.18, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [80, 1100], fmax: 5000, say: L("그 종이 다 읽었으면 저 주세요.", "If you're done with that paper, I'll take it.") },
   bird: { rest: { ...shapeOf("ə"), tongueD: 1.3, lips: 0.2, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [1200, 6000], fmax: 10000, say: L("안녕하세요.", "Hello there.") },
   rooster: { rest: { ...shapeOf("ə"), tongueD: 1.25, lips: 0.2, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [150, 1100], fmax: 5000, say: L("일어나세요. 아침이에요.", "Wake up. It's morning.") },
+  // 돌고래: 관은 소리 입술에서 숨구멍까지. 숨구멍은 조금 열어 둔다(더 닫으면 8 kHz의 휘파람이 다른 동물의 쉬는 자세보다 한참 여리다)
+  dolphin: { rest: { ...shapeOf("ə"), lips: 0.3, round: 0, velum: 0, tipDia: TIP_OFF }, pitch: [160, 16000], fmax: 20000, say: L("물고기 고마웠어요.", "Thanks for all the fish."), title: L("돌고래의 머리 단면", "Dolphin: head section") },
 };
 
 let animal: AnimalId = "dog";
@@ -108,15 +114,15 @@ interface Ctl {
 }
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const CTLS: Ctl[] = [
-  { key: "pitch", name: L("음높이", "Pitch"), hint: { dog: L("성대가 1초에 떨리는 횟수. 으르렁은 100 Hz, 짖음은 450 Hz 언저리예요", "How often the folds vibrate each second. A growl sits near 100 Hz, a bark near 450 Hz"), cat: L("성대가 1초에 떨리는 횟수. 야옹은 500~800 Hz를 오르내려요", "How often the folds vibrate each second. A meow glides between 500 and 800 Hz"), goat: L("성대가 1초에 떨리는 횟수. 매애는 300 Hz 언저리에서 떨려요", "How often the folds vibrate each second. A bleat wobbles around 300 Hz"), bird: L("울대의 막이 1초에 떨리는 횟수. 참새는 2~5 kHz에서 울어요", "How often the syrinx membranes vibrate each second. A sparrow calls at 2–5 kHz"), rooster: L("울대의 막이 1초에 떨리는 횟수. 꼬끼오는 800 Hz 언저리에서 버텨요", "How often the syrinx membranes vibrate each second. A crow sits near 800 Hz") }, min: 70, max: 1400, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
-  { key: "breathLevel", name: L("숨의 세기", "Breath"), hint: L("허파(새는 공기주머니)가 미는 압력. 셀수록 소리가 커요", "Pressure from the lungs (air sacs, for the bird). More pressure, more sound"), min: 0.1, max: 1, fmt: pct },
-  { key: "lips", name: { dog: L("입 벌리기", "Jaw opening"), bird: L("부리 벌리기", "Beak gape") }, hint: { dog: L("아래턱이 내려가는 만큼. 벌릴수록 울림이 높아져 소리가 밝아요", "How far the jaw drops. The wider it opens, the higher the resonances and the brighter the sound"), cat: L("야옹의 '아'는 입을 가장 크게 벌린 순간이에요", "The 'a' of a meow is the moment the mouth is widest"), goat: L("매애의 '애'는 입을 옆으로 크게 벌린 소리예요. 다물면 '음'이 돼요", "The 'aa' of a bleat is the mouth stretched wide. Shut it and you get 'mm'"), bird: L("새는 높은 음일수록 부리를 크게 벌려 관의 울림을 그 음에 맞춰요", "Birds open the beak wider for higher notes, keeping the tube's resonance on the note"), rooster: L("꼬끼오는 부리를 활짝 벌려요. 꼬꼬꼬는 거의 다문 채 내요", "A crow is sung with the beak wide open. Clucks come out with it almost shut") }, min: 0, max: 1, fmt: pct },
-  { key: "tongueUp", name: L("혀 올리기", "Tongue height"), hint: L("혀를 입천장 쪽으로 올리면 그 자리가 좁아져요. 끝까지 올리면 바람 소리가 나요", "Raise the tongue toward the palate and the passage narrows there. All the way up, it turns to hiss"), min: 0, max: 1, fmt: pct },
+  { key: "pitch", name: L("음높이", "Pitch"), hint: { dog: L("성대가 1초에 떨리는 횟수. 으르렁은 100 Hz, 짖음은 450 Hz 언저리예요", "How often the folds vibrate each second. A growl sits near 100 Hz, a bark near 450 Hz"), cat: L("성대가 1초에 떨리는 횟수. 야옹은 500~800 Hz를 오르내려요", "How often the folds vibrate each second. A meow glides between 500 and 800 Hz"), goat: L("성대가 1초에 떨리는 횟수. 매애는 300 Hz 언저리에서 떨려요", "How often the folds vibrate each second. A bleat wobbles around 300 Hz"), bird: L("울대의 막이 1초에 떨리는 횟수. 참새는 2~5 kHz에서 울어요", "How often the syrinx membranes vibrate each second. A sparrow calls at 2–5 kHz"), rooster: L("울대의 막이 1초에 떨리는 횟수. 꼬끼오는 800 Hz 언저리에서 버텨요", "How often the syrinx membranes vibrate each second. A crow sits near 800 Hz"), dolphin: L("소리 입술이 1초에 열렸다 닫히는 횟수. 휘파람은 5~13 kHz, 깩깩은 수백 Hz예요", "How often the phonic lips open and shut each second. A whistle runs at 5–13 kHz, a squawk at a few hundred Hz") }, min: 70, max: 1400, log: true, fmt: (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)} kHz` : `${Math.round(v)} Hz`) + ` · ${noteName(Math.round(hzToMidi(v)))}` },
+  { key: "breathLevel", name: L("숨의 세기", "Breath"), hint: { dog: L("허파가 미는 압력. 셀수록 소리가 커요", "Pressure from the lungs. More pressure, more sound"), bird: L("공기주머니가 미는 압력. 셀수록 소리가 커요", "Pressure from the air sacs. More pressure, more sound"), dolphin: L("콧길에 가둔 공기가 소리 입술을 미는 압력. 셀수록 소리가 커요", "Pressure of the air held in the nasal passage, pushing on the phonic lips. More pressure, more sound") }, min: 0.1, max: 1, fmt: pct },
+  { key: "lips", name: { dog: L("입 벌리기", "Jaw opening"), bird: L("부리 벌리기", "Beak gape"), dolphin: L("숨구멍 열기", "Blowhole opening") }, hint: { dog: L("아래턱이 내려가는 만큼. 벌릴수록 울림이 높아져 소리가 밝아요", "How far the jaw drops. The wider it opens, the higher the resonances and the brighter the sound"), cat: L("야옹의 '아'는 입을 가장 크게 벌린 순간이에요", "The 'a' of a meow is the moment the mouth is widest"), goat: L("매애의 '애'는 입을 옆으로 크게 벌린 소리예요. 다물면 '음'이 돼요", "The 'aa' of a bleat is the mouth stretched wide. Shut it and you get 'mm'"), bird: L("새는 높은 음일수록 부리를 크게 벌려 관의 울림을 그 음에 맞춰요", "Birds open the beak wider for higher notes, keeping the tube's resonance on the note"), rooster: L("꼬끼오는 부리를 활짝 벌려요. 꼬꼬꼬는 거의 다문 채 내요", "A crow is sung with the beak wide open. Clucks come out with it almost shut"), dolphin: L("숨구멍을 여는 만큼. 물 밖에서 소리를 낼 때 돌고래는 숨구멍의 크기와 꼴을 바꿔 소리를 다듬어요", "How far the blowhole opens. Making sound in air, a dolphin shapes it by changing the size and form of the blowhole") }, min: 0, max: 1, fmt: pct },
+  { key: "tongueUp", name: L("혀 올리기", "Tongue height"), hint: L("혀를 입천장 쪽으로 올리면 그 자리가 좁아져요. 끝까지 올리면 바람 소리가 나요", "Raise the tongue toward the palate and the passage narrows there. All the way up, it turns to hiss"), min: 0, max: 1, only: TONGUED, fmt: pct },
   { key: "tongueX", name: L("혀의 자리", "Tongue place"), hint: L("좁히는 곳을 목구멍 쪽(왼쪽)에서 앞니 쪽(오른쪽)으로 옮겨요", "Moves the narrow spot from the throat (left) to the front teeth (right)"), min: 0.2, max: 0.82, only: ["dog", "cat", "goat"], fmt: (v) => (v < 0.4 ? L("목구멍 쪽", "Throat") : v < 0.62 ? L("가운데", "Middle") : L("앞쪽", "Front")) },
   { key: "round", name: L("입술 내밀기", "Lip rounding"), hint: L("하울링할 때처럼 입술을 모아 내밀면 관이 길어지고 울림이 내려가요", "Push the lips forward, as in a howl, and the tube gets longer and the resonances drop"), min: 0, max: 1, only: ["dog", "cat", "goat"], fmt: pct },
   { key: "velum", name: L("코로 내기", "Through the nose"), hint: L("여린입천장을 내려 코로 가는 문을 열어요. 낑낑과 야옹의 첫머리가 코 소리예요", "Lowers the soft palate to open the way to the nose. A whine, and the start of a meow, come out this way"), min: 0, max: 1, only: ["dog", "cat", "goat"], fmt: pct },
-  { key: "tension", name: { dog: L("성대 조이기", "Fold tension"), bird: L("막 조이기", "Membrane tension") }, hint: L("느슨하면 부드럽고, 조이면 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요", "Loose is soft, tight is sharp. Squeeze all the way and they lock shut and stop vibrating"), min: 0, max: 1, fmt: pct },
-  { key: "rough", name: L("거칠기", "Roughness"), hint: L("떨림이 고르지 않은 정도. 짖음과 으르렁이 거칠게 들리는 까닭이에요", "How uneven the vibration is. This is what makes a bark or a growl sound harsh"), min: 0, max: 1, fmt: pct },
+  { key: "tension", name: { dog: L("성대 조이기", "Fold tension"), bird: L("막 조이기", "Membrane tension"), dolphin: L("소리 입술 조이기", "Lip tension") }, hint: L("느슨하면 부드럽고, 조이면 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요", "Loose is soft, tight is sharp. Squeeze all the way and they lock shut and stop vibrating"), min: 0, max: 1, fmt: pct },
+  { key: "rough", name: L("거칠기", "Roughness"), hint: { dog: L("떨림이 고르지 않은 정도. 짖음과 으르렁이 거칠게 들리는 까닭이에요", "How uneven the vibration is. This is what makes a bark or a growl sound harsh"), bird: L("떨림이 고르지 않은 정도. 높일수록 맑은 소리가 거칠어져요", "How uneven the vibration is. Raise it and a clear note turns harsh"), dolphin: L("떨림이 고르지 않은 정도. 깩깩 소리가 거칠게 들리는 까닭이에요", "How uneven the vibration is. This is what makes a squawk sound harsh") }, min: 0, max: 1, fmt: pct },
 ];
 const pick = <T,>(v: T | Per<T>): T => (v !== null && typeof v === "object" && "dog" in (v as object) ? (v as Per<T>)[animal] ?? (v as Per<T>)[isBird(animal) ? "bird" : "dog"] : (v as T));
 const STEPS = 400;
@@ -196,6 +202,19 @@ export function bootZoo() {
   const spectrum = new SpectrumView($<HTMLCanvasElement>("spectrum"));
   const spectro = new SpectrogramView($<HTMLCanvasElement>("spectrogram"));
   const pickBtns = [...document.querySelectorAll<HTMLButtonElement>("#animals [data-animal]")];
+  // 좁은 화면에서는 몸 고르기가 옆으로 밀리는 줄이 된다: 더 있는 쪽만 흐리게 하고, 고른 단추가 보이게 데려온다
+  const pickBox = $("animals");
+  const pickEdge = () => {
+    const more = pickBox.scrollWidth - pickBox.clientWidth, x = pickBox.scrollLeft;
+    pickBox.dataset.scroll = more < 2 ? "none" : x < 2 ? "start" : x > more - 2 ? "end" : "mid";
+  };
+  const pickShow = (btn: HTMLElement) => {
+    const r = btn.getBoundingClientRect(), box = pickBox.getBoundingClientRect();
+    if (r.left < box.left + 8 || r.right > box.right - 8) pickBox.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
+    pickEdge();
+  };
+  pickBox.addEventListener("scroll", pickEdge, { passive: true });
+  window.addEventListener("resize", pickEdge);
   initSimFullscreen($("zoo"));
   const callsBox = $("calls");
   const slow = $<HTMLInputElement>("call-slow"), rec = $<HTMLInputElement>("call-rec");
@@ -243,9 +262,10 @@ export function bootZoo() {
     view.animal = id;
     spectrum.fmax = spectro.fmax = BODIES[id].fmax;
     document.body.dataset.animal = id;
-    for (const b of pickBtns) b.setAttribute("aria-pressed", String(b.dataset.animal === id));
+    for (const b of pickBtns) { b.setAttribute("aria-pressed", String(b.dataset.animal === id)); if (b.dataset.animal === id) pickShow(b); }
     document.querySelectorAll<HTMLElement>("#zoo [data-animal]:not(button[data-animal]), #calls [data-animal]").forEach((el) => { el.hidden = el.dataset.animal !== id; });
-    $("animal-title").textContent = L(`${v.name}의 성도 단면`, `${v.name}: vocal tract section`);
+    document.querySelectorAll<HTMLElement>("#zoo [data-except]").forEach((el) => { el.hidden = el.dataset.except === id; });
+    $("animal-title").textContent = BODIES[id].title ?? L(`${v.name}의 성도 단면`, `${v.name}: vocal tract section`);
     say.placeholder = BODIES[id].say;
     fitSliders();
     try { localStorage.setItem("soom.animal", id); } catch {}

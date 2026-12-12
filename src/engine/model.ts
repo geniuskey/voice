@@ -111,7 +111,7 @@ export const DEFAULTS: Params = {
 };
 
 export const RANGES: Record<ParamKey, [number, number]> = {
-  pitch: [40, 1100],
+  pitch: [40, 4000], // 엔진 단위. 사람의 목소리는 1,100 Hz 아래에서 놀고, 그 위는 작은 몸(scaled.ts)의 아주 높은 음에 쓴다(돌고래의 휘파람 16 kHz = 4배 몸의 4,000 Hz)
   voice: [0, 1],
   breath: [-0.4, 1],
   aspiration: [0, 1],

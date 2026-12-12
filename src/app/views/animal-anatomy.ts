@@ -1,6 +1,7 @@
-// 동물 단면의 해부: 강아지·고양이·염소(포유류의 머리와 목)와 참새·닭(울대에서 부리까지)의 치수와, 움직이지 않는 조직을 그리는 붓질.
+// 동물 단면의 해부: 강아지·고양이·염소(포유류의 머리와 목), 참새·닭(울대에서 부리까지), 돌고래(머리 전체)의 치수와, 움직이지 않는 조직을 그리는 붓질.
 // 사람 단면도(anatomy.ts)와 같은 붓(뼈·연골·근육·빈 곳)을 쓴다. 움직이는 것(턱·혀·여린입천장·성대)은 animal.ts가 매 프레임 그린다.
 // 그림 좌표 한 칸은 엔진 속의 1 cm쯤이다(고양이는 실제의 2배, 참새는 4배로 그려 화면에서는 머리가 비슷한 크기다. 닭은 긴 목까지 그려 머리가 작다).
+// 돌고래만은 한 칸이 실제 2 cm쯤이다: 소리를 내는 곳이 머리 크기에 견주어 아주 작아, 머리는 줄여 그리고 그곳만 돋보기로 키운다.
 // x는 주둥이(부리) 쪽이 +, y는 아래가 +.
 import type { AnimalId } from "../../speech/animals.ts";
 import { C, Rail, boneFill, cartFill, muscleFill, offset } from "./anatomy.ts";
@@ -22,7 +23,11 @@ const center = (pts: P[]): P => { let x = 0, y = 0; for (const q of pts) { x += 
 
 /** 점과, 그 점이 아래턱을 따라 도는 정도(0: 머리에 붙어 있다 .. 1: 턱과 함께 돈다) */
 export type W3 = [number, number, number];
-export interface Label { text: string; at: P | "tongue" | "source" | "velum" | "epi"; to?: P; align?: CanvasTextAlign }
+/** lens: at이 돋보기 속에 보이는 곳이다(실제 자리로 적는다) */
+export interface Label { text: string; at: P | "tongue" | "source" | "velum" | "epi"; to?: P; align?: CanvasTextAlign; lens?: boolean }
+/** 돋보기: 실제 자리 focus의 둘레를 zoom배로 키워 at에 반지름 r의 동그라미로 보인다 */
+export interface Lens { focus: P; at: P; r: number; zoom: number }
+export const lensPoint = (ln: Lens, q: P): P => [ln.at[0] + (q[0] - ln.focus[0]) * ln.zoom, ln.at[1] + (q[1] - ln.focus[1]) * ln.zoom];
 /** 털(깃)의 색: 바탕, 그늘진 밑동, 밝은 털끝, 배 쪽의 옅은 털, 그 아래 살갗 */
 export interface Coat { base: string; deep: string; light: string; belly: string; skin: string }
 
@@ -53,6 +58,11 @@ export interface Spec {
   lipL: W3[];
   labels: Label[];
   scaleCm: number;
+  /** 돌고래: 턱은 움직이지 않고, 관(소리 입술 → 숨구멍)은 돋보기로 키워 보인다 */
+  whale?: boolean;
+  lens?: Lens;
+  /** 가장자리를 흐리게 지우는 폭: 왼쪽(그림 너비에 견주어), 아래쪽이 덮는 너비(0이면 지우지 않는다) */
+  fade?: [number, number];
 }
 
 // ─────────────────────────── 공용 붓질 ───────────────────────────
@@ -1448,7 +1458,6 @@ export const ROOSTER_SPEC: Spec = {
   scaleCm: 2,
 };
 
-export const SPECS: Record<AnimalId, Spec> = { dog: DOG_SPEC, cat: CAT_SPEC, goat: GOAT_SPEC, bird: BIRD_SPEC, rooster: ROOSTER_SPEC };
 export const BIRDS: Partial<Record<AnimalId, Bird>> = { bird: BIRD, rooster: ROOSTER };
 
 interface PlumeOpt {
@@ -1917,4 +1926,390 @@ export function paintBirdCavity(b: Brush, spec: Spec, m: Bird) {
   stroke(b, sp, rgba(C.cavityDeep, 0.5), b.px);
   // 저쪽 윗부리의 가장자리
   stroke(b, poly(lipU, false), rgba(darken(m.horn[1], 0.5), 0.9), 0.07);
+}
+
+// ─────────────────────────── 돌고래 ───────────────────────────
+// 큰돌고래의 머리. 소리는 목이 아니라 숨구멍 바로 아래의 콧길에서 난다: 콧길을 가로막은 한 쌍의 소리 입술이 떨고,
+// 물속에서는 그 떨림이 입술 속의 기름주머니와 이마의 멜론을 지나 물로 나간다.
+// 엔진이 계산하는 관은 소리 입술에서 숨구멍까지의 짧은 공기 길(spec.wall)이다. 숨구멍을 연 채 물 밖으로 내는 소리다.
+export interface Whale {
+  /** 윤곽: 등(목덜미 → 숨구멍 → 이마 → 윗부리 끝), 턱밑(아랫부리 끝 → 목) */
+  top: P[]; under: P[];
+  /** 입천장(윗부리 끝 → 목구멍). iSlit번째 점까지는 벌어진 입의 윗가장자리다. gum은 그 아래 가장자리(안 → 아랫부리 끝) */
+  roof: P[]; iSlit: number; gum: P[];
+  melon: P[];
+  /** 뇌머리뼈(바깥 윤곽과 속 공간), 위턱과 얼굴뼈, 그 한가운데의 연골, 아래턱이 만나는 곳 */
+  cranium: P[]; cavity: P[]; rostrum: P[]; cartilage: P[]; symphysis: P[];
+  cerebrum: P[]; callosum: P[]; thalamus: P; stem: P[]; stemHalf: number[]; cerebellum: P[];
+  column: Column;
+  /** 숨길(소리 입술 아래 → 뼈 콧길 → 코인두)과 후두의 대롱(끝 → 기관 어귀): [x, y, 반폭] */
+  airway: W3[]; beak: W3[];
+  trachea: P[]; gullet: P[];
+  tongue: P[]; hyoid: P; eye: P;
+  /** 공기주머니의 가운데선: 소리 입술 위의 안뜰주머니, 뼈 콧구멍 앞에 깔린 앞위턱주머니 */
+  vestibular: P[]; premaxillary: P[];
+  /** 물낯의 높이, 소리가 멜론을 지나 나가는 쪽의 점 */
+  water: number; aim: P;
+}
+
+const DOLPHIN: Whale = {
+  top: [[-10.6, 1.2], [-7.5, 0.72], [-4.5, 0.3], [-2.2, 0.08], [-0.8, 0.0], [0.9, 0.0], [2.5, 0.15], [4.5, 0.6], [6.3, 1.6], [7.9, 3.1], [9.2, 5.0], [10.1, 7.0], [10.5, 8.6], [10.64, 9.3], [10.74, 9.46], [11.3, 9.54], [12.6, 9.68], [14.0, 9.82], [15.0, 9.94], [15.5, 10.06], [15.66, 10.24], [15.58, 10.36]],
+  under: [[16.02, 10.92], [15.98, 11.18], [15.6, 11.42], [14.6, 11.66], [13.2, 11.95], [11.5, 12.35], [9.5, 12.98], [7.5, 13.75], [5.5, 14.62], [3.5, 15.45], [1.5, 16.2], [-1, 16.85], [-4, 17.25], [-7, 17.5], [-10.6, 17.65]],
+  roof: [[15.58, 10.36], [14.6, 10.46], [13.4, 10.57], [12.4, 10.66], [11.9, 10.7], [10.0, 10.86], [8.0, 11.0], [6.0, 11.1], [4.5, 11.16], [3.2, 11.22], [2.4, 11.32]],
+  iSlit: 4,
+  gum: [[11.9, 11.03], [13.0, 10.99], [14.0, 10.94], [15.0, 10.88], [15.85, 10.8]],
+  melon: [[1.15, 1.45], [2.0, 1.22], [3.3, 1.08], [4.7, 1.4], [6.2, 2.4], [7.5, 3.75], [8.6, 5.4], [9.4, 7.2], [9.85, 8.6], [9.3, 9.05], [8.0, 8.7], [6.4, 8.15], [5.0, 7.45], [3.8, 6.55], [2.9, 5.55], [2.3, 4.45], [1.9, 3.3], [1.6, 2.3]],
+  cranium: [[0.22, 4.38], [-0.25, 3.3], [-0.9, 2.5], [-1.7, 2.15], [-2.9, 2.3], [-4.5, 2.45], [-6.1, 2.95], [-7.35, 4.2], [-7.95, 6.0], [-8.05, 7.6], [-7.95, 8.6], [-7.7, 9.6], [-7.0, 10.25], [-5.8, 10.6], [-4.2, 10.85], [-2.4, 10.95], [-1.0, 10.8], [-0.1, 10.45], [0.25, 9.6], [0.26, 8.0], [0.22, 6.2], [0.2, 5.0]],
+  cavity: [[-0.85, 5.6], [-1.15, 4.3], [-2.1, 3.3], [-3.6, 2.95], [-5.2, 3.15], [-6.5, 4.0], [-7.25, 5.4], [-7.45, 7.0], [-7.4, 8.3], [-7.5, 9.0], [-7.2, 9.55], [-6.3, 9.85], [-5.0, 10.0], [-3.5, 10.0], [-2.2, 9.75], [-1.3, 9.05], [-0.9, 7.6]],
+  rostrum: [[15.3, 10.17], [14.0, 10.02], [12.0, 9.86], [10.0, 9.4], [8.0, 8.95], [6.2, 8.4], [4.7, 7.7], [3.5, 6.85], [2.6, 5.9], [1.95, 5.0], [1.45, 4.42], [1.28, 4.8], [1.3, 6.2], [1.34, 8.0], [1.4, 9.6], [1.6, 10.55], [2.1, 11.02], [3.2, 11.06], [4.5, 11.0], [6.0, 10.95], [8.0, 10.85], [10.0, 10.72], [12.0, 10.55], [14.0, 10.37], [15.25, 10.28]],
+  cartilage: [[2.3, 6.3], [3.4, 7.3], [4.8, 8.15], [6.4, 8.82], [8.2, 9.32], [10.2, 9.76], [12.2, 10.12], [14.0, 10.2]],
+  symphysis: [[15.7, 10.93], [15.0, 10.99], [14.0, 11.05], [13.2, 11.1], [12.7, 11.22], [12.6, 11.5], [13.2, 11.72], [14.3, 11.5], [15.2, 11.3], [15.75, 11.12]],
+  cerebrum: [[-1.05, 5.7], [-1.35, 4.45], [-2.2, 3.5], [-3.6, 3.15], [-5.1, 3.35], [-6.3, 4.15], [-6.95, 5.4], [-7.0, 6.45], [-6.3, 6.95], [-5.4, 7.1], [-4.7, 7.5], [-4.2, 8.2], [-3.4, 8.9], [-2.4, 9.15], [-1.6, 8.7], [-1.1, 7.6]],
+  callosum: [[-2.25, 6.0], [-2.75, 5.35], [-3.7, 5.05], [-4.65, 5.3], [-5.15, 5.95]],
+  thalamus: [-3.75, 6.55],
+  stem: [[-3.9, 7.2], [-4.3, 8.3], [-5.0, 9.05], [-6.0, 9.4], [-6.9, 9.25], [-7.5, 9.1]],
+  stemHalf: [0.5, 0.5, 0.45, 0.4, 0.34, 0.3],
+  cerebellum: [[-7.05, 6.85], [-6.2, 7.2], [-5.3, 7.4], [-4.9, 7.95], [-5.2, 8.6], [-6.0, 8.95], [-6.9, 8.75], [-7.2, 7.85]],
+  // 목뼈 일곱 개가 얇게 눌려 있다(앞의 둘은 붙었다). 목이 짧고 굳어 머리가 물살에 흔들리지 않는다
+  column: { axis: [[-7.0, 9.05], [-7.9, 9.1], [-8.8, 9.15], [-9.8, 9.25], [-11, 9.4], [-12.5, 9.6]], canal: 0.4, cord: 0.26, bodyH: 1.35, start: 0.95, lens: [0.6, 0.48, 0.32, 0.3, 0.3, 0.3, 0.3, 0.9], spines: [0.9, 0.7, 0.7, 0.8, 0.9, 1.0, 1.1] },
+  airway: [[-0.07, 1.3, 0.06], [0.0, 1.65, 0.15], [0.1, 2.2, 0.21], [0.27, 2.9, 0.25], [0.48, 3.6, 0.27], [0.68, 4.25, 0.42], [0.75, 5.0, 0.5], [0.77, 6.5, 0.52], [0.8, 8.0, 0.53], [0.83, 9.5, 0.56], [0.8, 10.4, 0.66], [0.72, 10.95, 0.62]],
+  beak: [[0.74, 10.72, 0.17], [0.68, 11.3, 0.2], [0.45, 12.0, 0.25], [0.02, 12.65, 0.34], [-0.75, 13.2, 0.52], [-1.9, 13.5, 0.7]],
+  trachea: [[-1.7, 13.48], [-3.5, 13.75], [-6.0, 13.98], [-9, 14.12], [-12, 14.2]],
+  gullet: [[-0.55, 11.95], [-1.4, 12.05], [-3.0, 12.3], [-5.5, 12.55], [-8.5, 12.7], [-12, 12.8]],
+  tongue: [[12.12, 10.87], [11.0, 10.86], [10.0, 10.93], [8.0, 11.07], [6.0, 11.17], [4.5, 11.24], [3.4, 11.33], [2.75, 11.6], [2.35, 12.2], [2.2, 12.9], [2.6, 13.25], [3.6, 13.15], [5.5, 12.75], [7.5, 12.3], [9.5, 11.85], [11.0, 11.45], [11.9, 11.15]],
+  hyoid: [2.1, 13.42],
+  eye: [3.5, 10.15],
+  vestibular: [[-0.2, 0.66], [-0.55, 0.72], [-0.95, 0.8], [-1.35, 0.93]],
+  premaxillary: [[1.4, 4.25], [1.9, 4.78], [2.5, 5.62], [3.1, 6.3], [3.5, 6.68]],
+  water: 2.45, aim: [8.3, 3.5],
+};
+
+// 살갗은 털이 없어 coat는 잿빛 살갗의 색으로만 쓴다
+const COAT_DOLPHIN: Coat = { base: "#5f6b79", deep: "#39434f", light: "#8d98a4", belly: "#dcd8d3", skin: "#5f6b79" };
+export const DOLPHIN_SPEC: Spec = {
+  bird: false, whale: true,
+  view: [-9.6, -4.2, 17.0, 17.9],
+  // 숨구멍 쪽 콧길의 뒷벽: 소리 입술 → 숨구멍(2.5 cm. 그림 한 칸이 2 cm쯤)
+  wall: new Rail([[-0.15, 1.23], [-0.19, 1.0], [-0.2, 0.72], [-0.15, 0.42], [-0.08, 0.18], [0.0, 0.0]]),
+  hinge: [1.5, 11.6], tip: [15.85, 10.8],
+  sPort: 0, sHard: 1, sRoot: 2, sTip: 1, sMouth: 2,
+  tubeK: 1, mouthK: 1,
+  len: 2.5, body: 4,
+  coat: COAT_DOLPHIN,
+  floor: [[15.85, 10.8, 0], [11.9, 11.03, 0]],
+  jaw: [[15.85, 10.8, 0], [16.02, 10.92, 0]],
+  lipU: [], lipL: [],
+  labels: [
+    { text: L("숨구멍", "Blowhole"), at: [0.06, -0.03], to: [-4.3, -1.7] },
+    { text: L("멜론", "Melon"), at: [5.5, 5.3] },
+    { text: L("콧길", "Nasal passage"), at: [0.95, 7.4], to: [3.1, 9.1] },
+    { text: L("후두", "Larynx"), at: [0.55, 12.05], to: [3.9, 14.4] },
+    { text: L("기관 · 허파에서", "Trachea · from the lungs"), at: [-3.6, 13.85], to: [-2.3, 16.25], align: "left" },
+    { text: L("공기주머니", "Air sac"), at: [-0.68, 0.77], lens: true, to: [7.3, -0.75] },
+    { text: L("소리 입술", "Phonic lips"), at: "source", to: [14.9, 5.2] },
+  ],
+  scaleCm: 5,
+  lens: { focus: [0.05, 0.64], at: [13.0, 0.1], r: 3.8, zoom: 4 },
+  fade: [0.1, 0],
+};
+export const SPECS: Record<AnimalId, Spec> = { dog: DOG_SPEC, cat: CAT_SPEC, goat: GOAT_SPEC, bird: BIRD_SPEC, rooster: ROOSTER_SPEC, dolphin: DOLPHIN_SPEC };
+export const WHALES: Partial<Record<AnimalId, Whale>> = { dolphin: DOLPHIN };
+
+const WHALE_MUSCLE = darken(C.muscle, 0.2);
+const BLUBBER = "#f2e4d2";
+const MELON_EDGE = "#8f6f36";
+/** 가운데선과 반폭으로 만든 띠 */
+const band = (pts: P[], half: number | ((t: number) => number), segs = 6) => poly(ribbon(spline(pts, false, segs), typeof half === "number" ? () => half : half));
+/** [x, y, 반폭] 점열로 만든 대롱(pad만큼 더 굵게) */
+export function duct(pts: W3[], pad = 0, segs = 6): Path2D {
+  const line = spline(pts.map((q): P => [q[0], q[1]]), false, segs), last = pts.length - 1;
+  return poly(ribbon(line, (t) => { const x = t * last, i = Math.min(last - 1, Math.floor(x)); return lerp(pts[i][2], pts[i + 1][2], x - i) + pad; }));
+}
+/** 머리의 윤곽(입은 조금 벌어져 있다: 입천장을 따라 혀끝까지 들어갔다가 아래 잇몸을 따라 나온다) */
+export function whaleHead(m: Whale): Path2D {
+  const roof = spline(m.roof, false, 8);
+  return poly([...spline(m.top, false, 10), ...roof.slice(0, m.iSlit * 8 + 1), m.tongue[0], ...spline(m.gum, false, 8), ...spline(m.under, false, 10)]);
+}
+export const melonPath = (m: Whale) => blob(m.melon, 8);
+
+/** 움직이지 않는 조직 전부(돌고래). fine: 돋보기 속에 다시 그릴 때의 배율(질감을 그만큼 곱게 깐다) */
+export function paintWhale(b: Brush, spec: Spec, m: Whale, fine = 1) {
+  const { g } = b;
+  g.lineJoin = "round";
+  g.lineCap = "round";
+  const wall = spec.wall, seed = 71, T = 1 / fine;
+  const tex = (path: Path2D, base: string | CanvasGradient, tile: HTMLCanvasElement, cm: number, alpha = 1, deg = 0) => fillTex(b, path, base, tile, cm * T, alpha, deg);
+  const top = spline(m.top, false, 10), under = spline(m.under, false, 10);
+  const roof = spline(m.roof, false, 8), gum = spline(m.gum, false, 8);
+  const slit = roof.slice(0, m.iSlit * 8 + 1), palate = roof.slice(m.iSlit * 8);
+  const head = whaleHead(m);
+  const V = ventralAt(spec);
+  const at = (s: number, v: number): P => { const q = wall.at(s); return [q.x + q.nx * v, q.y + q.ny * v]; };
+
+  if (fine === 1) {
+    // 물낯: 숨을 쉬러 올라온 자세라 숨구멍과 이마 위쪽만 물 밖에 있다
+    const [vx0, , vx1] = spec.view, wave: P[] = [];
+    for (let x = vx0 - 40; x <= vx1 + 40; x += 0.4) wave.push([x, m.water + 0.08 * Math.sin(x * 1.25) + 0.04 * Math.sin(x * 2.9 + 1)]);
+    const wg = g.createLinearGradient(0, m.water, 0, m.water + 2.6);
+    wg.addColorStop(0, "rgba(72,150,190,0.24)"); wg.addColorStop(1, "rgba(72,150,190,0)");
+    g.fillStyle = wg;
+    g.fill(poly([...wave, [vx1 + 40, m.water + 2.7], [vx0 - 40, m.water + 2.7]]));
+    stroke(b, poly(wave, false), "rgba(64,136,178,0.75)", b.px * 1.5);
+  }
+
+  g.save();
+  g.clip(head);
+  // 지방층: 살갗 아래를 온통 두른 두꺼운 기름. 몸을 데우고, 물살을 가르는 매끈한 꼴을 만든다
+  tex(head, BLUBBER, b.t.grain, 1.2, 0.3);
+  tex(head, "rgba(0,0,0,0)", b.t.fat, 0.9, 0.3);
+
+  // ── 근육: 잠수하는 동물의 근육은 산소를 붙드는 미오글로빈이 많아 검붉다 ──
+  // 머리뼈 뒤에 붙는 굵은 등근육
+  const epax = blob([[-10.6, 2.0], [-7, 1.42], [-4.5, 1.02], [-2.75, 0.86], [-2.0, 1.3], [-1.75, 2.1], [-2.9, 2.3], [-4.5, 2.45], [-6.1, 2.95], [-7.35, 4.2], [-7.95, 6.0], [-8.05, 7.6], [-8.3, 8.5], [-10.6, 8.62]], 6);
+  muscleFill(b, epax, -6, WHALE_MUSCLE);
+  fibers(b, epax, [-10.6, 0.8, -1.7, 8.7], -6, rng(seed), { gap: 0.13 * T, alpha: 0.24, wave: 0.07 });
+  // 목뼈 앞의 근육. 그 아래로 식도와 기관이 지난다
+  muscleFill(b, band([[-0.7, 11.3], [-3, 11.45], [-6, 11.6], [-9, 11.75], [-12, 11.9]], (t) => 0.36 * smooth(t * 8 + 0.3)), 4, WHALE_MUSCLE);
+  // 입 바닥과 목: 턱끝에서 목뿔뼈로, 목뿔뼈에서 가슴뼈로(먹이를 빨아들일 때 혀와 목뿔뼈를 뒤로 당긴다)
+  muscleFill(b, band([[12.7, 11.5], [11.0, 11.8], [9.0, 12.22], [7.0, 12.65], [5.0, 13.03], [3.2, 13.38], [2.3, 13.52]], (t) => lerp(0.1, 0.34, smooth(t * 2.2))), 168, WHALE_MUSCLE);
+  const sterno = band([[2.0, 13.72], [0.5, 14.45], [-1.5, 15.02], [-4, 15.38], [-7, 15.6], [-12, 15.8]], (t) => 0.42 * smooth(t * 10 + 0.35));
+  muscleFill(b, sterno, 172, WHALE_MUSCLE);
+  fibers(b, sterno, [-12, 13.2, 2.4, 16.3], 172, rng(seed + 2), { gap: 0.12 * T, alpha: 0.22 });
+  // 콧길 둘레: 머리뼈 꼭대기와 위턱에서 숨구멍 쪽으로 부채꼴로 겹겹이 올라가, 콧길과 공기주머니를 조이고 연다
+  const nasP = blob([[-2.5, 0.9], [-1.3, 0.66], [-0.5, 0.6], [-0.32, 1.25], [-0.3, 1.9], [-0.12, 2.6], [0.1, 3.4], [0.16, 4.2], [-0.3, 3.3], [-0.9, 2.5], [-1.7, 2.12]], 6);
+  muscleFill(b, nasP, -58, WHALE_MUSCLE);
+  fibers(b, nasP, [-2.5, 0.6, 0.2, 4.2], -58, rng(seed + 3), { gap: 0.1 * T, alpha: 0.25 });
+  const nasA = blob([[0.5, 2.25], [0.95, 1.8], [1.5, 1.95], [1.9, 3.0], [2.25, 4.2], [2.0, 4.85], [1.5, 4.36], [1.15, 4.0], [0.86, 3.3], [0.62, 2.7]], 6);
+  muscleFill(b, nasA, 62, WHALE_MUSCLE);
+  fibers(b, nasA, [0.5, 1.8, 2.3, 4.9], 62, rng(seed + 4), { gap: 0.1 * T, alpha: 0.25 });
+  // 멜론 밑, 위턱뼈 위에 깔린 근육
+  muscleFill(b, band([[3.6, 6.72], [4.7, 7.55], [6.2, 8.25], [8.0, 8.8], [10.0, 9.26], [10.6, 9.5]], (t) => 0.11 * Math.sin(Math.PI * (0.06 + 0.9 * t)) + 0.03), 20, WHALE_MUSCLE);
+
+  // ── 소리 입술 둘레의 질긴 결합조직 ──
+  const ct = blob([[-1.15, 0.3], [-0.3, 0.2], [0.55, 0.22], [1.25, 0.4], [1.38, 0.95], [1.2, 1.5], [0.72, 1.72], [0.42, 2.1], [0.1, 1.75], [-0.25, 1.62], [-0.9, 1.5], [-1.3, 0.95]], 6);
+  tex(ct, mixHex(C.fascia, C.mucosa, 0.2), b.t.fiber, 0.5, 0.4, -72);
+  stroke(b, ct, rgba(C.line, 0.3), b.px);
+
+  // ── 멜론: 이마를 채운 기름 덩이. 속으로 갈수록 소리가 느리게 지나가, 뒤에서 온 떨림을 앞으로 모아 물로 내보낸다 ──
+  const melon = melonPath(m), mc = center(m.melon);
+  const mg = g.createRadialGradient(mc[0] + 0.3, mc[1] + 0.2, 0.4, mc[0], mc[1], 5.4);
+  mg.addColorStop(0, "#fdf3c9"); mg.addColorStop(0.5, "#f5e2a6"); mg.addColorStop(1, "#e3c486");
+  tex(melon, mg, b.t.mottle, 2.4, 0.3);
+  g.save();
+  g.clip(melon);
+  // 가장자리로 갈수록 질긴 섬유가 섞인다
+  stroke(b, melon, rgba("#fff6dd", 0.5), 0.5);
+  stroke(b, melon, rgba("#b08a48", 0.3), 0.22);
+  g.restore();
+  stroke(b, melon, rgba(MELON_EDGE, 0.75), b.px);
+
+  // ── 머리뼈: 뇌머리뼈가 위로 높고 앞뒤로 짧다. 콧구멍이 머리 꼭대기로 옮겨 가며 얼굴뼈가 뒤로 밀려 올라갔다 ──
+  boneFill(b, blob(m.cranium, 6), 0.13, 1);
+  boneFill(b, blob(m.rostrum, 6), 0.11, 0.8);
+  // 위턱 한가운데의 홈을 채운 연골(코사이막이 부리 끝까지 이어진 것)
+  cartFill(b, band(m.cartilage, (t) => lerp(0.26, 0.07, t), 8));
+  boneFill(b, blob(m.symphysis, 5), 0.07, 0.8);
+  paintColumn(b, m.column, true);
+
+  // ── 뇌: 둥글고 높으며 주름이 아주 잦다. 냄새를 맡는 후각망울은 없다 ──
+  const cav = blob(m.cavity, 7);
+  g.fillStyle = C.csf;
+  g.fill(cav);
+  const cerPts = spline(m.cerebrum, true, 8), cer = poly(cerPts), cbx = bbox(m.cerebrum);
+  const cg = g.createLinearGradient(0, cbx[1], 0, cbx[3]);
+  cg.addColorStop(0, lighten(C.gray, 0.18)); cg.addColorStop(1, darken(C.gray, 0.08));
+  tex(cer, cg, b.t.mottle, 1.6, 0.6);
+  g.save();
+  g.clip(cer);
+  const br = rng(seed + 11);
+  const groove = (pts: P[], w = 1) => { const q = curve(pts, 5); stroke(b, q, rgba("#fbeadd", 0.5), 0.13 * w); stroke(b, q, rgba(C.muscleDark, 0.5), 0.04 * w); };
+  // 안쪽 면의 이랑은 뇌들보를 겹겹이 두른 켜를 이루고, 그 사이를 짧은 고랑이 잘게 가른다
+  const hub: P = [m.thalamus[0], m.thalamus[1] - 0.35], NR = cerPts.length;
+  const ringAt = (f: number, i: number): P => mid(hub, cerPts[((i % NR) + NR) % NR], f);
+  const tiers = [0.5, 0.7, 0.87, 1.02];
+  for (const f of tiers.slice(0, 3)) {
+    const q = poly(cerPts.map((_, i) => ringAt(f, i)));
+    stroke(b, q, rgba("#fbeadd", 0.5), 0.13);
+    stroke(b, q, rgba(C.muscleDark, 0.5), 0.04);
+  }
+  for (let k = 0; k < 3; k++) {
+    const count = 15 + k * 5;
+    for (let j = 0; j < count; j++) {
+      const i = Math.round(((j + 0.2 + br() * 0.6) / count) * NR), skew = Math.round((br() - 0.5) * 6);
+      const a = ringAt(tiers[k] + 0.03, i), z = ringAt(tiers[k + 1] - 0.03, i + skew);
+      groove([a, add(mid(a, z), [(br() - 0.5) * 0.12, (br() - 0.5) * 0.12]), z], 0.75);
+    }
+  }
+  // 뇌들보(두 반구를 잇는 흰 섬유. 뇌 크기에 견주어 가늘다)와 시상
+  const cal = spline(m.callosum, false, 8);
+  g.fillStyle = rgba(lighten(C.gray, 0.3), 0.75);
+  g.fill(poly([...cal, add(m.thalamus, [-1.1, 0.5]), add(m.thalamus, [1.1, 0.5])]));
+  const cc = poly(ribbon(cal, (t) => 0.07 + 0.05 * Math.pow(Math.abs(2 * t - 1), 2.5)));
+  g.fillStyle = C.white;
+  g.fill(cc);
+  stroke(b, cc, rgba(C.line, 0.5), b.px);
+  const th = ellipse(m.thalamus[0], m.thalamus[1], 0.78, 0.58, 0.25);
+  tex(th, lighten(C.gray, 0.14), b.t.mottle, 0.7, 0.5);
+  stroke(b, th, rgba(C.line, 0.5), b.px);
+  g.restore();
+  innerShadow(b, cer, C.muscleDark, 0.24, 0.8);
+  stroke(b, cer, rgba(C.line, 0.6), b.px);
+  // 뇌줄기에서 척수로
+  const stemPts = spline(m.stem, false, 8), sh = m.stemHalf;
+  const stem = poly(ribbon(stemPts, (t) => { const x = t * (sh.length - 1), i = Math.min(sh.length - 2, Math.floor(x)); return lerp(sh[i], sh[i + 1], x - i); }));
+  tex(stem, lighten(C.white, 0.08), b.t.grain, 0.8, 0.28);
+  stroke(b, poly(stemPts, false), rgba(C.gray, 0.35), 0.24);
+  stroke(b, stem, rgba(C.line, 0.6), b.px);
+  foliate(b, spline(m.cerebellum, true, 10), m.stem[2], rng(seed + 12), 1.3, 9);
+  const pit = ellipse(-2.6, 9.62, 0.27, 0.15, 0.2);
+  tex(pit, "#d79a7e", b.t.mottle, 0.6, 0.6);
+  stroke(b, pit, rgba(C.line, 0.6), b.px);
+  stroke(b, cav, C.dura, 0.07);
+  stroke(b, cav, rgba(C.line, 0.5), b.px);
+
+  // ── 식도(납작하게 붙어 있다): 후두의 등 쪽에서 시작한다. 먹이는 대롱처럼 솟은 후두의 양옆으로 돌아 넘어간다 ──
+  const gul = spline(m.gullet, false, 6);
+  muscleFill(b, poly(ribbon(gul, (t) => lerp(0.1, 0.22, Math.min(1, t * 6)))), 176, mixHex(WHALE_MUSCLE, C.mucosa, 0.3));
+  stroke(b, poly(gul, false), C.mucosa, 0.12);
+  stroke(b, poly(gul, false), rgba(C.cavityDeep, 0.8), 0.035);
+  // 기관: 짧고 굵다. 고리 연골이 빈틈없이 이어져 깊은 곳의 압력에도 찌그러지지 않는다
+  windpipe(b, m.trachea, 0.7, 0.5, true);
+
+  // ── 숨길: 후두에서 뼈 콧길을 곧장 올라가 소리 입술 아래까지. 입과는 이어지지 않는다 ──
+  const air = duct(m.airway, 0, 8), a0 = m.airway[0], aN = m.airway[m.airway.length - 1];
+  g.fillStyle = mixHex(C.mucosa, C.fascia, 0.2);
+  g.fill(duct(m.airway, 0.09, 8));
+  const ag = g.createLinearGradient(0, a0[1], 0, aN[1]);
+  ag.addColorStop(0, darken(C.cavity, 0.05)); ag.addColorStop(0.5, darken(C.cavity, 0.25)); ag.addColorStop(1, darken(C.cavity, 0.12));
+  tex(air, ag, b.t.mottle, 1.5, 0.6);
+  g.save();
+  g.clip(air);
+  // 먼 벽: 뼈 콧길의 매끈한 벽이 비치고, 뼈 콧구멍 위에서는 코마개가 앞벽에서 불룩 나와 길을 막는다
+  stroke(b, curve(m.airway.slice(5).map((q): P => [q[0] + 0.1, q[1]]), 6), rgba(C.cavityLit, 0.28), 0.3);
+  bulge(b, [[0.78, 3.05], [0.5, 3.3], [0.36, 3.65], [0.5, 4.0], [0.85, 4.15], [1.0, 3.6]], mixHex(C.mucosa, C.cavity, 0.15), [[0.6, 3.3], [0.48, 3.62]], 0.05, 5);
+  g.restore();
+  innerShadow(b, air, C.cavityDeep, 0.3, 1.3);
+  stroke(b, air, rgba(C.line, 0.7), b.px);
+  // 공기주머니: 소리 입술을 지난 공기가 모이는 안뜰주머니(숨을 내쉬지 않고 이 공기를 되돌려 다시 쓴다), 뼈 콧구멍 앞의 앞위턱주머니
+  for (const [pts, half] of [[m.vestibular, 0.075], [m.premaxillary, 0.1]] as [P[], number][]) {
+    const sac = band(pts, (t) => half * (0.45 + 0.75 * Math.sin(Math.PI * Math.min(1, 0.12 + t * 0.95))), 6);
+    g.fillStyle = darken(C.cavity, 0.12);
+    g.fill(sac);
+    innerShadow(b, sac, C.cavityDeep, half * 0.5, 1.2);
+    stroke(b, sac, C.mucosa, 0.022);
+    stroke(b, sac, rgba(C.line, 0.7), b.px);
+  }
+
+  // ── 후두: 후두덮개와 뿔연골이 길게 자라 대롱(거위 부리)이 되었고, 그 끝이 코인두에 꽂혀 조임근에 물려 있다 ──
+  const lar = duct(m.beak, 0.3, 8);
+  tex(lar, mixHex(C.mucosa, WHALE_MUSCLE, 0.22), b.t.grain, 0.8, 0.3);
+  stroke(b, lar, rgba(C.line, 0.6), b.px);
+  // 앞: 후두덮개와 방패연골, 뒤: 뿔연골·모뿔연골과 반지연골의 판, 아래: 반지연골의 활
+  cartFill(b, band([[0.52, 12.78], [0.88, 12.1], [1.04, 11.4], [1.0, 10.78], [0.9, 10.52]], (t) => 0.1 * (0.6 + 0.4 * Math.sin(Math.PI * t))), C.elastic);
+  cartFill(b, band([[-0.32, 12.28], [0.1, 11.75], [0.36, 11.2], [0.48, 10.72], [0.6, 10.5]], (t) => 0.1 * (0.6 + 0.4 * Math.sin(Math.PI * t))));
+  cartFill(b, band([[1.0, 12.6], [1.05, 13.1], [0.6, 13.65], [-0.2, 13.95], [-0.9, 14.05]], (t) => 0.1 * (0.55 + 0.45 * Math.sin(Math.PI * (0.08 + 0.84 * t)))));
+  cartFill(b, band([[-0.4, 12.52], [-0.95, 12.6], [-1.5, 12.72]], 0.13));
+  cartFill(b, ellipse(-1.35, 14.3, 0.22, 0.13, 0.1));
+  const lum = duct(m.beak, 0, 8);
+  g.fillStyle = darken(C.cavity, 0.15);
+  g.fill(lum);
+  innerShadow(b, lum, C.cavityDeep, 0.14, 1.2);
+  stroke(b, lum, C.mucosa, 0.035);
+  // 후두의 끝을 문 조임근(가로로 잘려 점점이 보인다)
+  for (const pts of [[[1.25, 10.9], [1.75, 10.95], [2.3, 11.25], [2.0, 11.6], [1.45, 11.75], [1.2, 11.4]], [[0.2, 10.85], [-0.2, 10.75], [-0.75, 10.95], [-0.8, 11.45], [-0.35, 11.75], [0.1, 11.4]]] as P[][]) {
+    const ring = blob(pts, 5);
+    tex(ring, darken(WHALE_MUSCLE, 0.02), b.t.dots, 0.36, 0.9);
+    stroke(b, ring, rgba(C.muscleDark, 0.6), b.px);
+  }
+
+  // ── 입: 입천장과 혀 사이는 다물려 틈만 남는다 ──
+  stroke(b, poly(offset(roof, 0.1), false), mixHex(C.mucosa, C.fat, 0.2), 0.2);
+  const tongue = blob(m.tongue, 7), tb = bbox(m.tongue);
+  const tg = g.createLinearGradient(0, tb[1], 0, tb[3]);
+  tg.addColorStop(0, C.tongueTop); tg.addColorStop(0.35, C.tongue); tg.addColorStop(1, darken(C.tongue, 0.28));
+  tex(tongue, tg, b.t.fiber, 1.2, 0.2, 168);
+  g.save();
+  g.clip(tongue);
+  // 턱끝혀근: 아래턱 안쪽에서 혀등으로 부채꼴로 퍼진다
+  const fan = new Path2D(), G0: P = [11.7, 11.3];
+  for (let i = 0; i < 16; i++) {
+    const q = palate[Math.round(lerp(0.12, 0.93, i / 15) * (palate.length - 1))], via = mid(G0, q, 0.55);
+    fan.moveTo(G0[0], G0[1]);
+    fan.quadraticCurveTo(via[0], via[1] + 0.5, q[0], q[1] + 0.12);
+  }
+  stroke(b, fan, rgba(C.muscleDark, 0.22), b.px * 1.4);
+  stroke(b, curve(m.tongue.slice(0, 8), 6), rgba(lighten(C.tongueTop, 0.1), 0.85), 0.2);
+  g.restore();
+  stroke(b, tongue, rgba(C.line, 0.75), b.px * 1.1);
+  stroke(b, poly(palate, false), rgba(C.cavityDeep, 0.85), 0.05);
+  // 목구멍: 혀뿌리 뒤에서 후두의 옆으로 돌아 식도로 넘어가는 길의 어귀
+  const gorge = blob([[2.6, 11.45], [2.2, 11.75], [1.78, 11.95], [1.5, 12.4], [1.32, 12.0], [1.6, 11.6]], 5);
+  g.fillStyle = C.cavity;
+  g.fill(gorge);
+  innerShadow(b, gorge, C.cavityDeep, 0.12, 1.3);
+  stroke(b, gorge, C.mucosa, 0.04);
+  paintHyoid(b, m.hyoid);
+
+  // ── 소리 입술: 콧길의 앞뒤 벽이 맞붙은 곳. 벽 속에 길쭉한 기름주머니가 하나씩 들어 있다 ──
+  // 쉬는 자세의 관 자리는 점막으로 메워 둔다(관이 열리면 animal.ts가 그 위에 공기 길을 그린다)
+  const NT = 30, tubeU: P[] = [], tubeV: P[] = [];
+  for (let i = 0; i <= NT; i++) { tubeU.push(at(i / NT, -0.05)); tubeV.push(V(i / NT, 0.05)); }
+  tex(poly([...tubeU, ...tubeV.reverse()]), mixHex(C.mucosa, "#f1c9bd", 0.3), b.t.grain, 0.4, 0.25);
+  const pb = at(0.035, -0.36), ab = V(0.035, 0.36);
+  // 앞주머니는 멜론의 뒤끝과 기름 줄기로 이어져 있다
+  const strand = curve([add(ab, [0.2, 0.03]), mid(ab, m.melon[0], 0.55), m.melon[0], mid(m.melon[0], m.melon[1], 0.6)], 5);
+  stroke(b, strand, "#e3c486", 0.12);
+  stroke(b, strand, "#f5e2a6", 0.07);
+  for (const [c, tilt] of [[pb, 0.25], [ab, -0.2]] as [P, number][]) {
+    const e = ellipse(c[0], c[1], 0.27, 0.125, tilt);
+    const fg = g.createRadialGradient(c[0], c[1] - 0.04, 0.02, c[0], c[1], 0.27);
+    fg.addColorStop(0, "#fdf1bf"); fg.addColorStop(1, "#e9cf8c");
+    g.fillStyle = fg;
+    g.fill(e);
+    stroke(b, e, rgba(MELON_EDGE, 0.85), Math.max(b.px, 0.012));
+  }
+  // 뒷주머니 뒤의 작은 연골과, 그것을 머리뼈에 매는 인대
+  stroke(b, curve([[pb[0] - 0.4, pb[1] + 0.1], [-1.2, 1.62], [-1.62, 2.02]], 4), C.ligament, 0.05);
+  cartFill(b, ellipse(pb[0] - 0.36, pb[1] + 0.07, 0.09, 0.055, 0.5));
+
+  // ── 살갗: 털이 없고 매끈하다. 등은 짙은 잿빛, 배는 희다 ──
+  const c = spec.coat;
+  const skin = (line: Path2D, col: string, w: number) => { stroke(b, line, rgba(darken(col, 0.4), 0.5), (w + 0.05) * 2); stroke(b, line, col, w * 2); };
+  skin(poly(under, false), c.belly, 0.1);
+  skin(poly(gum, false), mixHex(c.belly, c.base, 0.3), 0.045);
+  skin(poly(slit, false), mixHex(C.mucosa, c.belly, 0.5), 0.04);
+  skin(poly(top, false), c.base, 0.13);
+  // 젖은 살갗의 빛
+  sheen(b, poly(offset(top.slice(48, 118), 0.07), false), 0.05, 0.3);
+  g.restore();
+  stroke(b, head, rgba(c.deep, 0.92), b.px * 1.3);
+
+  // 저쪽 잇줄: 원뿔 꼴의 같은 이가 위아래로 엇갈려 맞물린다
+  const yOn = (pts: P[], x: number) => {
+    for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], z = pts[i]; if ((a[0] - x) * (z[0] - x) <= 0) return lerp(a[1], z[1], (x - a[0]) / (z[0] - a[0] || 1)); }
+    return pts[0][1];
+  };
+  for (let x = 12.3; x < 15.4; x += 0.5) {
+    const yu = yOn(slit, x), h = Math.min(0.34, (yOn(gum, x) - yu) * 0.84);
+    farTooth(b, [x, yu - 0.02], { x, w: 0.22, h, kind: "cone" }, 1, 0.05);
+    farTooth(b, [x + 0.25, yOn(gum, x + 0.25) + 0.02], { x: x + 0.25, w: 0.22, h, kind: "cone" }, -1, 0.05);
+  }
+  // 입꼬리(살짝 올라가 웃는 얼굴로 보인다)와 눈: 머리 옆에 있어 비쳐 그린다
+  stroke(b, curve([[6.8, 11.08], [5.6, 11.1], [4.9, 10.95], [4.55, 10.6]], 5), rgba(c.deep, 0.32), 0.05);
+  const [ex, ey] = m.eye;
+  g.save();
+  g.globalAlpha = 0.5;
+  g.setLineDash([0.14, 0.1]);
+  stroke(b, ellipse(ex, ey, 0.62, 0.6), rgba(C.line, 0.7), b.px * 1.2);
+  g.setLineDash([]);
+  g.globalAlpha = 0.85;
+  g.fillStyle = "#39424d";
+  g.fill(ellipse(ex, ey, 0.42, 0.31, -0.12));
+  g.fillStyle = "#2a1c14";
+  g.fill(ellipse(ex, ey, 0.26, 0.21, -0.12));
+  g.fillStyle = "#0b0807";
+  g.fill(ellipse(ex + 0.02, ey, 0.13, 0.12));
+  g.fillStyle = "#fff";
+  g.fill(ellipse(ex + 0.1, ey - 0.08, 0.06, 0.045, 0.4));
+  g.restore();
 }

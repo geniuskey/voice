@@ -1,4 +1,4 @@
-// 동물의 성도 단면: 강아지·고양이·염소(포유류의 머리와 목)와 참새·닭(울대에서 부리까지)을 옆에서 본 정중 단면.
+// 동물의 성도 단면: 강아지·고양이·염소(포유류의 머리와 목), 참새·닭(울대에서 부리까지), 돌고래(머리 전체와 돋보기 속의 콧길)를 옆에서 본 정중 단면.
 // 사람 단면도(tract.ts)처럼 움직이지 않는 조직과 공기 길의 먼 벽은 한 번 그려 두고(animal-anatomy.ts),
 // 공기 길·혀·아래턱(아랫부리)·여린입천장·후두덮개·성대(울대의 막)·소리 압력만 매 프레임 그린다.
 // 공기 길의 넓이는 엔진이 소리를 계산할 때 쓰는 지름 그대로다(납작한 입안은 같은 넓이의 틈으로 옮겨 그린다).
@@ -11,8 +11,9 @@ import {
 } from "./paint.ts";
 import type { Snapshot } from "./tract.ts";
 import {
-  BIRDS, MAMMALS, SPECS, add, farTooth, fringeOf, mid, paintBird, paintBirdCavity, paintFringe, paintHyoid, paintMammal, paintMammalCavity, paintMammalFar, rot, skinBand, toothCut, tubeUnit,
-  type Bird, type Coat, type Fringe, type Mammal, type Spec, type W3,
+  BIRDS, MAMMALS, SPECS, WHALES, add, duct, farTooth, fringeOf, lensPoint, melonPath, mid, paintBird, paintBirdCavity, paintFringe, paintHyoid, paintMammal, paintMammalCavity, paintMammalFar, paintWhale, rot, skinBand, toothCut,
+  tubeUnit, whaleHead,
+  type Bird, type Coat, type Fringe, type Mammal, type Spec, type W3, type Whale,
 } from "./animal-anatomy.ts";
 
 const GLOW = "#ffc476";
@@ -23,7 +24,7 @@ const dist = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 /** a에서 z까지 c 쪽으로 굽은 선 위의 점들(a는 빼고) */
 const curve2 = (a: P, c: P, z: P, m = 6): P[] => Array.from({ length: m }, (_, i): P => { const t = (i + 1) / m, u = 1 - t; return [u * u * a[0] + 2 * u * t * c[0] + t * t * z[0], u * u * a[1] + 2 * u * t * c[1] + t * t * z[1]]; });
 
-/** 한 번 그려 두는 그림: 움직이지 않는 조직, 공기 길의 먼 벽, 저쪽 윗니 */
+/** 한 번 그려 두는 그림: 움직이지 않는 조직, 공기 길의 먼 벽(돌고래는 돋보기 속의 조직), 저쪽 윗니 */
 interface Layers { key: string; stat: HTMLCanvasElement; cav: HTMLCanvasElement; far: HTMLCanvasElement }
 
 /** 한 프레임의 치수와 붓 */
@@ -61,6 +62,7 @@ export class AnimalView {
   private sig = ""; // 마지막으로 그린 모습(같으면 다시 그리지 않는다)
   private painted = 0;
   private fringes = new Map<AnimalId, Fringe>();
+  private whalePaths: { m: Whale; head: Path2D; melon: Path2D; sub: Path2D } | null = null;
 
   constructor(el: HTMLCanvasElement) { this.s = surface(el); }
 
@@ -82,12 +84,26 @@ export class AnimalView {
       }
       return c;
     };
-    const m = MAMMALS[this.animal], bd = BIRDS[this.animal], id = this.animal;
+    const m = MAMMALS[this.animal], bd = BIRDS[this.animal], wh = WHALES[this.animal], id = this.animal;
     const make = (c: HTMLCanvasElement | undefined) => c ?? document.createElement("canvas");
+    /** 돋보기 속: 같은 조직을 실제 자리의 둘레만 키워 다시 그린다 */
+    const lensTissue = (b: Brush, w: Whale) => {
+      const ln = spec.lens!, g = b.g, disc = new Path2D();
+      disc.arc(ln.at[0], ln.at[1], ln.r, 0, Math.PI * 2);
+      g.save();
+      g.clip(disc);
+      g.fillStyle = color("--surface");
+      g.fill(disc);
+      g.translate(ln.at[0], ln.at[1]);
+      g.scale(ln.zoom, ln.zoom);
+      g.translate(-ln.focus[0], -ln.focus[1]);
+      paintWhale({ g, px: b.px / ln.zoom, t: b.t }, spec, w, ln.zoom);
+      g.restore();
+    };
     this.lay = {
       key,
-      stat: paint(make(old?.stat), (b) => (m ? paintMammal(b, spec, m, id) : paintBird(b, spec, bd!, id))),
-      cav: paint(make(old?.cav), (b) => (m ? paintMammalCavity(b, spec, m) : paintBirdCavity(b, spec, bd!))),
+      stat: paint(make(old?.stat), (b) => (m ? paintMammal(b, spec, m, id) : wh ? paintWhale(b, spec, wh) : paintBird(b, spec, bd!, id))),
+      cav: paint(make(old?.cav), (b) => (m ? paintMammalCavity(b, spec, m) : wh ? lensTissue(b, wh) : paintBirdCavity(b, spec, bd!))),
       far: paint(make(old?.far), (b) => { if (m) paintMammalFar(b, spec, m); }),
     };
     return this.lay;
@@ -96,7 +112,7 @@ export class AnimalView {
   /** scale: 엔진 속 몸의 비율(지름은 엔진 단위로 온다) */
   draw(snap: Snapshot, scale = 1) {
     const { g, w, h, dpr } = this.s;
-    const spec = SPECS[this.animal], m = MAMMALS[this.animal], bd = BIRDS[this.animal];
+    const spec = SPECS[this.animal], m = MAMMALS[this.animal], bd = BIRDS[this.animal], wh = WHALES[this.animal];
     const p = snap.params, n = snap.n, wall = spec.wall;
     const [vx0, vy0, vx1, vy1] = spec.view;
     const u = Math.min(w / (vx1 - vx0), h / (vy1 - vy0));
@@ -123,7 +139,7 @@ export class AnimalView {
     // 아래턱(아랫부리): 앞니 자리의 틈만큼 축을 돌아 벌어진다. 무거워서 조금 늦게 따라온다
     const R = dist(spec.tip, spec.hinge);
     const front = this.gapT[Math.min(n, Math.round(n * 0.975))];
-    const jawT = Math.asin(Math.min(0.75, front / R));
+    const jawT = spec.whale ? 0 : Math.asin(Math.min(0.75, front / R));
     this.jaw = settle ? jawT : this.jaw + (jawT - this.jaw) * ease(0.03);
     const jaw = this.jaw;
     this.velum += (p.velum - this.velum) * ease(0.03);
@@ -189,7 +205,7 @@ export class AnimalView {
       inJaw: (fn) => { g.save(); g.translate(spec.hinge[0], spec.hinge[1]); g.rotate(jaw); g.translate(-spec.hinge[0], -spec.hinge[1]); fn(); g.restore(); },
       anchors: {},
     };
-    if (m) this.mammal(f, m); else this.bird(f, bd!);
+    if (m) this.mammal(f, m); else if (wh) this.whale(f, wh, lv); else this.bird(f, bd!);
 
     // ─── 입 밖으로 퍼지는 소리 ───
     if (lv > 0.03) {
@@ -210,14 +226,17 @@ export class AnimalView {
     // 목이 잘리는 가장자리는 흐리게 지운다
     g.save();
     g.globalCompositeOperation = "destination-out";
-    const fl = g.createLinearGradient(0, 0, w * 0.16, 0);
+    const [fadeL, fadeB] = spec.fade ?? [0.16, spec.bird ? 0.75 : 0.5];
+    const fl = g.createLinearGradient(0, 0, w * fadeL, 0);
     fl.addColorStop(0, "rgba(0,0,0,1)"); fl.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = fl;
-    g.fillRect(0, 0, w * 0.16, h);
-    const fb = g.createLinearGradient(0, h, 0, h - h * 0.13);
-    fb.addColorStop(0, "rgba(0,0,0,1)"); fb.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = fb;
-    g.fillRect(0, h - h * 0.13, w * (spec.bird ? 0.75 : 0.5), h * 0.13);
+    g.fillRect(0, 0, w * fadeL, h);
+    if (fadeB > 0) {
+      const fb = g.createLinearGradient(0, h, 0, h - h * 0.13);
+      fb.addColorStop(0, "rgba(0,0,0,1)"); fb.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = fb;
+      g.fillRect(0, h - h * 0.13, w * fadeB, h * 0.13);
+    }
     g.restore();
 
     // ─── 이름표와 자 ───
@@ -229,8 +248,9 @@ export class AnimalView {
       g.textBaseline = "middle";
       g.lineJoin = "round";
       for (const lb of spec.labels) {
-        const at = typeof lb.at === "string" ? f.anchors[lb.at] : lb.at;
-        if (!at) continue;
+        const at0 = typeof lb.at === "string" ? f.anchors[lb.at] : lb.at;
+        if (!at0) continue;
+        const at = lb.lens && spec.lens ? lensPoint(spec.lens, at0) : at0;
         const ax = X(at[0]), ay = Y(at[1]);
         let tx = ax, ty = ay;
         g.textAlign = lb.to ? lb.align ?? "center" : "center";
@@ -269,6 +289,15 @@ export class AnimalView {
     const txt = cm < 1 ? `${cm * 10} mm` : `${cm} cm`;
     g.strokeStyle = halo; g.lineWidth = 3; g.strokeText(txt, bx + len / 2, by - 6);
     g.fillStyle = ink; g.fillText(txt, bx + len / 2, by - 6);
+    if (spec.lens) {
+      // 돋보기 속의 자: 오른쪽의 빈 살 위에
+      const ln = spec.lens, l2 = 0.5 * zoom * ln.zoom * u;
+      const cx = X(ln.at[0] + ln.r * 0.62), cy = Y(ln.at[1] - ln.r * 0.1);
+      g.strokeStyle = ink; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(cx - l2 / 2, cy - 4); g.lineTo(cx - l2 / 2, cy); g.lineTo(cx + l2 / 2, cy); g.lineTo(cx + l2 / 2, cy - 4); g.stroke();
+      g.strokeStyle = halo; g.lineWidth = 3; g.strokeText("5 mm", cx, cy - 6);
+      g.fillStyle = ink; g.fillText("5 mm", cx, cy - 6);
+    }
   }
 
   /** 공기 길 속의 소리 압력: 구간마다의 빛 */
@@ -288,15 +317,15 @@ export class AnimalView {
     }
   }
 
-  /** 떨리는 곳에서 번지는 빛 */
-  private ripples(f: Frame, c: P, ang: number) {
+  /** 떨리는 곳에서 번지는 빛(size: 크기의 배율) */
+  private ripples(f: Frame, c: P, ang: number, size = 1, vib = f.vib) {
     const { g } = f;
     if (f.vib <= 0.03) return;
     g.save();
-    g.globalAlpha = 0.7 * f.vib;
-    g.lineWidth = 0.08;
+    g.globalAlpha = 0.7 * vib;
+    g.lineWidth = 0.08 * size;
     for (let k = 0; k < 3; k++) {
-      const ph = (this.buzz * 2 + k / 3) % 1, rr = 0.35 + ph * 1.5;
+      const ph = (this.buzz * 2 + k / 3) % 1, rr = (0.35 + ph * 1.5) * size;
       g.strokeStyle = rgba(GLOW, 1 - ph);
       g.beginPath();
       g.arc(c[0], c[1], rr, ang - 0.55, ang + 0.55);
@@ -753,5 +782,142 @@ export class AnimalView {
     }
     this.ripples(f, c0, Math.atan2(tS[1], tS[0]));
     f.anchors.source = c0;
+  }
+
+  // ─────────────────────────── 돌고래 ───────────────────────────
+  private whale(f: Frame, m: Whale, lv: number) {
+    const { g, b, spec, lay, U, Lw, dark } = f;
+    const ln = spec.lens!;
+    if (this.whalePaths?.m !== m) this.whalePaths = { m, head: whaleHead(m), melon: melonPath(m), sub: duct(m.airway.slice(0, 6), 0, 8) };
+    const wp = this.whalePaths;
+
+    // ─── 물속에서 소리가 나가는 길: 소리 입술의 떨림이 멜론을 지나 이마 앞의 물로 나간다.
+    // 엔진이 계산하는 것은 숨구멍으로 나가는 공기 소리뿐이라, 이 물결은 길을 보이는 그림이다(점선) ───
+    if (lv > 0.03) {
+      const src = mid(U[1], Lw[1]), aim = Math.atan2(m.aim[1] - src[1], m.aim[0] - src[0]);
+      const outside = new Path2D();
+      outside.rect(spec.view[0] - 4, spec.view[1] - 4, spec.view[2] - spec.view[0] + 8, spec.view[3] - spec.view[1] + 8);
+      outside.addPath(wp.head);
+      g.save();
+      g.setLineDash([0.26, 0.2]);
+      g.lineCap = "butt";
+      g.lineWidth = 0.075;
+      for (const inMelon of [true, false]) {
+        g.save();
+        if (inMelon) g.clip(wp.melon); else g.clip(outside, "evenodd");
+        for (let k = 0; k < 6; k++) {
+          const ph = (this.waves + k / 6) % 1, rr = 1.4 + ph * 11, far = 1 - smooth((rr - 8.5) / 4);
+          g.strokeStyle = inMelon ? rgba(dark ? "#5a3d12" : "#7a5418", lv * 0.7 * far) : rgba(dark ? "#8fd0ee" : "#3f8fb8", lv * 0.75 * far);
+          g.beginPath();
+          g.arc(src[0], src[1], rr, aim - 0.24, aim + 0.24);
+          g.stroke();
+        }
+        g.restore();
+      }
+      g.restore();
+    }
+
+    // ─── 제 크기로 한 번, 돋보기 속에 키워서 한 번 ───
+    this.nasal(f, b, m, 1);
+    const disc = new Path2D();
+    disc.arc(ln.at[0], ln.at[1], ln.r, 0, Math.PI * 2);
+    g.save();
+    g.clip(disc);
+    f.blit(lay.cav);
+    g.translate(ln.at[0], ln.at[1]);
+    g.scale(ln.zoom, ln.zoom);
+    g.translate(-ln.focus[0], -ln.focus[1]);
+    const c0 = this.nasal(f, { g, px: b.px / ln.zoom, t: b.t }, m, ln.zoom);
+    g.restore();
+    f.anchors.source = lensPoint(ln, c0);
+
+    // 돋보기의 테, 실제 자리의 동그라미와 둘을 잇는 선
+    const ink = dark ? "#f3ece0" : "#2a211b";
+    const rf = ln.r / ln.zoom, dx = ln.at[0] - ln.focus[0], dy = ln.at[1] - ln.focus[1], th = Math.atan2(dy, dx), ph = Math.acos((rf - ln.r) / Math.hypot(dx, dy));
+    g.save();
+    g.lineCap = "butt";
+    g.strokeStyle = rgba(ink, 0.5);
+    g.lineWidth = b.px * 1.1;
+    g.setLineDash([b.px * 4, b.px * 3]);
+    g.beginPath();
+    for (const sd of [-1, 1]) {
+      const a = th + sd * ph;
+      g.moveTo(ln.focus[0] + Math.cos(a) * rf, ln.focus[1] + Math.sin(a) * rf);
+      g.lineTo(ln.at[0] + Math.cos(a) * ln.r, ln.at[1] + Math.sin(a) * ln.r);
+    }
+    g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = rgba(ink, 0.7);
+    g.beginPath();
+    g.arc(ln.focus[0], ln.focus[1], rf, 0, Math.PI * 2);
+    g.stroke();
+    stroke(b, disc, rgba(dark ? "#000000" : "#3a2c22", 0.16), b.px * 6);
+    stroke(b, disc, ink, b.px * 1.8);
+    g.restore();
+  }
+
+  /** 소리 입술에서 숨구멍까지: 공기 길, 그 속의 압력, 떨리는 두 입술. zoom: 돋보기 속이면 그 배율. 소리 나는 자리를 돌려준다 */
+  private nasal(f: Frame, b: Brush, m: Whale, zoom: number): P {
+    const { g } = b, { snap, n, U, N, Lw, Uf, Lf, tone, spec } = f;
+    const unit = tubeUnit(spec);
+    // 소리 입술 아래(콧길)에 찬 공기의 압력
+    const sub = glowOf(snap.subP ?? 0);
+    if (sub > 0.02) {
+      g.save();
+      g.globalAlpha = 0.5 * sub;
+      g.fillStyle = GLOW;
+      g.fill(this.whalePaths!.sub);
+      g.restore();
+    }
+    // ─── 공기 길: 뒷벽은 그대로 있고 앞벽이 물러나 열린다. 숨구멍에서는 살갗 밖으로 트인다 ───
+    const out = (a: P, z: P): P => { const l = dist(a, z) || 1; return [z[0] + ((z[0] - a[0]) / l) * 0.02, z[1] + ((z[1] - a[1]) / l) * 0.02]; };
+    const air = poly([...Uf, out(Uf[Uf.length - 2], Uf[Uf.length - 1]), out(Lf[Lf.length - 2], Lf[Lf.length - 1]), ...Lf.slice().reverse()]);
+    const ag = g.createLinearGradient(U[0][0], U[0][1], U[n][0], U[n][1]);
+    ag.addColorStop(0, tone(darken(C.cavity, 0.32))); ag.addColorStop(0.6, tone(darken(C.cavity, 0.14))); ag.addColorStop(1, tone(lighten(C.cavity, 0.08)));
+    g.fillStyle = ag;
+    g.fill(air);
+    g.save();
+    g.clip(air);
+    // 먼 벽의 가로 주름
+    const folds = new Path2D();
+    for (let i = 4; i < n - 1; i += 3) {
+      const c = mid(U[i], Lw[i]);
+      folds.moveTo(U[i][0], U[i][1]);
+      folds.quadraticCurveTo(c[0], c[1] + 0.035, Lw[i][0], Lw[i][1]);
+    }
+    stroke(b, folds, rgba(C.cavityDeep, 0.28), 0.03);
+    this.glow(f);
+    g.restore();
+    const walls = poly(Uf, false);
+    walls.addPath(poly(Lf, false));
+    innerShadow(b, air, C.cavityDeep, 0.07, 1.1, walls);
+    stroke(b, walls, tone(C.mucosa), 0.035);
+    stroke(b, walls, rgba(C.line, 0.6), b.px);
+    // 숨구멍의 두 입술: 살갗이 안으로 말려 들어간다
+    const k3 = Math.max(2, Math.round(n * 0.3));
+    const lips = poly(Uf.slice(-k3), false);
+    lips.addPath(poly(Lf.slice(-k3), false));
+    stroke(b, lips, f.coat.base, 0.055);
+    stroke(b, lips, rgba(f.coat.deep, 0.9), b.px);
+
+    // ─── 소리 입술: 앞뒤 벽에서 마주 내민 한 쌍. 공기가 밀고 올라오면 벌어졌다 탁 닫히기를 되풀이한다 ───
+    const iS = Math.max(1, Math.round(n * 0.03));
+    const a0 = U[iS], a1 = Lw[iS], c0 = mid(a0, a1), nS = N[iS];
+    const tS: P = [nS[1], -nS[0]];
+    // 휘파람은 입술의 가장자리만 떨어 떨림이 작다(가성). 그대로 그리면 돋보기 속에서도 안 보여, 작은 떨림을 키워 그린다
+    const beat = 0.5 + 0.5 * Math.sin(this.buzz * Math.PI * 2), vib = Math.sqrt(f.vib);
+    const apart = clamp01((snap.abduct ?? 0) / 0.5) * 0.5 + 0.26 * vib * beat;
+    const thick = 0.62 * unit;
+    for (const side of [0, 1]) {
+      const root = add(side ? a1 : a0, nS, side ? 0.05 : -0.05), to = mid(a0, a1, side ? 0.5 + apart / 2 : 0.5 - apart / 2);
+      const pad = poly(ribbon(spline([root, add(mid(root, to), tS, 0.012), to], false, 5), (t) => thick * (1 - 0.35 * t) * (t > 0.75 ? 0.45 + 0.55 * Math.sqrt((1 - t) / 0.25) : 1)));
+      const pg = g.createLinearGradient(root[0], root[1], to[0], to[1]);
+      pg.addColorStop(0, tone("#e2b3a6")); pg.addColorStop(1, tone("#fbeee4"));
+      g.fillStyle = pg;
+      g.fill(pad);
+      stroke(b, pad, rgba(C.line, 0.75), b.px);
+    }
+    this.ripples(f, c0, Math.atan2(tS[1], tS[0]), zoom > 1 ? 1.5 / zoom : 0.55, Math.min(1, vib * 2.2));
+    return c0;
   }
 }
