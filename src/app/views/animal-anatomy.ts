@@ -892,7 +892,7 @@ function paintHorn(b: Brush, m: Mammal) {
 }
 
 /** 포유류의 눈: 아몬드 꼴 눈꺼풀 사이로 홍채와 눈동자가 보인다. 개는 둥근 눈동자, 고양이는 세로로 긴 틈, 염소는 가로로 긴 막대.
- *  눈은 머리 옆에 있어 단면에는 없지만 자리를 알아보도록 비쳐 그린다 */
+ *  눈은 머리 옆에 있어 단면에는 없지만, 눈 자리를 켜면 알아보도록 비쳐 그린다 */
 function paintEye(b: Brush, m: Mammal, id: AnimalId, c: Coat) {
   const { g } = b;
   const [ex, ey] = m.eye;
@@ -952,7 +952,7 @@ function paintEye(b: Brush, m: Mammal, id: AnimalId, c: Coat) {
 }
 
 /** 움직이지 않는 조직 전부(포유류) */
-export function paintMammal(b: Brush, spec: Spec, m: Mammal, id: AnimalId) {
+export function paintMammal(b: Brush, spec: Spec, m: Mammal, id: AnimalId, eyes = false) {
   const { g } = b;
   g.lineJoin = "round";
   g.lineCap = "round";
@@ -1176,7 +1176,7 @@ export function paintMammal(b: Brush, spec: Spec, m: Mammal, id: AnimalId) {
   g.fill(blob(m.nostril, 6));
   sheen(b, curve([mid(m.nose[0], m.nose[1], 0.3), mid(m.nose[1], m.nose[2], 0.4), mid(m.nose[2], m.nose[3], 0.3)], 5), 0.1, 0.4);
   stroke(b, nose, rgba("#120b0a", 0.9), b.px * 1.2);
-  paintEye(b, m, id, c);
+  if (eyes) paintEye(b, m, id, c);
 }
 
 /** 입안과 목구멍의 먼 벽(포유류): 저쪽 윗잇몸과 이, 볼과 윗입술의 안쪽, 편도, 후두의 주름. 공기 길 모양으로 잘라 쓴다 */
@@ -1558,7 +1558,7 @@ function gulletPath(spec: Spec, m: Bird): P[] {
 }
 
 /** 움직이지 않는 조직 전부(새) */
-export function paintBird(b: Brush, spec: Spec, m: Bird, id: AnimalId) {
+export function paintBird(b: Brush, spec: Spec, m: Bird, id: AnimalId, eyes = false) {
   const { g } = b;
   const wall = spec.wall, c = spec.coat, seed = id.length * 17 + 5;
   g.lineJoin = "round";
@@ -1845,7 +1845,7 @@ export function paintBird(b: Brush, spec: Spec, m: Bird, id: AnimalId) {
     stroke(b, wattle, rgba(darken(RED, 0.5), 0.9), b.px * 1.3);
     g.restore();
   }
-  birdEye(b, m, mixHex(c.deep, "#2a1d16", 0.4));
+  if (eyes) birdEye(b, m, mixHex(c.deep, "#2a1d16", 0.4));
 }
 
 /** 공기 길의 먼 벽(새): 기관에는 고리 연골이 사다리처럼 비치고, 입안에는 저쪽 부리의 안쪽 면과 입천장의 돌기가 보인다 */
@@ -2033,7 +2033,7 @@ export function whaleHead(m: Whale): Path2D {
 export const melonPath = (m: Whale) => blob(m.melon, 8);
 
 /** 움직이지 않는 조직 전부(돌고래). fine: 돋보기 속에 다시 그릴 때의 배율(질감을 그만큼 곱게 깐다) */
-export function paintWhale(b: Brush, spec: Spec, m: Whale, fine = 1) {
+export function paintWhale(b: Brush, spec: Spec, m: Whale, fine = 1, eyes = false) {
   const { g } = b;
   g.lineJoin = "round";
   g.lineCap = "round";
@@ -2296,6 +2296,7 @@ export function paintWhale(b: Brush, spec: Spec, m: Whale, fine = 1) {
   }
   // 입꼬리(살짝 올라가 웃는 얼굴로 보인다)와 눈: 머리 옆에 있어 비쳐 그린다
   stroke(b, curve([[6.8, 11.08], [5.6, 11.1], [4.9, 10.95], [4.55, 10.6]], 5), rgba(c.deep, 0.32), 0.05);
+  if (!eyes) return;
   const [ex, ey] = m.eye;
   g.save();
   g.globalAlpha = 0.5;

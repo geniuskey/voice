@@ -313,6 +313,8 @@ export function bootZoo() {
 
   const labels = $<HTMLButtonElement>("labels");
   labels.addEventListener("click", () => { view.labels = !view.labels; labels.setAttribute("aria-pressed", String(view.labels)); });
+  const eyes = $<HTMLButtonElement>("eyes");
+  eyes.addEventListener("click", () => { view.eyes = !view.eyes; eyes.setAttribute("aria-pressed", String(view.eyes)); });
 
   window.addEventListener("keydown", (e) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;

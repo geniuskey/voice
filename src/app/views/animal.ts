@@ -50,6 +50,8 @@ export class AnimalView {
   s: Surface;
   animal: AnimalId = "dog";
   labels = true;
+  /** 눈 자리: 머리 옆에 있어 단면에는 없다. 켜면 자리를 알아보도록 비쳐 그린다 */
+  eyes = false;
   private lay: Layers | null = null;
   private gapT = new Float64Array(0);
   private gapS = new Float64Array(0);
@@ -68,7 +70,7 @@ export class AnimalView {
 
   private layers(spec: Spec, ox: number, oy: number, u: number, dark: boolean): Layers {
     const { w, h, dpr } = this.s;
-    const key = `${this.animal}|${w}x${h}@${dpr}|${dark}`;
+    const key = `${this.animal}|${w}x${h}@${dpr}|${dark}|${this.eyes}`;
     if (this.lay?.key === key) return this.lay;
     const old = this.lay;
     const paint = (c: HTMLCanvasElement, draw: (b: Brush) => void) => {
@@ -84,7 +86,7 @@ export class AnimalView {
       }
       return c;
     };
-    const m = MAMMALS[this.animal], bd = BIRDS[this.animal], wh = WHALES[this.animal], id = this.animal;
+    const m = MAMMALS[this.animal], bd = BIRDS[this.animal], wh = WHALES[this.animal], id = this.animal, eyes = this.eyes;
     const make = (c: HTMLCanvasElement | undefined) => c ?? document.createElement("canvas");
     /** 돋보기 속: 같은 조직을 실제 자리의 둘레만 키워 다시 그린다 */
     const lensTissue = (b: Brush, w: Whale) => {
@@ -97,12 +99,12 @@ export class AnimalView {
       g.translate(ln.at[0], ln.at[1]);
       g.scale(ln.zoom, ln.zoom);
       g.translate(-ln.focus[0], -ln.focus[1]);
-      paintWhale({ g, px: b.px / ln.zoom, t: b.t }, spec, w, ln.zoom);
+      paintWhale({ g, px: b.px / ln.zoom, t: b.t }, spec, w, ln.zoom, eyes);
       g.restore();
     };
     this.lay = {
       key,
-      stat: paint(make(old?.stat), (b) => (m ? paintMammal(b, spec, m, id) : wh ? paintWhale(b, spec, wh) : paintBird(b, spec, bd!, id))),
+      stat: paint(make(old?.stat), (b) => (m ? paintMammal(b, spec, m, id, eyes) : wh ? paintWhale(b, spec, wh, 1, eyes) : paintBird(b, spec, bd!, id, eyes))),
       cav: paint(make(old?.cav), (b) => (m ? paintMammalCavity(b, spec, m) : wh ? lensTissue(b, wh) : paintBirdCavity(b, spec, bd!))),
       far: paint(make(old?.far), (b) => { if (m) paintMammalFar(b, spec, m); }),
     };
