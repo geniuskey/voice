@@ -9,7 +9,7 @@ import { PHONES, vowelF1 } from "../src/speech/phones.ts";
 import { SONGS, lyricGroups, lyricUnits, parseNotes } from "../src/speech/songs.ts";
 import { PLAIN_VIBRATO, STYLES, singOptions, styleById, type SingStyle } from "../src/speech/styles.ts";
 import { fitOctave, harmonyLine } from "../src/speech/harmony.ts";
-import { VOICES, voiceById, voiceEngine, type VoicePreset } from "../src/speech/voices.ts";
+import { VOICES, bodySize, voiceById, voiceEngine, type VoicePreset } from "../src/speech/voices.ts";
 
 const SR = 48000, BLOCK = 128;
 const style = (id: string) => styleById(id)!;
@@ -61,7 +61,7 @@ function phrases(plan: Plan) {
 
 test("그대로: 창법을 고르지 않으면 지금까지와 같은 키프레임으로 부르고, 속삭임은 창법을 타지 않는다", () => {
   for (const s of SONGS.slice(0, 6)) for (const v of [MALE, FEMALE, voiceById("child")]) {
-    const legacy: SingOptions = { pitch: v.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, rough: v.engine.rough, bpm: s.bpm, vibrato: 0.35, transpose: 0 };
+    const legacy: SingOptions = { pitch: v.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, rough: v.engine.rough, size: bodySize(v), bpm: s.bpm, vibrato: 0.35, transpose: 0 };
     assert.deepEqual(songPlan(s.id, v, null), planSong(score(s.notes, s.lyrics, v), lyricGroups(s.lyrics), legacy), `${s.id} · ${v.id}`);
   }
   const whisper = voiceById("whisper");

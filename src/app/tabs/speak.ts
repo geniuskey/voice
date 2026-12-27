@@ -43,17 +43,18 @@ const RULE_HELP: Record<string, string> = {
   연음: L("받침이 다음 음절 첫소리로 넘어간다", "A final consonant slides over to start the next syllable: 먹어 meok-eo → [머거] meo-geo"),
   "ㅎ 탈락": L("모음 앞 받침 ㅎ은 소리 나지 않는다", "A final ㅎ goes silent before a vowel: 좋아 joh-a → [조아] jo-a"),
   거센소리되기: L("ㅎ과 ㄱ·ㄷ·ㅂ·ㅈ이 만나 ㅋ·ㅌ·ㅍ·ㅊ이 된다", "ㅎ meets ㄱ·ㄷ·ㅂ·ㅈ and they become ㅋ·ㅌ·ㅍ·ㅊ: 좋다 joh-da → [조타] jo-ta"),
-  된소리되기: L("받침 ㄱ·ㄷ·ㅂ 뒤 예사소리가 된소리가 된다", "After a final ㄱ·ㄷ·ㅂ, a lax consonant turns tense: 학교 hak-gyo → [학꾜] hak-kkyo"),
+  된소리되기: L("받침 ㄱ·ㄷ·ㅂ 뒤나 '할 것'의 ㄹ 뒤, 합성어(물가)·한자어(갈등) 안에서 예사소리가 된소리가 된다", "A lax consonant turns tense after a final ㄱ·ㄷ·ㅂ, after the ending -ㄹ, and inside many compounds: 학교 hak-gyo → [학꾜] hak-kkyo, 물가 mul-ga → [물까] mul-kka"),
+  "ㄴ 첨가": L("합성어나 이어진 말에서 받침 뒤의 이·야·여·요·유에 ㄴ이 끼어든다", "Between words joined together, ㄴ slips in after a final consonant and before 이·야·여·요·유: 꽃잎 kkoch-ip → [꼰닙] kkon-nip"),
   비음화: L("ㄴ·ㅁ 앞에서 받침이 비음으로, ㄹ이 ㄴ으로 바뀐다", "Before ㄴ·ㅁ a final consonant turns nasal, and ㄹ turns into ㄴ: 감사합니다 gamsa-hapnida → [감사함니다] gamsa-hamnida"),
   유음화: L("ㄴ이 ㄹ 앞뒤에서 ㄹ로 바뀐다", "ㄴ next to ㄹ turns into ㄹ: 신라 sin-ra → [실라] sil-la"),
   구개음화: L("받침 ㄷ·ㅌ이 ㅣ 앞에서 ㅈ·ㅊ이 된다", "A final ㄷ·ㅌ before ㅣ becomes ㅈ·ㅊ: 같이 gat-i → [가치] ga-chi"),
-  "ㅢ 발음": L("자음 뒤나 둘째 음절 이하의 ㅢ는 [ㅣ]로", "ㅢ after a consonant, or past the first syllable, is said [ㅣ]: 희망 hui-mang → [히망] hi-mang"),
+  "ㅢ 발음": L("자음 뒤나 둘째 음절 이하의 ㅢ는 [ㅣ]로, 조사 '의'는 [ㅔ]로", "ㅢ after a consonant, or past the first syllable, is said [ㅣ], and the particle 의 is said [ㅔ]: 희망 hui-mang → [히망] hi-mang, 우리의 uri-ui → [우리에] uri-e"),
 };
 
 /** 영어 화면에서 규칙 이름 앞에 붙이는 영어 이름 */
 const RULE_EN: Record<string, string> = {
   연음: "Linking", "ㅎ 탈락": "Silent h", 거센소리되기: "Aspiration", 된소리되기: "Tensing",
-  비음화: "Nasalization", 유음화: "Lateralization", 구개음화: "Palatalization", "ㅢ 발음": "Saying ㅢ",
+  "ㄴ 첨가": "ㄴ insertion", 비음화: "Nasalization", 유음화: "Lateralization", 구개음화: "Palatalization", "ㅢ 발음": "Saying ㅢ",
 };
 const ruleName = (rule: string) => L(rule, RULE_EN[rule] ? `${RULE_EN[rule]} ${rule}` : rule);
 

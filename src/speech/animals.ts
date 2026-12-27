@@ -105,9 +105,9 @@ function purr(): Drill {
   return call({ ...shapeOf("ə"), lips: 0.45, velum: 0.4, pitch: 120, tension: 1, aspiration: 0.04, rough: 0.35 }, steps, t - inn + 0.2);
 }
 /** 하악: 성대를 벌리고 입을 벌린 채 혀를 입천장에 바짝 올려 바람을 세게 낸다 */
-const hiss = () => call({ ...shapeOf("i"), tongueD: 0.32, lips: 0.85, voice: 0, pitch: 400, tension: 0.5, aspiration: 0.4, rough: 0.1 }, [
+const hiss = () => call({ ...shapeOf("i"), tipPos: 0.84, tipDia: 0.42, lips: 0.85, voice: 0, pitch: 400, tension: 0.5, aspiration: 0.4, rough: 0.1 }, [
   [0, { breath: 1 }, 0.05],
-  [0.5, { breath: 0.7, tongueD: 0.4 }, 0.3],
+  [0.5, { breath: 0.7, tipDia: 0.46 }, 0.3],
   [0.85, { breath: 0 }, 0.12],
 ], 1.05);
 
@@ -194,7 +194,7 @@ const ROO: Partial<Params> = { ...shapeOf("ə"), tongueD: 1.25, tension: 0.72, a
  *    그 자리에 두고, 막은 너무 세게 조이지 않는다(조일수록 높은 배음이 늘어 사람 목소리처럼 들린다).
  *  · 짧고 거친 '꼬', 흔들리며 시작해 1초에 서른 번쯤 잘게 떨리는 '끼', 한 계단 내려갔다 올라서 맑게 끄는 '오'. */
 const CROW_HZ = 820;
-const crow = () => call({ ...ROO, tension: 0.5, tongueX: 0.8, tongueD: 0.95, round: 0, pitch: CROW_HZ * 0.95, lips: 0.45, rough: 0.55 }, byTime([
+const crow = () => call({ ...ROO, tension: 0.62, tongueX: 0.8, tongueD: 0.95, round: 0, pitch: CROW_HZ * 0.95, lips: 0.45, rough: 0.55 }, byTime([
   // 꼬
   [0, { breath: 0.95, lips: 0.85 }, 0.012],
   [0.005, { pitch: CROW_HZ }, 0.03],
@@ -249,12 +249,12 @@ function whistle(pts: [number, number][], breath = 0.9): Drill {
 }
 /** 이름 휘파람: 솟았다 내려오는 고리 둘. 돌고래마다 가락이 다르고, 이 가락은 여기서 지은 것이다 */
 const signature = () => whistle([[0, 5200], [0.26, 11200], [0.4, 12000], [0.62, 7000], [0.88, 12400], [1.02, 12800], [1.2, 8200]]);
-/** 딸깍: 소리 입술을 꽉 맞붙여 두고 클릭마다 3 ms만 놓는다. 놓인 틈에 두세 번 열렸다가 탁 닫히고 다시 붙들린다(고양이의 그르릉과 같은 방법).
+/** 딸깍: 소리 입술을 꽉 맞붙여 두고 클릭마다 2 ms 남짓만 놓는다. 놓인 틈에 두세 번 열렸다가 탁 닫히고 다시 붙들린다(고양이의 그르릉과 같은 방법).
  *  실제 클릭은 한 번 열렸다 닫히는 소리다. 이 엔진의 떨림은 몇 ms에 걸쳐 자라서, 한 번만 떨게 하면 소리가 너무 여리다.
  *  times는 클릭이 나는 때(초) */
 function clickTrain(times: number[], dur: number): Drill {
   const steps: Step[] = [[0, { lips: 0.9 }, 0.05], [0.02, { breath: 1 }, 0.03]];
-  for (const t of times) steps.push([t, { tension: 0.85 }, 0.0006], [t + 0.003, { tension: 1 }, 0.0006]);
+  for (const t of times) steps.push([t, { tension: 0.85 }, 0.0006], [t + 0.0022, { tension: 1 }, 0.0006]);
   steps.push([dur, { breath: 0 }, 0.04], [dur + 0.05, { lips: 0.2 }, 0.08]);
   return call({ ...DOLPHIN, register: -1, pitch: 900, tension: 1, rough: 0, aspiration: 0.02, lips: 0.2 }, byTime(steps), dur + 0.16);
 }

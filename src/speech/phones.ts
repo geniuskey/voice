@@ -21,9 +21,12 @@ export interface PhoneDef {
 
 /** 협착 위치(성문=0, 입술=1) */
 export const PLACE_X: Record<Place, number> = {
-  bilabial: 1, labiodental: 0.97, dental: 0.93, alveolar: 0.89, postalveolar: 0.85, alveolopalatal: 0.82,
+  bilabial: 1, labiodental: 0.97, dental: 0.955, alveolar: 0.89, postalveolar: 0.86, alveolopalatal: 0.87,
   retroflex: 0.84, palatal: 0.76, velar: 0.65, uvular: 0.56, glottal: 0,
 };
+
+/** 마찰음을 내는 틈의 자리: ㅅ은 혀끝을 막을 때보다 앞, 윗니 바로 뒤에서 좁힌다. 앞에 남는 방의 길이가 울림의 높이를 정한다 */
+export const FRIC_X: Partial<Record<Place, number>> = { alveolar: 0.93, alveolopalatal: 0.9 };
 
 export const PLACE_KO: Record<Place, string> = {
   bilabial: L("두 입술", "both lips"), labiodental: L("입술·이", "lip and teeth"), dental: L("이", "teeth"),
@@ -55,6 +58,7 @@ export const PHONES: Record<string, PhoneDef> = {
   "ɑ": vowel("ɑ", L("뒤 낮은 모음", "back low vowel, as in father")), "ɔ": vowel("ɔ", L("뒤 반낮은 둥근 모음", "back open-mid rounded vowel, as in thought")), "ɪ": vowel("ɪ", L("느슨한 ㅣ", "lax ee, as in sit")),
   "ʊ": vowel("ʊ", L("느슨한 ㅜ", "lax oo, as in book")), "ə": vowel("ə", L("중설 모음(슈와)", "central vowel (schwa)")), y: vowel("y", L("ㅟ 앞 둥근 모음", "front rounded vowel, like French u")),
   "ø": vowel("ø", L("ㅚ 앞 둥근 모음", "front rounded mid vowel, like French eu")),
+  "ʉ": vowel("ʉ", L("영어 oo(ㅜ보다 앞)", "fronted oo, as in food")), "ɐ": vowel("ɐ", L("영어 u(cup)", "central open vowel, as in cup")), "e̝": vowel("e̝", L("영어 ay의 첫머리", "start of ay, as in day")),
   // 반모음
   j: { manner: "glide", lar: "voiced", shape: { ...V("i"), tongueD: 0.42 }, name: L("반모음 j", "glide j (y)") },
   w: { manner: "glide", lar: "voiced", shape: { ...V("u"), round: 1, lips: 0.28 }, name: L("반모음 w", "glide w") },
@@ -85,8 +89,11 @@ export const PHONES: Record<string, PhoneDef> = {
   m: c("nasal", "bilabial", "voiced", L("ㅁ 비음", "m, nasal")), n: c("nasal", "alveolar", "voiced", L("ㄴ 비음", "n, nasal")),
   "ŋ": c("nasal", "velar", "voiced", L("ㅇ 받침 비음", "ng, nasal")), "ɲ": c("nasal", "palatal", "voiced", L("니 비음", "palatal nasal, ny")),
   "ɾ": c("flap", "alveolar", "voiced", L("ㄹ 탄설음", "ㄹ flap")), l: c("lateral", "alveolar", "voiced", L("ㄹ 설측음", "ㄹ lateral, l")),
-  "ɹ": { manner: "approx", lar: "voiced", place: "retroflex", shape: { tongueX: 0.55, tongueD: 0.9, round: 0.45, lips: 0.55 }, name: L("영어 r", "English r") },
+  "ɹ": { manner: "approx", lar: "voiced", place: "retroflex", shape: { tongueX: 0.33, tongueD: 1.25, round: 0.7, lips: 0.55 }, name: L("영어 r", "English r") },
 };
+
+/** 영어 r의 혀끝: 센입천장 쪽으로 솟아 목 안쪽의 좁힘(위 shape)·입술과 함께 F3를 1700 Hz까지 끌어내린다. 이 낮은 F3가 r의 소리다 */
+export const RHOTIC = { tipPos: 0.72, tipDia: 0.5 };
 
 /** 받침 파열음: 터뜨리지 않고 닫은 채 끝낸다 */
 export const UNRELEASED = "̚";

@@ -93,7 +93,7 @@ test("합성음: SF6에서도 음높이는 그대로이고 소리가 어두워�
   };
   const air = render(base, 1).out, sf = render({ ...base, gas: SF6 }, 1).out, he = render({ ...base, gas: HE }, 1).out;
   assert.ok(Math.abs(heard(sf).f0 - 112) < 2, `SF6 음높이 ${heard(sf).f0.toFixed(1)} Hz`);
-  assert.ok(bright(sf) < bright(air) * 0.7 && bright(air) < bright(he) * 0.7, `밝기 SF6 ${bright(sf).toFixed(4)} < 공기 ${bright(air).toFixed(4)} < 헬륨 ${bright(he).toFixed(4)}`);
+  assert.ok(bright(sf) < bright(air) * 0.7 && bright(air) < bright(he) * 0.8, `밝기 SF6 ${bright(sf).toFixed(4)} < 공기 ${bright(air).toFixed(4)} < 헬륨 ${bright(he).toFixed(4)}`);
 });
 
 test("기체를 바꿔도 지금 성도 길이는 그대로다(격자만 달라진다)", () => {

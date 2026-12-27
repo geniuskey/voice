@@ -2,7 +2,7 @@
 import { DEFAULTS, REG_BACK, TIP_OFF, type ParamKey, type Params } from "../../engine/model.ts";
 import { trackOnce } from "../track.ts";
 import { noteName, solfa, hzToMidi } from "../../speech/songs.ts";
-import { midiHz } from "../../speech/planner.ts";
+import { heldS, midiHz } from "../../speech/planner.ts";
 import { audio } from "../audio.ts";
 import { bodyScale, bridgeHz, ensureAudio, on, setParams, soundOff, soundOn, ui } from "../studio.ts";
 import type { VowelMap } from "../views/vowelmap.ts";
@@ -197,13 +197,13 @@ export function syncSliders(p: Params) {
 // ─── 자음 표: 누르고 있는 동안 막거나 좁힌다 ───
 // 소리는 엔진의 공기 흐름이 만든다. 여기서는 입과 성대의 자세만 정한다:
 // 막으면 입안 압력이 차오르고, 떼면 터지고, 성대를 벌려 두었으면 다시 모일 때까지 숨이 샌다
-interface Cons { label: string; ipa: string; set: Partial<Params>; burst?: boolean; asp?: boolean; nasal?: boolean }
+interface Cons { label: string; ipa: string; set: Partial<Params>; hiss?: boolean; burst?: boolean; asp?: boolean; nasal?: boolean }
 const C: Record<string, Cons> = {
   ㅁ: { label: "ㅁ", ipa: "m", set: { lips: 0, velum: 0.9 }, nasal: true },
   ㄴ: { label: "ㄴ", ipa: "n", set: { tipPos: 0.89, tipDia: 0, velum: 0.9 }, nasal: true },
   ㅇ: { label: "ㅇ", ipa: "ŋ", set: { tipPos: 0.65, tipDia: 0, velum: 0.9 }, nasal: true },
   ㄹ: { label: "ㄹ", ipa: "l", set: { tipPos: 0.88, tipDia: 0.55 } },
-  ㅅ: { label: "ㅅ", ipa: "s", set: { tipPos: 0.89, tipDia: 0.38, voice: 0 } },
+  ㅅ: { label: "ㅅ", ipa: "s", set: { voice: 0 }, hiss: true }, // 틈의 자리와 크기는 몸집을 따른다(heldS)
   ㅎ: { label: "ㅎ", ipa: "h", set: { voice: 0.3 } },
   ㅂ: { label: "ㅂ", ipa: "p", set: { lips: 0, velum: 0, voice: 0.3 }, burst: true },
   ㄷ: { label: "ㄷ", ipa: "t", set: { tipPos: 0.89, tipDia: 0, velum: 0, voice: 0.3 }, burst: true },
@@ -263,10 +263,11 @@ function consButton(c: Cons, where: string) {
     e.preventDefault();
     if (saved) return;
     saved = {};
-    for (const k of Object.keys(c.set) as ParamKey[]) saved[k] = ui.params[k];
-    if ("tipDia" in c.set && saved.tipDia === undefined) saved.tipDia = ui.params.tipDia;
+    const set = c.hiss ? { ...c.set, ...heldS(ui.params.length * bodyScale()) } : c.set;
+    for (const k of Object.keys(set) as ParamKey[]) saved[k] = ui.params[k];
+    if ("tipDia" in set && saved.tipDia === undefined) saved.tipDia = ui.params.tipDia;
     b.classList.add("on");
-    setParams(c.set, 0.02);
+    setParams(set, 0.02);
     if (!ui.sounding) await soundOn();
   };
   const up = () => {

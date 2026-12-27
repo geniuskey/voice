@@ -4,8 +4,8 @@ import type { Keyframe } from "../../engine/core.ts";
 import { TIP_OFF, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
 import { parseText } from "../../speech/text.ts";
-import { planSpeech, WHISPER } from "../../speech/planner.ts";
-import { applyVoice, bridgeHz, on, playPlan, setParams, ui } from "../studio.ts";
+import { heldS, planSpeech, WHISPER } from "../../speech/planner.ts";
+import { applyVoice, bodyScale, bridgeHz, on, playPlan, setParams, ui } from "../studio.ts";
 import { icon } from "../icons.ts";
 import { VOICES, speakOptions } from "../../speech/voices.ts";
 import { audio } from "../audio.ts";
@@ -24,11 +24,11 @@ const sh = (k: string): Shape => { const { tongueX, tongueD, round, lips } = V[k
 /** 숨을 켜고 steps를 돈 뒤 끄는 데모 */
 function demo(steps: [number, Partial<Params>, number][], dur: number, start: Partial<Params> = {}) {
   const frames: Keyframe[] = [
-    { t: 0, set: { tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, vibrato: 0, pitch: ui.voice.pitch, ...start }, ramp: 0.05 },
+    { t: 0, set: { tipDia: TIP_OFF, velum: 0, voice: 1, fric: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, vibrato: 0, pitch: ui.voice.pitch, ...start }, ramp: 0.05 },
     { t: 0.02, set: { breath: 0.78 }, ramp: 0.06 },
     ...steps.map(([t, set, ramp]) => ({ t: t + 0.05, set, ramp })),
     { t: dur, set: { breath: 0 }, ramp: 0.12 },
-    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, pitch: ui.params.pitch, register: ui.params.register, ...pick(ui.params) }, ramp: 0.2 },
+    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: 1, fric: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, pitch: ui.params.pitch, register: ui.params.register, ...pick(ui.params) }, ramp: 0.2 },
   ];
   // 데모가 끝나면 화면 상태가 데모의 마지막 모양을 따라가지 않도록 ui.params는 건드리지 않는다
   playPlan("speech", { frames, marks: [], syllables: [], duration: dur + 0.3 });
@@ -128,10 +128,10 @@ const LESSONS: Lesson[] = [
     title: L("7. 좁은 틈의 바람 — 마찰음", "7. Wind through a narrow gap — fricatives"),
     body: L("길을 완전히 막지 않고 아주 좁게 만들면 공기가 빠르게 빠져나가며 '쉬—' 하는 난류가 생겨요. ㅅ은 혀끝과 잇몸 사이, ㅎ은 성대 사이 틈에서 나요. 틈이 입술에 가까울수록 소리가 높고 날카로워요. 도서관에서 '쉿!'이 정작 제일 잘 들리는 이유예요.",
       "Don't block the airway completely; just make it very narrow. The air rushes through and turns into turbulent noise, a 'shhh.' s comes from the gap between the tongue tip and the gum ridge, h from the gap between the vocal folds. The closer the gap is to the lips, the higher and sharper the hiss. That's why, in any library, the loudest sound is somebody going 'shh!'"),
-    watch: L("스펙트로그램 위쪽(높은 주파수)에 흐릿한 띠가 생겨요. ㅅ은 4–6 kHz, ㅎ은 모음 모양을 따라 넓게 퍼져요.",
-      "A hazy band shows up at the top of the spectrogram (high frequencies). s sits at 4–6 kHz; h spreads wide, following the shape of the vowel."),
+    watch: L("스펙트로그램 맨 위(높은 주파수)에 흐릿한 띠가 생겨요. ㅅ의 바람 소리는 4 kHz 위로 몰려 있어서, 5 kHz까지만 보이는 이 그림에는 아랫자락만 걸려요. ㅎ은 모음 모양을 따라 넓게 퍼져요.",
+      "A hazy band shows up at the very top of the spectrogram (high frequencies). The hiss of s is packed above 4 kHz, so this plot, which stops at 5 kHz, only catches its lower edge. h spreads wide, following the shape of the vowel."),
     actions: [
-      { label: L("ㅅ—", "s—"), run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, tipPos: 0.89, tipDia: 0.38 }) },
+      { label: L("ㅅ—", "s—"), run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, ...heldS(ui.params.length * bodyScale()) }) },
       { label: L("ㅎ—", "h—"), run: () => demo([], 1.2, { ...sh("a"), voice: 0.3 }) },
       { label: L("\"사, 싸, 하\"", "\"Sea, he, hiss\""), run: () => say(L("사, 싸, 하.", "Sea, he, hiss.")) },
     ],

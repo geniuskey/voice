@@ -10,7 +10,8 @@ export const REF_LENGTH = 17;
 const KO_LABEL: Record<string, string> = { i: "ㅣ", e: "ㅔ·ㅐ", a: "ㅏ", "ʌ": "ㅓ", o: "ㅗ", u: "ㅜ", "ɯ": "ㅡ", y: "ㅟ", "ø": "ㅚ" };
 const VT = vowelTable as Record<string, { tongueX: number; tongueD: number; round: number; lips: number; F: number[] }>;
 
-export const ANCHORS: Anchor[] = Object.entries(VT).map(([sym, v]) => ({
+// e̝(영어 ay의 첫머리)는 ɪ와 거의 같은 자리라 지도에서 겹친다. 말할 때만 쓴다
+export const ANCHORS: Anchor[] = Object.entries(VT).filter(([sym]) => sym !== "e̝").map(([sym, v]) => ({
   sym, label: KO_LABEL[sym] ?? sym, F1: v.F[0], F2: v.F[1], F3: v.F[2], tongueX: v.tongueX, tongueD: v.tongueD, round: v.round, lips: v.lips,
   ko: sym in KO_LABEL && sym !== "y" && sym !== "ø",
 }));

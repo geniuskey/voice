@@ -21,6 +21,7 @@ const toc = [
   ["text", L("글자에서 동작으로", "From letters to movements")],
   ["gas", L("기체를 바꾸면", "Changing the gas")],
   ["mirror", L("거꾸로 풀기 — 내 목소리 비추기", "Solving backward — Mirror my voice")],
+  ["people", L("사람 목소리와 견주기", "Checking against people")],
   ["limits", L("한계", "Limits")],
   ["refs", L("참고 문헌", "References")],
 ];
@@ -40,19 +41,19 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
     <p class="intro">숨은 <b>음원–필터 이론</b>을 그대로 시뮬레이션해요. 성대가 만든 공기 흐름(음원)이 성도라는 관(필터)을 지나며 모양이 바뀌고, 입술과 콧구멍에서 소리로 퍼져 나가요. 녹음한 소리를 이어 붙이는 대신, 이 과정을 1초에 9만 6천 번 계산해요.</p>
 
     <h2 id="source">1. 폐와 성대 — 공기가 스스로 만드는 음원</h2>
-    <p>숨은 성대가 내는 파형을 그려 넣지 않아요. 정해 주는 것은 <b>성대 사이 틈의 넓이</b>뿐이고, 그 틈으로 공기가 얼마나 지나갈지는 그때그때 압력으로 풀어요. 성문 아래 압력과 위 압력의 차이가 틈에서 운동 압력(½ρU²/A²)과 점성 손실로 바뀐다는 식을 표본마다 풀어 흐름 U를 얻어요(Ishizaka–Flanagan 1972, Titze 1984).</p>
-    <div class="eq">p<sub>아래</sub> − p<sub>위</sub> = k · ½ρ · U|U| / A<sub>g</sub><sup>2</sup> + (점성 항) · U</div>
+    <p>숨은 성대가 내는 파형을 그려 넣지 않아요. 정해 주는 것은 <b>성대 사이 틈의 넓이</b>뿐이고, 그 틈으로 공기가 얼마나 지나갈지는 그때그때 압력으로 풀어요. 성문 아래 압력과 위 압력의 차이가 틈에서 운동 압력(½ρU²/A²)이 되고, 점성으로 잃고, 틈에 든 공기 덩이(길이 ℓ)를 밀고 당기는 데 쓰인다는 식을 표본마다 풀어 흐름 U를 얻어요(Ishizaka–Flanagan 1972, Titze 1984).</p>
+    <div class="eq">p<sub>아래</sub> − p<sub>위</sub> = k · ½ρ · U|U| / A<sub>g</sub><sup>2</sup> + (점성 항) · U + ρℓ · d(U / A<sub>g</sub>) / dt</div>
     <ul>
       <li><b>폐와 기관</b>: 성대 아래에도 14.6 cm의 관(기관)이 있고, 그 끝에 폐의 압력이 걸려요. 숨 슬라이더의 100%는 약 10 cmH<sub>2</sub>O예요. 압력이 음수면 공기가 거꾸로 흘러 들숨이 돼요.</li>
-      <li><b>떨림</b>: 성대는 아래 가장자리가 먼저 열리고 닫혀요. 떨림의 폭은 성문 위아래 압력 차가 문턱을 넘은 만큼 자라요. 그래서 입을 막아 입안 압력이 차오르면 떨림이 저절로 잦아들어요.</li>
+      <li><b>떨림</b>: 성대는 아래 가장자리가 먼저 열리고 닫혀요. 벌어질 때는 천천히, 닫힐 때는 빠르게 움직이고, 닫히는 순간이 가파를수록 높은 배음이 살아나요. 떨림의 폭은 성문 위아래 압력 차가 문턱을 넘은 만큼 자라요. 그래서 입을 막아 입안 압력이 차오르면 떨림이 저절로 잦아들어요.</li>
       <li><b>관이 음원을 되흔든다</b>: 성도에서 돌아온 압력이 다음 순간의 흐름을 바꿔요. 흐름 펄스가 오른쪽으로 기울고(천천히 늘고 빨리 끊김), 모음에 따라 음원의 모양도 조금씩 달라져요.</li>
       <li><b>긴장</b>은 성대가 얼마나 세게 맞닿는지를 정해요. 조일수록 오래 닫혀 소리가 밝고 단단해요. 끝까지 조이면(95% 이상) 성대가 붙은 채 버텨 떨지 못해요. 된소리와 속삭임이 이 상태를 써요.</li>
       <li><b>성구(흉성과 두성)</b>: 성대는 두 가지 방식으로 떨어요. 흉성(M1)은 성대를 두껍게 뭉쳐 몸통까지 떠는 방식으로, 아래 가장자리가 위보다 먼저 닫혀 오래, 세게 닫혀요. 음이 넘어가는 높이(어른 남성 E4, 어른 여성 G♯4 언저리. 성대가 짧을수록 높아요)를 지나면 두성(M2)으로 바뀌어요. 얇게 늘어난 가장자리만 떨어서 위아래 가장자리가 거의 함께 움직이고, 떨림 폭이 줄고, 살짝만 닿거나(긴장이 높을 때) 끝내 닫히지 못해요(느슨할 때의 숨 섞인 가성). 그 결과 흐름이 사인파에 가까워져 높은 배음이 줄고 새는 공기가 늘어요. 대신 얇은 성대는 높은 음에서도 낮은 압력으로 떨기 시작해요. 내려올 때는 넘어간 음보다 네 반음쯤 아래에서 흉성으로 돌아와요(이력 현상, Švec 외 1999, Roubeau 외 2009). '성구' 값은 넘어가는 음을 최대 두 옥타브 옮겨요.</li>
       <li><b>성대 모음</b>은 성대를 붙이는 정도예요. 벌리면 떨림이 멎고 숨만 지나가요(ㅎ·무성음). <b>숨소리</b>는 성대 뒤쪽 연골 사이 틈의 넓이로, 이 틈은 떨림과 상관없이 늘 열려 있어요.</li>
-      <li><b>바람 소리</b>는 틈을 지나는 흐름의 레이놀즈 수가 임계값을 넘을 때만 생겨요. 틈에서 잃은 압력에 비례하는 소음을 틈 바로 위에 압력원으로 넣어요.</li>
+      <li><b>바람 소리</b>는 틈을 지나는 흐름의 레이놀즈 수가 임계값을 넘을 때만 생겨요. 틈에서 잃은 압력에 비례하는 소음을 틈 바로 위에 압력원으로 넣어요. ㅎ이나 거센소리처럼 성대를 활짝 벌려 바람이 끊이지 않을 때는 난류가 다 자라서 더 시끄러워요.</li>
       <li><b>거칠기</b>는 주기마다 길이(지터)와 크기(시머)를 흔들어요. 아주 느린 흔들림도 늘 조금 있어요. 주기마다 바뀌는 값은 주기의 1/12에 걸쳐 옮겨서, 성대가 벌어져 있을 때도 흐름이 계단처럼 튀지 않아요.</li>
       <li><b>보컬 프라이</b>는 성대를 두껍게 뭉쳐 세게 맞눌렀을 때 나는 소리예요. 성대는 한 번 떨고 나서 닫힌 채 한참 쉬어요. 떠는 동안의 빠르기는 보통 목소리와 같아서 열려 있는 시간은 짧은 그대로이고, 맥박 사이만 길어져요. 그래서 맥박이 그 몸집의 바닥까지 내려가고(어른 남성 약 50 Hz, 어른 여성 약 70 Hz) 주기가 크게 들쭉날쭉해요(Hollien 1974, Blomgren 외 1998). 엔진은 주기 안의 자리를 떨림의 자리로 옮겨, 주기의 한 몫만 떨고 나머지는 가장 닫힌 자리에 머물게 해요. 말할 때는 평서문 끝에서 숨이 빠지며 음이 바닥으로 내려갈 때, 목소리마다 다른 세기로 써요.</li>
-      <li><b>목소리마다 다른 결</b>: 어른 여성과 어린이는 성대 뒤쪽이 덜 닫히고 열린 시간이 길어서 첫째 배음이 세고 숨이 섞여요. 목소리마다 문장을 말하게 해 분석기로 들으며 맞췄어요(H1*−H2*: 어른 남성 약 3 dB, 어른 여성 약 7 dB, 어린이 약 6 dB. Hanson 1997, Iseli 외 2007).</li>
+      <li><b>목소리마다 다른 결</b>: 어른 여성과 어린이는 성대 뒤쪽이 덜 닫히고 열린 시간이 길어서 첫째 배음이 세고 숨이 섞여요. 목소리마다 문장을 말하게 해 분석기로 들으며 맞췄고, 어른 목소리는 같은 분석기로 들은 사람 녹음과 견줬어요(H1*−H2*: 어른 남성 약 3 dB, 어른 여성 약 7 dB, 어린이 약 5 dB. Hanson 1997, Iseli 외 2007).</li>
     </ul>
     <h3>화면의 성대</h3>
     <p>단면도의 '위에서 본 성대'(후두 내시경으로 내려다본 모습)와 단면의 성대는 엔진이 소리를 계산할 때 쓰는 성대 모양을 그대로 그려요. 성대 길이를 따라 두 성대 사이의 틈은 성대돌기 쪽 벌림과 떨림이 더하는 몫으로 정해지고, 떨림은 아래 가장자리와 위 가장자리에서 위상을 달리해 움직여요(Titze 1984). 막 부분에 그린 틈을 길이 방향으로 더한 넓이는 그 순간 엔진이 흐름을 푼 넓이와 같고, 뒤쪽 연골 사이의 세모난 틈도 엔진의 숨소리 틈만큼 그려요.</p>
@@ -77,24 +78,27 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
     <p>도파관은 구간 길이가 표본화율로 정해져 있어서, 길이를 바꾸려고 구간을 더하거나 빼면 파동을 새 격자에 다시 놓아야 하고 그때마다 딸깍 소리가 나요. 그래서 후두개 아래 좁은 관 바로 위의 아래 인두 몇 구간(어른은 4구간, 약 1.5 cm)을 그 구간들의 평균 넓이를 가진 고른 관 하나로 바꾸고, 그 관의 길이를 위로·아래로 가는 두 지연선의 소수 지연(선형 보간)으로 정해요. 관의 양 끝은 넓이가 바뀌는 접합이라 그대로 반사하고, 길이는 늘 한 단계 이상이어서 두 접합이 같은 순간의 값을 서로 기다리지 않아요. 후두를 내리면 지연이 길어져 성도가 길어지고 포먼트가 모두 내려가요. 구간 수는 그대로여서 코·말랑한 벽·코곁굴의 자리도 그대로예요. 필터 곡선의 연쇄 행렬 계산에도 같은 길이의 관이 들어가요.</p>
     <p>단면도에서는 성문·방패연골·반지연골·기관 윗부분과 식도가 그만큼 움직이고, 목뿔뼈는 0.6만큼, 후두덮개는 위로 갈수록 덜 움직여요. 그 위 인두 벽은 연구개 높이까지 늘었다 줄었다 해요.</p>
 
+    <h3>후두관과 이상와 — 모음이 바뀌어도 남는 무늬</h3>
+    <p>성대 바로 위에는 후두덮개와 그 주름이 두른 짧은 관(후두관)이 있어요. 이 관은 성문과 견줄 만큼 좁아서(Titze &amp; Story 1997) 나머지 성도와 반쯤 따로 울려요. 그래서 넷째 포먼트(어른 남성 3.3–3.6 kHz)는 모음이 바뀌어도 거의 제자리에 있어요. 그 관이 인두로 열리는 곳 양옆에는 막다른 주머니인 이상와(조롱박오목)가 있어요. 깊이가 1.6–2 cm라 5 kHz 둘레의 소리를 빨아들여 스펙트럼에 골을 파요(Dang &amp; Honda 1997). 두 무늬는 어느 모음에나 남아요. 빼면 높은 소리가 밋밋한 비탈이 돼요. 엔진은 후두관을 늘 좁은 구간으로 두고, 이상와는 그 위끝에 달린 바닥 막힌 관 둘로 계산해요.</p>
+
     <h3>잃는 것들</h3>
     <ul>
       <li><b>분사 손실</b>: 좁은 곳을 지난 공기가 넓은 곳으로 나오면 벽에서 떨어진 분사가 되어 운동 압력을 잃어요. 좁아지는 접합마다 이 손실을 2차 방정식으로 풀어요. 자음의 압력과 바람 소리가 여기서 나와요.</li>
       <li><b>말랑한 벽</b>: 볼과 목의 살은 질량·저항·탄성이 있는 벽이에요. 여섯 곳에 벽 가지를 달았어요. 입을 막고 성대를 울리면 벽이 부풀며 공기를 받아 주는 동안만 떨림이 이어지고, 그 낮은 울림이 살갗으로 조금 새어 나와요(ㅂ·ㄷ·ㄱ의 유성 구간).</li>
-      <li><b>벽 마찰과 열</b>: 높은 주파수일수록 더 많이 잃도록 구간마다 약한 저역 통과 필터를 두었어요.</li>
+      <li><b>벽 마찰과 열</b>: 높은 주파수일수록 더 많이 잃도록 구간마다 약한 저역 통과 필터를 두었어요. 사람의 성도는 젖고 말랑해서 매끈한 관보다 더 많이 잃어요(Hanna 외 2016). 그래서 손실을 매끈한 관의 이론값보다 크게 잡았어요. 작게 잡으면 포먼트 봉우리가 사람보다 뾰족해져요.</li>
     </ul>
 
     <h3>연구개와 비강</h3>
-    <p>성도의 약 44% 지점(인두 위쪽)에서 비강이 갈라져요. 이곳은 세 갈래 접합으로 계산해요. 체적 속도파에서는 접합 압력이 p<sub>J</sub> = 2Σ(들어오는 파) / Σ면적이고, 나가는 파는 p<sub>J</sub>·면적 − 들어온 파예요. 연구개 열림이 비강 입구 면적을 정하고, 좁은 입구를 지나는 흐름에는 분사 손실이 걸려요. 비강은 표면적이 넓어 손실을 구강보다 크게 두었고, 옆에 달린 코곁굴(부비동)이 제 울림 주파수 근처의 소리를 빨아들여 콧소리 특유의 골을 만들어요(Dang 외 1994).</p>
+    <p>성도의 약 44% 지점(인두 위쪽)에서 비강이 갈라져요. 이곳은 세 갈래 접합으로 계산해요. 체적 속도파에서는 접합 압력이 p<sub>J</sub> = 2Σ(들어오는 파) / Σ면적이고, 나가는 파는 p<sub>J</sub>·면적 − 들어온 파예요. 연구개 열림이 비강 입구 면적을 정하고, 좁은 입구를 지나는 흐름에는 분사 손실이 걸려요. 비강은 표면적이 넓어 손실을 구강보다 크게 두었고, 굽이진 코선반이 높은 소리를 빨아들이는 몫도 넣었어요. 옆에 달린 코곁굴(부비동)은 제 울림 주파수 근처의 소리를 빨아들여 콧소리 특유의 골을 만들어요(Dang 외 1994).</p>
 
     <h3>조음 기관은 질량이 있다</h3>
-    <p>지름은 목표값으로 순간 이동하지 않고 약 4 ms 시정수로 따라가요. 연구개 면적과 반사 계수는 128표본 블록 안에서 표본마다 보간해요. 성대 진동·숨·숨소리 크기도 표본마다 3 ms로 매끄럽게 바꿔서, 블록 경계마다 생기는 '딸깍' 소리를 없앴어요.</p>
+    <p>지름은 목표값으로 순간 이동하지 않고 약 4 ms 시정수로 따라가요. 막혔던 곳이 열릴 때만은 뒤에 쌓인 압력이 함께 밀어 1 ms 안팎에 벌어져요. 이때 숨이 한꺼번에 나가며 파열음이 터져요. 막은 자리가 다른 자리로 옮겨 갈 때(친구의 ㄴ에서 ㄱ으로)는 새 자리가 다 막힌 뒤에야 먼저 자리를 놓아요. 그사이에 틈이 벌어지면 뒤에 쌓인 숨이 새어, 사람에게는 없는 '툭' 소리가 나거든요. 연구개 면적과 반사 계수는 128표본 블록 안에서 표본마다 보간해요. 성대 진동·숨·숨소리 크기도 표본마다 3 ms로 매끄럽게 바꿔서, 블록 경계마다 생기는 '딸깍' 소리를 없앴어요.</p>
 
     <h2 id="area">3. 혀와 입술 — 면적 함수</h2>
-    <p>성도의 단면적을 어떻게 정할지가 모음을 결정해요. 숨은 Stevens–House(1955)의 3변수 모델을 매끄럽게 다듬어 써요. 변수는 혀가 가장 좁히는 <b>위치</b>, 그곳의 <b>지름</b>, 그리고 <b>입술</b>(벌림·둥글림)이에요. 혀가 한쪽을 좁히면 다른 곳은 그만큼 넓어지는데(부피 보상), 뒤쪽(인두)은 혀뿌리가 앞으로 나와 많이 넓어지고 앞쪽은 혀날이 함께 올라와 덜 넓어져요. 혀가 높이 오를수록 가장 좁은 곳은 한 점이 아니라 입천장을 따라 길게 다가가는 띠가 돼요(ㅣ에서 3 cm 남짓). 그래서 혀를 끌어 올려도 혀 가운데만 솟지 않고 혀 등이 넓은 아치를 이뤄요.</p>
+    <p>성도의 단면적을 어떻게 정할지가 모음을 결정해요. 숨은 Stevens–House(1955)의 3변수 모델을 매끄럽게 다듬어 써요. 변수는 혀가 가장 좁히는 <b>위치</b>, 그곳의 <b>지름</b>, 그리고 <b>입술</b>(벌림·둥글림)이에요. 혀가 한쪽을 좁히면 다른 곳은 그만큼 넓어져요(부피 보상). ㅏ처럼 혀를 뒤로 당기면 입안이 크게 트이고, ㅣ처럼 앞으로 올리면 혀뿌리가 따라 나와 인두가 넓어져요. 혀가 높이 오를수록 가장 좁은 곳은 한 점이 아니라 입천장을 따라 길게 다가가는 띠가 돼요(ㅣ에서 4 cm 남짓). 그래서 혀를 끌어 올려도 혀 가운데만 솟지 않고 혀 등이 넓은 아치를 이뤄요.</p>
     <p>단면도의 턱은 입술 벌림을 따라 내려가지만, ㅣ·ㅔ처럼 혀를 높이 올리는 모음에서는 혀를 받치려고 함께 닫혀요. 혀로 막거나 좁히는 자음에서도 올라와요. 잇몸소리(ㄷ·ㅅ·ㄴ)에서 많이, 여린입천장소리(ㄱ·ㅇ)에서 덜 올라와요(Keating 외 1994). 턱이 내린 만큼 혀 앞쪽 바닥도 내려가는데, 혀가 좁힌 곳 둘레에서는 서서히 줄어들어 막힌 곳은 막힌 채 그려져요.</p>
     <p>엔진은 자음의 협착을 몇 구간짜리 좁은 오목으로 계산해요. 소리에는 그것으로 충분하지만, 그대로 그리면 낮은 혀 가운데서 가는 기둥이 솟아요. 혀는 근육 덩어리라 한 점만 들어 올릴 수 없어요. 그래서 단면도에서는 닿는 곳 둘레를 혀 몸통과 혀날이 둥글게 받쳐 올린 모양으로 그려요. ㄱ·ㅇ에서는 혀 몸통이 공처럼 통째로 올라 여린입천장에 닿고, ㄷ·ㅅ에서는 혀날이 비탈을 이루며 잇몸까지 올라가요. 닿는 자리와 가장 좁은 틈은 엔진과 같고, 엔진보다 넓게 그리는 곳은 없어요.</p>
-    <p>각 모음의 변수는 손으로 정하지 않았어요. 목표 포먼트(서울 화자 평균 등)에 가장 가까운 응답을 내는 값을 연쇄 행렬 계산으로 격자 탐색했어요(<code>scripts/formants.ts</code>). 시간 영역 시뮬레이션의 실제 스펙트럼도 이 값과 15% 안에서 맞는지 자동 시험으로 확인해요.</p>
+    <p>각 모음의 변수는 손으로 정하지 않았어요. 목표 포먼트(F1–F4)에 가장 가까운 응답을 내는 값을 연쇄 행렬 계산으로 격자 탐색했어요(<code>scripts/formants.ts</code>). 우리말 모음의 목표는 서울말 연구(Yang 1996, 한정임·강현숙 2013)와 공개 낭독 녹음에서 잰 가운데값을 함께 보고 정했어요. 시간 영역 시뮬레이션의 실제 스펙트럼도 이 값과 15% 안에서 맞는지 자동 시험으로 확인해요.</p>
     <table>
       <thead><tr><th>모음</th><th>IPA</th><th>혀 위치</th><th>혀 틈</th><th>둥글림</th><th>F1 / F2 (Hz)</th></tr></thead>
       <tbody>
@@ -102,15 +106,17 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
       </tbody>
     </table>
 
+    <p>모음에서 모음으로 갈 때 혀의 봉우리가 입천장을 따라 미끄러져 가지는 않아요. ㅏ에서 ㅣ로 가면 목 안쪽의 봉우리가 낮아지는 동안 입 앞쪽이 솟아요. 그래서 혀의 자세를 방향(좁히는 자리)과 거리(좁힌 정도)를 가진 평면 위의 점으로 보고, 그 위를 곧게 옮겨요.</p>
+
     <h3>화면의 필터 곡선</h3>
-    <p>스펙트럼 위의 붉은 곡선은 같은 면적 함수를 전송선 연쇄 행렬(ABCD)로 풀어 얻은 성도 필터예요. 성문을 이상적인 흐름원으로 두고, 시간 영역 계산과 같은 방사 부하·구간 손실·말랑한 벽·코곁굴을 넣었어요. 봉우리가 포먼트예요.</p>
+    <p>스펙트럼 위의 붉은 곡선은 같은 면적 함수를 전송선 연쇄 행렬(ABCD)로 풀어 얻은 성도 필터예요. 성문은 흐름원으로 두되 떨리는 동안 조금씩 열리는 틈을 옆에 달았고, 시간 영역 계산과 같은 방사 부하·구간 손실·말랑한 벽·이상와·코곁굴을 넣었어요. 봉우리가 포먼트예요.</p>
 
     <h2 id="consonants">4. 자음 — 막기, 좁히기, 터뜨리기</h2>
     <p>자음의 소리도 따로 넣지 않아요. 플래너는 입과 성대가 <b>언제 어떻게 움직이는지</b>만 정하고, 소리는 공기 흐름에서 나와요.</p>
     <ul>
-      <li><b>파열음</b>: 길을 막으면 폐에서 온 공기가 갈 곳이 없어 입안 압력이 차올라요. 막은 곳을 떼면 쌓인 압력이 좁은 틈으로 빠져나가며 난류가 생기고, 그게 '터지는 소리'예요. 코가 열려 있으면 압력이 코로 빠져서 터지지 않아요(비음).</li>
-      <li><b>마찰음</b>: 틈이 좁아 분사 손실이 커지고 레이놀즈 수가 임계값을 넘으면, 잃은 압력의 1.5제곱과 틈 넓이의 제곱근에 비례하는 소음이 틈 바로 뒤에서 생겨요(Stevens 1998). 틈의 자리에 따라 소음의 띠가 달라지고 앞쪽 공간이 다시 걸러서 ㅅ과 sh가 갈라져요.</li>
-      <li><b>예사·된·거센소리</b>: 같은 자리에서 막되 성대의 자세가 달라요. 거센소리는 성대를 활짝 벌린 채 터뜨려서 성대가 다시 모일 때까지 숨이 새요. 된소리는 성대를 꽉 조여 붙인 채 압력을 쌓았다가 터지자마자 떨어요. 성대가 다시 떨기까지의 시간(VOT)은 정해 준 값이 아니라 결과예요. 합성한 소리에서 재면 어두의 된소리는 10 ms 안쪽, 예사소리는 50–60 ms, 거센소리는 80 ms 남짓이에요. 순서와 크기가 서울말의 세 갈래 구별(Cho 외 2002)과 같은 방향이에요.</li>
+      <li><b>파열음</b>: 길을 막으면 폐에서 온 공기가 갈 곳이 없어 입안 압력이 차올라요. 막은 곳을 떼면 쌓인 압력이 좁은 틈으로 빠져나가며 난류가 생기고, 그게 '터지는 소리'예요. 코가 열려 있으면 압력이 코로 빠져서 터지지 않아요(비음). 이어 말할 때 모음 사이의 ㄱ·ㄷ·ㅂ은 끝까지 막히지 않는 일이 많아서, 말하기에서는 틈을 조금씩 다르게 남겨요.</li>
+      <li><b>마찰음</b>: 틈이 좁아 분사 손실이 커지고 레이놀즈 수가 임계값을 넘으면, 잃은 압력의 1.5제곱과 틈 넓이의 제곱근에 비례하는 소음이 틈 바로 뒤에서 생겨요(Stevens 1998). ㅅ·ㅈ 같은 치찰음의 센 소리는 틈이 아니라, 거기서 나온 바람 줄기가 부딪히는 이에서 나요(Shadle 1985). 그래서 그 소음은 이가 있는 자리에 넣어요. 틈의 자리에 따라 소음의 띠가 달라지고 앞쪽 공간이 다시 걸러서 ㅅ과 sh가 갈라져요.</li>
+      <li><b>예사·된·거센소리</b>: 같은 자리에서 막되 성대의 자세가 달라요. 거센소리는 성대를 활짝 벌린 채 터뜨려서 성대가 다시 모일 때까지 숨이 새요. 된소리는 성대를 꽉 조여 붙인 채 압력을 쌓았다가 터지자마자 떨어요. 성대가 다시 떨기까지의 시간(VOT)은 정해 준 값이 아니라 결과예요. 막힌 곳이 열린 때부터 재면 어두의 된소리는 10 ms 안팎, 예사소리는 70 ms쯤, 거센소리는 90 ms쯤이에요. 순서와 크기가 서울말의 세 갈래 구별(Cho 외 2002)과 같은 방향이에요.</li>
       <li><b>ㅎ과 속삭임</b>: ㅎ은 성대를 반쯤 벌려 떨림에 숨을 섞어요. 속삭임은 성대의 막 부분을 조여 붙이고 뒤쪽 틈으로만 숨을 내보내요.</li>
     </ul>
 
@@ -123,19 +129,26 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
         <tr><td>연음(겹받침 포함)</td><td>닭이 → [달기], 값이 → [갑씨], 옷 안 → [오단]</td></tr>
         <tr><td>ㅎ 탈락·거센소리되기</td><td>좋아 → [조아], 좋다 → [조타], 축하 → [추카]</td></tr>
         <tr><td>받침 대표음·된소리되기</td><td>숲 → [숩], 학교 → [학꾜], 읽다 → [익따]</td></tr>
+        <tr><td>낱말 구조를 따르는 된소리되기</td><td>맑게 → [말께], 할 것 → [할 껃], 갈등 → [갈뜽], 물가 → [물까]</td></tr>
+        <tr><td>ㄴ 첨가</td><td>꽃잎 → [꼰닙], 서울역 → [서울력], 할 일 → [할 릴]</td></tr>
         <tr><td>비음화</td><td>감사합니다 → [감사함니다], 국물 → [궁물], 종로 → [종노]</td></tr>
         <tr><td>유음화(와 제20항 붙임)</td><td>신라 → [실라], 칼날 → [칼랄], 음운론 → [으문논]</td></tr>
         <tr><td>구개음화</td><td>같이 → [가치], 굳이 → [구지], 닫히다 → [다치다]</td></tr>
-        <tr><td>모음</td><td>희망 → [히망], 시계 → [시게], 가져 → [가저]</td></tr>
-        <tr><td>숫자</td><td>2026 → 이천이십육</td></tr>
+        <tr><td>모음</td><td>희망 → [히망], 시계 → [시게], 가져 → [가저], 우리의 → [우리에]</td></tr>
+        <tr><td>숫자·단위·약자</td><td>2026년 → 이천이십육년, 사과 3개 → 사과 세 개, 5 kg → 오 킬로그램, KBS → 케이비에스</td></tr>
       </tbody>
     </table>
+    <p>글자 모양만으로는 알 수 없는 된소리와 ㄴ 첨가는 어미의 꼴과 낱말 목록을 보고 정해요. 그래도 뜻을 알아야 갈리는 말(신발을 신고[신꼬] / 경찰에 신고[신고])은 틀릴 수 있어요.</p>
     <p>발음된 음절은 음성 기호로 바뀌고, 유성음 사이의 예사소리는 유성음이 돼요(반가워 → [paŋgawʌ]의 g). ㅅ은 ㅣ·반모음 j 앞에서 [ɕ]가 돼요.</p>
+    <h3>영어</h3>
+    <p>영어는 철자만 보고는 읽을 수 없는 말이 많아서, 자주 쓰는 낱말 가운데 규칙이 틀리는 것만 <a href="https://github.com/cmusphinx/cmudict">CMU 발음 사전</a>에서 골라 담았어요. 나머지는 어미와 합친 말을 떼어 내고 철자 규칙으로 읽어요. 문장 속에서 약해지는 말(of, and, to)과 뜻에 따라 읽기가 갈리는 말(close, read)도 앞뒤를 보고 정해요.</p>
+    <p>미국 영어의 소리 변화도 따라 해요. 모음 사이의 약한 t·d는 혀를 튕기고(water), 다른 자음 앞의 t·k·p는 터뜨리지 않고, button의 t는 성대로 막아요. r은 혀끝을 말아 올려 셋째 공명을 둘째 공명 가까이까지 끌어내리는데, car·more처럼 모음 뒤에 오면 모음 가운데서부터 물들어요.</p>
     <h3>시간과 동시조음</h3>
-    <p>음소마다 길이와 조음 목표를 정하고, 목표 사이는 부드러운 곡선으로 넘어가요. 자음을 막는 동안 혀의 몸통은 이미 다음 모음 자리로 가 있어요(예측 동시조음). 연구개는 비음보다 45 ms 먼저 열려서 앞 모음이 콧소리를 띠어요.</p>
-    <p>숨의 압력도 말에 맞춰 움직여요. 구의 첫머리에서 조금 세고 뒤로 갈수록 약해지며, 평서문이 끝나면 성대가 느슨해져 소리가 살짝 갈라지고, 목소리에 따라 보컬 프라이로 내려앉아요. 문장 사이에서는 짧게 숨을 들이쉬어요. 무성 자음 뒤의 모음은 조금 높게, 유성 자음 뒤는 조금 낮게 시작해요.</p>
+    <p>음소마다 길이와 조음 목표를 정하고, 목표 사이는 부드러운 곡선으로 넘어가요. 혀 몸통은 무거워서 소리마다 멈춰 서지 않아요. 모음에서 모음으로 이어 흐르고, 자음은 그 위에 얹혀요(Öhman 1966). 그래서 '다'의 모음은 혀끝에 끌려 '바'의 모음보다 높은 F2에서 시작해요. 모음이 짧으면 혀가 제자리까지 다 가지 못해요(Lindblom 1963). 연구개는 비음보다 60 ms쯤 먼저 열리고 비음이 끝난 뒤에도 천천히 닫혀서, 앞뒤 모음이 콧소리를 띠어요. 노래할 때는 음절마다 자리를 잡고, 자음을 막는 동안 혀 몸통이 다음 모음 자리로 미리 가요.</p>
+    <p>우리말 소리의 길이는 공개 낭독 자료(Zeroth-Korean, FLEURS)의 500여 문장을 음소마다 갈라 잰 평균에서 출발해 손으로 다듬었어요. 가져온 것은 숫자뿐이고, 녹음된 소리는 쓰지 않아요. 영어는 FLEURS의 미국 영어 녹음 377문장으로 같은 일을 했고, 모음의 길이는 Klatt(1979)의 규칙처럼 자리·강세·뒤 자음에 따라 줄고 늘어요.</p>
+    <p>숨의 압력도 말에 맞춰 움직여요. 구의 첫머리에서 조금 세고 뒤로 갈수록 약해지며, 평서문이 끝나면 성대가 느슨해져 소리가 살짝 갈라지고, 목소리에 따라 보컬 프라이로 내려앉아요. 문장 사이에서는 짧게 숨을 들이쉬고, 긴 문장은 마디가 끝나는 곳에서 한 번 숨을 골라요. 무성 자음 뒤의 모음은 지나가던 음보다 조금 높게 시작해 내려와요.</p>
     <h3>억양</h3>
-    <p>서울말 억양은 Jun(1993, 2000)의 억양구 모형을 따라요. 어절마다 T-H…L-H 가락을 주고, 첫소리가 거센소리·된소리·ㅅ·ㅎ이면 T를 높게 시작해요. 문장 끝 경계 성조는 평서문이면 내리고, 의문문이면 올리고, 쉼표면 살짝 올려요. 문장이 길수록 전체 음높이가 서서히 내려가요(declination). 영어는 강세 음절에 높은 음을 줘요. 한 음절 단어도 내용어(명사·동사·형용사)면 강세를 받고, 관사·대명사·조동사·전치사 같은 기능어는 받지 않아요. 강세가 없는 음절은 앞뒤 강세 사이를 잇되 가운데가 살짝 처져요(Pierrehumbert 1980).</p>
+    <p>서울말 억양은 Jun(1993, 2000)의 억양구 모형을 따라요. '할 수 있다'처럼 앞말에 기대는 어절은 한 덩어리로 묶고, 덩어리마다 T-H…L-H 가락을 줘요. 첫소리가 거센소리·된소리·ㅅ·ㅎ이면 T를 높게 시작해요. 자리와 음절 수에 따른 높이도 낭독 자료에서 잰 평균에서 출발했어요. 문장 끝 경계 성조는 평서문이면 내리고, 의문문이면 올리고('어디'처럼 묻는 낱말이 있으면 덜 올려요), 쉼표면 살짝 올려요. 문장이 길수록 전체 음높이가 서서히 내려가요(declination). 영어는 강세 음절에 높은 음을 줘요. 한 음절 단어도 내용어(명사·동사·형용사)면 강세를 받고, 관사·대명사·조동사·전치사 같은 기능어는 받지 않아요. 긴 문장은 억양구로 나누고, 구마다 첫 봉우리와 마지막 봉우리를 가장 높게 둬요. 강세가 없는 음절은 앞뒤 강세 사이를 잇되 가운데가 처져요(Pierrehumbert 1980).</p>
     <p>가락은 음절마다의 <b>목표</b>예요. 음높이는 그 목표로 순간 이동하지 않고, 앞 목표에서 출발해 음절 뒤쪽(모음의 약 65 %)에서 닿도록 늘 움직여요(목표 근접, Xu 2005). 음절마다 평평하게 머물다 뛰면 기계처럼 들리기 때문이에요. 목표 높이도 음절마다 조금씩 흩어서 가락이 똑같이 되풀이되지 않아요.</p>
 
     <h2 id="gas">6. 기체를 바꾸면 — 헬륨과 SF6</h2>
@@ -149,31 +162,42 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
     <p>듣는 동안 거울은 그 사람의 목소리도 재요. 성도 길이, 음높이의 중앙값(평소 음높이), 음높이가 오르내린 너비(억양 폭), 그리고 첫째 배음이 둘째보다 얼마나 센지(<b>H1*−H2*</b>, 포먼트가 밀어 올린 몫은 뺀 값)예요. 숨이 섞인 느슨한 목소리는 첫째 배음이 세고, 조여 누른 목소리는 약해요. 엔진이 여러 긴장으로 낸 소리를 같은 분석기로 들어 만든 표에서 그 값에 맞는 성대 긴장과 숨소리를 찾아요. 1초쯤 듣고 나면 이 값들이 '내 목소리'로 맞춰지고, 그대로 말하기나 노래를 틀면 그 몸집·음높이·결로 소리가 나요. 닮는 것은 거기까지예요. 사람마다 다른 입안 생김새와 말버릇은 옮기지 못해요. 그리고 환산표는 엔진 소리로 만든 것이라 실제 목소리와 마이크에서는 값이 한쪽으로 치우쳐요. 그래서 성대의 결과 억양 폭은 가운데 쪽으로 당겨 쓰고, 성도 길이는 잰 값과 음높이로 짐작한 몸집을 반씩 섞어요.</p>
     <p>한계도 분명해요. 같은 F1·F2를 내는 모양은 하나가 아니라서(입술을 둥글리는 것과 혀를 뒤로 빼는 것은 비슷한 소리를 내요) 표에 있는 모음들 사이의 모양만 찾아요. 자음과 빠른 말, 시끄러운 방, 높은 목소리(배음 사이가 넓어 포먼트가 흐려져요)에서는 틀려요. 소리는 브라우저 안에서만 분석하고 저장하거나 보내지 않아요.</p>
 
-    <h2 id="limits">8. 한계</h2>
+    <h2 id="people">8. 사람 목소리와 견주기</h2>
+    <p>숨은 사람의 녹음을 소리로 쓰지 않아요. 대신 자로 써요. 공개된 녹음(Zeroth-Korean, FLEURS, KSS, VCTK)과 엔진이 읽은 문장을 같은 방법으로 재서, 어긋난 곳은 식이나 조음 값을 고쳤어요.</p>
     <ul>
+      <li><b>성대의 결</b>: 배음의 기울기(H1*−H2*)와, 높은 띠에서 숨소리가 차지하는 몫</li>
+      <li><b>울림</b>: 모음마다 F1–F4의 자리와, 자음 뒤에서 포먼트가 움직이는 길</li>
+      <li><b>자음</b>: ㅅ·ㅈ·ㅊ의 세기, 파열음이 터지는 세기, 콧소리와 받침의 세기</li>
+      <li><b>운율</b>: 소리마다의 길이, 말 빠르기, 억양의 폭, 문장 끝에서 숨이 빠지는 모양</li>
+    </ul>
+    <p>모두 숫자로 견준 것이에요. 숫자가 같아도 귀에는 다르게 들릴 수 있어요. 그 판단은 듣는 분의 몫이에요.</p>
+
+    <h2 id="limits">9. 한계</h2>
+    <ul>
+      <li>문장의 뜻을 알지 못해요. 어디에 힘을 주고 어디서 쉴지를 낱말의 꼴과 길이로만 짐작해서, 감정이나 맥락이 실린 억양은 내지 못해요.</li>
       <li>무거운 기체에서는 구간이 촘촘해지고 가벼운 기체에서는 성겨져요. 자음 협착의 폭과 구간마다의 손실이 구간 수를 따라가서, 기체를 바꾸면 자음의 빛깔이 실제보다 조금 더 달라질 수 있어요. 헬륨에 아주 작은 성도(10 cm 아래)는 격자가 모자라 길이가 조금 길게 계산돼요.</li>
       <li>1차원 관이라 혀의 옆 통로(ㄹ의 설측음)를 정확히 표현하지 못해요. 벽의 움직임도 여섯 곳에 모아 놓은 어림이에요.</li>
       <li>성대는 스스로 떠는 질량–스프링 모델이 아니에요. 틈의 넓이는 운동으로 정하고 흐름만 물리로 풀어요. 그래서 갈라지는 소리나 음역이 바뀔 때의 뒤집힘은 저절로 생기지 않아요. 보컬 프라이도 맥박의 빠르기와 흔들림을 정해 주는 어림이에요.</li>
-      <li>영어는 작은 사전과 철자 규칙으로 읽어서 낯선 단어는 틀릴 수 있어요. 정확히 하려면 IPA 입력을 쓰세요.</li>
-      <li>형태소 분석을 하지 않아 일부 발음 예외(맑게 → [말께], 의견란 이외의 한자어 예외 등)는 적용되지 않아요.</li>
+      <li>영어는 드문 낱말과 이름에서 틀릴 수 있어요. 정확히 하려면 IPA 입력을 쓰세요.</li>
+      <li>한국어도 뜻을 풀어 읽지는 못해요. 글자가 같고 뜻에 따라 소리가 갈리는 말이나, 목록에 없는 합성어의 된소리·ㄴ 첨가는 틀릴 수 있어요.</li>
     </ul>
     </>) : (<>
     <p class="intro">Soom simulates the <b>source–filter theory</b> quite literally. Air flow made by the vocal folds (the source) is shaped as it passes through a tube called the vocal tract (the filter), then spreads out as sound from the lips and nostrils. Instead of stitching recorded sounds together, Soom computes this whole process 96,000 times a second.</p>
 
     <h2 id="source">1. Lungs and vocal folds — a source the air makes by itself</h2>
-    <p>Soom doesn't draw in a waveform for the vocal folds. All it sets is the <b>area of the gap between the folds</b>. How much air gets through that gap is solved from the pressures, moment by moment. The pressure difference between below and above the glottis is spent on kinetic pressure in the gap (½ρU²/A²) and on viscous loss, and solving that equation every sample gives the flow U (Ishizaka–Flanagan 1972, Titze 1984).</p>
-    <div class="eq">p<sub>below</sub> − p<sub>above</sub> = k · ½ρ · U|U| / A<sub>g</sub><sup>2</sup> + (viscous term) · U</div>
+    <p>Soom doesn't draw in a waveform for the vocal folds. All it sets is the <b>area of the gap between the folds</b>. How much air gets through that gap is solved from the pressures, moment by moment. The pressure difference between below and above the glottis is spent on kinetic pressure in the gap (½ρU²/A²), on viscous loss, and on pushing and pulling the plug of air sitting in the gap (length ℓ). Solving that equation every sample gives the flow U (Ishizaka–Flanagan 1972, Titze 1984).</p>
+    <div class="eq">p<sub>below</sub> − p<sub>above</sub> = k · ½ρ · U|U| / A<sub>g</sub><sup>2</sup> + (viscous term) · U + ρℓ · d(U / A<sub>g</sub>) / dt</div>
     <ul>
       <li><b>Lungs and trachea</b>: below the folds there is another tube, the 14.6 cm trachea, with lung pressure applied at its far end. 100% on the Breath slider is about 10 cmH<sub>2</sub>O. When the pressure goes negative, air flows backward and you get an inhalation.</li>
-      <li><b>Vibration</b>: the lower edge of the folds opens and closes first. The vibration amplitude grows with how far the pressure difference across the glottis exceeds a threshold. So when the mouth closes and pressure builds up inside it, the vibration dies down on its own.</li>
+      <li><b>Vibration</b>: the lower edge of the folds opens and closes first. The folds part slowly and shut fast, and the sharper the closing, the stronger the high harmonics. The vibration amplitude grows with how far the pressure difference across the glottis exceeds a threshold. So when the mouth closes and pressure builds up inside it, the vibration dies down on its own.</li>
       <li><b>The tube pushes back on the source</b>: pressure returning from the vocal tract changes the flow a moment later. Flow pulses lean to the right (they rise slowly and cut off fast), and the shape of the source changes a little from vowel to vowel.</li>
       <li><b>Fold tension</b> sets how firmly the folds press together. The tighter they are, the longer they stay closed, and the brighter and harder the sound. At the very top (95% and above) the folds hold shut and can't vibrate at all. Tense consonants and whispering use this state.</li>
       <li><b>Register (chest and head voice)</b>: the folds can vibrate in two ways. In chest voice (M1) the folds are thick and bunched and vibrate through their whole body; the lower edge closes before the upper one, and closure is long and firm. Above the switching note (around E4 for adult men and G♯4 for adult women; shorter folds switch higher) they change to head voice (M2). Only the thin, stretched edges vibrate, so the upper and lower edges move almost together, the amplitude shrinks, and the folds either touch only lightly (with high tension) or never quite close (slack, a breathy falsetto). The flow becomes closer to a sine wave, with fewer high harmonics and more leaking air. In return, thin folds start vibrating at a lower pressure even on high notes. On the way down, the voice returns to chest voice about four semitones below the note where it switched up (hysteresis, Švec et al. 1999, Roubeau et al. 2009). The Register value moves the switching note by up to two octaves.</li>
       <li><b>Fold closure</b> is how closely the folds are brought together. Spread them apart and the vibration stops, leaving only breath (h and voiceless sounds). <b>Breathiness</b> is the width of the gap between the cartilages at the back of the folds (the interarytenoid, or posterior glottal, gap), which stays open whether or not the folds vibrate.</li>
-      <li><b>Breath noise</b> only appears when the Reynolds number of the flow through the gap passes a critical value. Noise proportional to the pressure lost in the gap is injected as a pressure source just above it.</li>
+      <li><b>Breath noise</b> only appears when the Reynolds number of the flow through the gap passes a critical value. Noise proportional to the pressure lost in the gap is injected as a pressure source just above it. When the folds spread wide and the air never stops, as in h and aspirated stops, the turbulence grows to full strength and gets louder.</li>
       <li><b>Roughness</b> jiggles the length (jitter) and size (shimmer) of each cycle. A very slow wobble is always there too. Values that change per cycle are eased in over 1/12 of a cycle, so the flow doesn't jump like a staircase even while the folds are apart.</li>
       <li><b>Vocal fry</b> is the sound of thick, bunched folds pressed hard together. They flap once, then rest shut for a long while. While they flap they move as fast as in a normal voice, so the open time stays short and only the gaps between pulses grow. The pulses sink to the floor of that body size (about 50 Hz for adult men, about 70 Hz for adult women), and the periods are very irregular (Hollien 1974, Blomgren et al. 1998). The engine remaps each point of the cycle onto the vibration, so only part of each cycle vibrates and the rest waits at the most closed point. In speech it comes in at the end of a statement, as the breath runs out and the pitch sinks to the bottom, with a strength that depends on the voice.</li>
-      <li><b>Each voice has its own texture</b>: adult women and children close the back of the folds less and stay open longer, so their first harmonic is stronger and the voice is breathier. Each preset was tuned by having it speak sentences and running them through the analyzer (H1*−H2*: about 3 dB for adult men, about 7 dB for adult women, about 6 dB for children; Hanson 1997, Iseli et al. 2007).</li>
+      <li><b>Each voice has its own texture</b>: adult women and children close the back of the folds less and stay open longer, so their first harmonic is stronger and the voice is breathier. Each preset was tuned by having it speak sentences and running them through the analyzer, and the adult voices were compared with recordings of people heard through the same analyzer (H1*−H2*: about 3 dB for adult men, about 7 dB for adult women, about 5 dB for children; Hanson 1997, Iseli et al. 2007).</li>
     </ul>
     <h3>The vocal folds on screen</h3>
     <p>The "Vocal folds from above" inset in the cross-section (the view looking down through a laryngoscope) and the folds in the cross-section itself draw exactly the fold shape the engine uses to compute the sound. Along the length of the folds, the gap between them is the abduction at the vocal process plus whatever the vibration adds, and the vibration moves the lower and upper edges with a phase difference (Titze 1984). Add up the gap drawn along the membranous part and you get the same area the engine solved the flow for at that instant. The triangular gap between the cartilages at the back is drawn exactly as wide as the engine's aspiration gap.</p>
@@ -198,24 +222,27 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
     <p>In a waveguide the section length is fixed by the sample rate. Changing the length by adding or removing sections would mean moving the waves onto a new grid, with a click every time. So instead, a few sections of the lower pharynx just above the narrow epilaryngeal tube (4 sections for adults, about 1.5 cm) are replaced by a single uniform tube with their average area, and that tube's length is set by a fractional delay (linear interpolation) in two delay lines, one going up and one going down. Both ends of this tube are junctions where the area changes, so they reflect as usual, and its length is always at least one step, so the two junctions never wait on each other's value from the same instant. Lower the larynx and the delay gets longer, the vocal tract gets longer, and every formant drops. The number of sections stays the same, so the nose, the yielding walls and the sinuses stay where they are. The chain-matrix computation for the filter curve includes a tube of the same length.</p>
     <p>In the cross-section, the glottis, the thyroid and cricoid cartilages, the top of the trachea and the esophagus all move by that amount, the hyoid bone by 0.6 of it, and the epiglottis less the higher up it goes. The pharyngeal wall above stretches and shrinks up to the level of the soft palate.</p>
 
+    <h3>Larynx tube and piriform fossae — marks that stay in every vowel</h3>
+    <p>Just above the vocal folds is a short tube ringed by the epiglottis and its folds (the epilarynx tube). It is narrow enough to compare with the glottis itself (Titze &amp; Story 1997), so it resonates half on its own. That's why the fourth formant (3.3–3.6 kHz for an adult man) hardly moves from vowel to vowel. Where the tube opens into the pharynx there is a blind pocket on each side, the piriform fossa. It is 1.6–2 cm deep, so it soaks up sound around 5 kHz and carves a dip in the spectrum (Dang &amp; Honda 1997). Both marks are there in every vowel; leave them out and the high end turns into a featureless slope. The engine keeps the larynx tube narrow at all times and computes the two pockets as closed tubes attached to its upper end.</p>
+
     <h3>What gets lost</h3>
     <ul>
       <li><b>Jet loss</b>: when air leaves a narrow spot for a wider one, it detaches from the walls as a jet (flow separation) and loses its kinetic pressure. At every narrowing junction this loss is solved as a quadratic equation. The pressure and noise of consonants come from here.</li>
       <li><b>Yielding walls</b>: the flesh of the cheeks and throat is a wall with mass, resistance and elasticity. Wall branches are attached at six places. If you close your mouth and keep voicing, the vibration only lasts as long as the walls can bulge out to take in air, and that low hum leaks a little through the skin (the voiced portion of ㅂ [b], ㄷ [d], ㄱ [g]).</li>
-      <li><b>Wall friction and heat</b>: each section has a mild low-pass filter, so higher frequencies lose more.</li>
+      <li><b>Wall friction and heat</b>: each section has a mild low-pass filter, so higher frequencies lose more. A real vocal tract is wet and soft and loses more than a smooth tube does (Hanna et al. 2016), so the losses are set higher than smooth-tube theory gives. Set them too low and the formant peaks come out sharper than a person's.</li>
     </ul>
 
     <h3>Soft palate and nasal cavity</h3>
-    <p>The nasal cavity branches off at about 44% of the way along the vocal tract (in the upper pharynx). This point is computed as a three-way junction. For volume velocity waves, the junction pressure is p<sub>J</sub> = 2Σ(incoming waves) / Σareas, and each outgoing wave is p<sub>J</sub>·area − its incoming wave. The opening of the soft palate (velum) sets the area of the nasal entrance, and flow through that narrow entrance has jet loss. The nasal cavity has a large surface area, so its losses are set higher than the mouth's, and the paranasal sinuses on its sides soak up sound near their resonance frequencies, carving the dips that make nasal sounds sound nasal (Dang et al. 1994).</p>
+    <p>The nasal cavity branches off at about 44% of the way along the vocal tract (in the upper pharynx). This point is computed as a three-way junction. For volume velocity waves, the junction pressure is p<sub>J</sub> = 2Σ(incoming waves) / Σareas, and each outgoing wave is p<sub>J</sub>·area − its incoming wave. The opening of the soft palate (velum) sets the area of the nasal entrance, and flow through that narrow entrance has jet loss. The nasal cavity has a large surface area, so its losses are set higher than the mouth's, with an extra share for the high frequencies soaked up by the winding turbinates. The paranasal sinuses on its sides soak up sound near their resonance frequencies, carving the dips that make nasal sounds sound nasal (Dang et al. 1994).</p>
 
     <h3>Articulators have mass</h3>
-    <p>Diameters don't teleport to their targets; they follow with a time constant of about 4 ms. Soft palate area and reflection coefficients are interpolated every sample within each 128-sample block. Vibration, breath and aspiration levels are also smoothed per sample over 3 ms, which gets rid of the click that would otherwise appear at every block boundary.</p>
+    <p>Diameters don't teleport to their targets; they follow with a time constant of about 4 ms. The one exception is a closure letting go: the pressure stored behind it helps push it open in about 1 ms, and the air that rushes out all at once is the burst of a plosive. When a closure hands over to another place (from the n to the g in "in good"), the old place lets go only after the new one is fully shut. If a gap opened in between, the trapped air would leak out with a pop that people don't make. Soft palate area and reflection coefficients are interpolated every sample within each 128-sample block. Vibration, breath and aspiration levels are also smoothed per sample over 3 ms, which gets rid of the click that would otherwise appear at every block boundary.</p>
 
     <h2 id="area">3. Tongue and lips — the area function</h2>
-    <p>The cross-sectional area along the vocal tract is what decides the vowel. Soom uses a smoothed version of Stevens and House's (1955) three-parameter model. The parameters are the <b>position</b> of the tongue's tightest constriction, the <b>diameter</b> there, and the <b>lips</b> (opening and rounding). When the tongue narrows one place, other places widen to compensate (volume conservation): the back (pharynx) widens a lot as the tongue root moves forward, while the front widens less because the tongue blade rises along with it. The higher the tongue rises, the less the narrowest place is a point and the more it becomes a long band approaching along the palate (a little over 3 cm for ㅣ [i]). So raising the tongue doesn't just poke up its middle; the back of the tongue forms a broad arch.</p>
+    <p>The cross-sectional area along the vocal tract is what decides the vowel. Soom uses a smoothed version of Stevens and House's (1955) three-parameter model. The parameters are the <b>position</b> of the tongue's tightest constriction, the <b>diameter</b> there, and the <b>lips</b> (opening and rounding). When the tongue narrows one place, other places widen to compensate (volume conservation). Pull the tongue back, as in ㅏ [a], and the mouth opens up wide; raise it toward the front, as in ㅣ [i], and the tongue root comes forward and the pharynx widens. The higher the tongue rises, the less the narrowest place is a point and the more it becomes a long band approaching along the palate (a little over 4 cm for ㅣ [i]). So raising the tongue doesn't just poke up its middle; the back of the tongue forms a broad arch.</p>
     <p>The jaw in the cross-section drops with the lip opening, but for vowels that raise the tongue high, like ㅣ [i] and ㅔ [e], it closes along with the tongue to support it. It also rises for consonants that close or narrow the tract with the tongue: a lot for alveolars (ㄷ [d], ㅅ [s], ㄴ [n]) and less for velars (ㄱ [g], ㅇ [ŋ]) (Keating et al. 1994). As the jaw drops, the floor of the front of the tongue drops with it, tapering off around the tongue's constriction so that a closure stays closed in the drawing.</p>
     <p>The engine computes a consonant's constriction as a narrow dip a few sections long. That's plenty for the sound, but drawn as is, a thin pillar would rise out of the middle of a low tongue. The tongue is a lump of muscle and can't lift a single point. So the cross-section draws the area around the contact as pushed up in a rounded shape by the tongue body and blade. For ㄱ and ㅇ [g, ŋ] the whole tongue body rises like a ball to meet the soft palate; for ㄷ and ㅅ [d, s] the blade makes a slope up to the alveolar ridge. The point of contact and the narrowest gap are the same as in the engine, and nothing is drawn wider than the engine has it.</p>
-    <p>The parameters for each vowel weren't set by hand. A grid search with the chain-matrix computation found the values whose response comes closest to target formants (averages for Seoul speakers and similar data) (<code>scripts/formants.ts</code>). Automated tests also check that the actual spectrum from the time-domain simulation matches these values within 15%.</p>
+    <p>The parameters for each vowel weren't set by hand. A grid search with the chain-matrix computation found the values whose response comes closest to the target formants, F1 to F4 (<code>scripts/formants.ts</code>). The targets for the Korean vowels come from studies of Seoul Korean (Yang 1996, Han &amp; Kang 2013) weighed together with medians measured in public recordings of people reading aloud. Automated tests also check that the actual spectrum from the time-domain simulation matches these values within 15%.</p>
     <table>
       <thead><tr><th>Vowel</th><th>IPA</th><th>Tongue position</th><th>Tongue gap</th><th>Rounding</th><th>F1 / F2 (Hz)</th></tr></thead>
       <tbody>
@@ -223,20 +250,22 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
       </tbody>
     </table>
 
+    <p>Going from one vowel to another, the hump of the tongue doesn't slide along the palate. From ㅏ [a] to ㅣ [i], the hump in the throat sinks while the front rises. So the engine treats a tongue posture as a point on a plane, with a direction (where it narrows) and a distance (how much), and moves straight across it.</p>
+
     <h3>The filter curve on screen</h3>
-    <p>The red curve over the spectrum is the vocal tract filter, found by solving the same area function with transmission-line chain matrices (ABCD). The glottis is treated as an ideal flow source, with the same radiation impedance, section losses, yielding walls and sinuses as the time-domain computation. The peaks are the formants.</p>
+    <p>The red curve over the spectrum is the vocal tract filter, found by solving the same area function with transmission-line chain matrices (ABCD). The glottis is treated as a flow source with a small leak beside it, standing in for the gap that opens and closes as the folds vibrate. Radiation impedance, section losses, yielding walls, piriform fossae and sinuses are the same as in the time-domain computation. The peaks are the formants.</p>
 
     <h2 id="consonants">4. Consonants — closing, narrowing, bursting</h2>
     <p>Consonant sounds aren't pasted in either. The planner only decides <b>when and how</b> the mouth and the vocal folds move, and the sound comes out of the air flow.</p>
     <ul>
-      <li><b>Plosives</b>: close the path and the air from the lungs has nowhere to go, so pressure builds up in the mouth. Release the closure and the stored pressure rushes out through the narrow opening, making turbulence: that's the burst. If the nose is open, the pressure escapes through it and there is no burst (a nasal).</li>
-      <li><b>Fricatives</b>: when the gap is narrow, jet loss grows, and once the Reynolds number passes its critical value, noise proportional to the lost pressure to the power 1.5 and to the square root of the gap area appears just downstream of the gap (Stevens 1998). Where the gap is decides the band of the noise, and the space in front of it filters it again, which is what separates ㅅ [s] from sh [ʃ].</li>
-      <li><b>Lax, tense and aspirated stops</b>: Korean has three kinds of voiceless stop at each place of articulation, as in 달 [tal] "moon", 딸 [t͈al] "daughter" and 탈 [tʰal] "mask". The closure is the same; the posture of the vocal folds is different. An aspirated stop bursts with the folds spread wide, so breath leaks out until the folds come back together. A tense stop builds pressure with the folds squeezed shut and starts vibrating the moment it bursts. The time until the folds vibrate again (voice onset time, VOT) isn't a value Soom sets; it's an outcome. Measured in the synthesized sound, word-initial tense stops come in under 10 ms, lax stops at 50–60 ms, and aspirated stops at a bit over 80 ms. The order and sizes point the same way as the three-way contrast of Seoul Korean (Cho et al. 2002).</li>
+      <li><b>Plosives</b>: close the path and the air from the lungs has nowhere to go, so pressure builds up in the mouth. Release the closure and the stored pressure rushes out through the narrow opening, making turbulence: that's the burst. If the nose is open, the pressure escapes through it and there is no burst (a nasal). In connected Korean speech, ㄱ, ㄷ and ㅂ [g, d, b] between vowels often don't close all the way, so Speak leaves a small gap that varies from one to the next.</li>
+      <li><b>Fricatives</b>: when the gap is narrow, jet loss grows, and once the Reynolds number passes its critical value, noise proportional to the lost pressure to the power 1.5 and to the square root of the gap area appears just downstream of the gap (Stevens 1998). In sibilants such as ㅅ [s] and ㅈ [tɕ], the strong noise comes not from the gap but from the teeth, where the jet of air strikes (Shadle 1985), so that noise is injected at the teeth. Where the gap is decides the band of the noise, and the space in front of it filters it again, which is what separates ㅅ [s] from sh [ʃ].</li>
+      <li><b>Lax, tense and aspirated stops</b>: Korean has three kinds of voiceless stop at each place of articulation, as in 달 [tal] "moon", 딸 [t͈al] "daughter" and 탈 [tʰal] "mask". The closure is the same; the posture of the vocal folds is different. An aspirated stop bursts with the folds spread wide, so breath leaks out until the folds come back together. A tense stop builds pressure with the folds squeezed shut and starts vibrating the moment it bursts. The time until the folds vibrate again (voice onset time, VOT) isn't a value Soom sets; it's an outcome. Counted from the moment the closure opens, word-initial tense stops come in at about 10 ms, lax stops at about 70 ms, and aspirated stops at about 90 ms. The order and sizes point the same way as the three-way contrast of Seoul Korean (Cho et al. 2002).</li>
       <li><b>ㅎ [h] and whispering</b>: ㅎ spreads the folds halfway, mixing breath into the vibration. A whisper squeezes the membranous part of the folds shut and lets breath out only through the gap at the back.</li>
     </ul>
 
     <h2 id="text">5. From letters to movements</h2>
-    <p>Hangul text goes through the Korean pronunciation rules below. Words in Latin letters are read as English, using a small dictionary plus spelling rules, and you can also type IPA directly.</p>
+    <p>Hangul text goes through the Korean pronunciation rules below. Words in Latin letters are read as English, and you can also type IPA directly.</p>
     <h3>Korean pronunciation rules</h3>
     <p>Korean spelling keeps the shape of each word rather than its sound, so text has to be rewritten before it can be spoken. Each Hangul block is one syllable: an initial consonant, a vowel and an optional final consonant (batchim), and most of the rules are about what happens when a final meets the next initial. Soom splits each eojeol (a space-separated word together with its particles) into syllables and applies the rules of the Standard Pronunciation in order. They also apply across neighboring words (밥 먹어 [pap̚ mʌ.gʌ] "eat your rice" → [밤 머거] [pam mʌ.gʌ]).</p>
     <table>
@@ -245,19 +274,26 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
         <tr><td><b>Linking</b> (including double finals): a final consonant moves into a following syllable that starts with a vowel</td><td>닭이 → [달기] [tal.gi], 값이 → [갑씨] [kap̚.ɕ͈i], 옷 안 → [오단] [o.dan]</td></tr>
         <tr><td><b>ㅎ deletion and aspiration</b>: h drops before a vowel, or merges with a neighboring stop into an aspirated one</td><td>좋아 → [조아] [tɕo.a], 좋다 → [조타] [tɕo.tʰa], 축하 → [추카] [tɕʰu.kʰa]</td></tr>
         <tr><td><b>Final neutralization and tensing</b>: only seven sounds can end a syllable, all unreleased, and a lax stop after a stop final becomes tense</td><td>숲 → [숩] [sup̚], 학교 → [학꾜] [hak̚.k͈jo], 읽다 → [익따] [ik̚.t͈a]</td></tr>
+        <tr><td><b>Tensing that depends on word structure</b>: after certain verb stems and endings, and inside many compounds and Sino-Korean words, a lax consonant becomes tense even without a stop before it</td><td>맑게 → [말께] [mal.k͈e], 할 것 → [할 껃] [hal k͈ʌt̚], 갈등 → [갈뜽] [kal.t͈ɯŋ], 물가 → [물까] [mul.k͈a]</td></tr>
+        <tr><td><b>ㄴ insertion</b>: in compounds, an [n] slips in between a final consonant and a following 이·야·여·요·유</td><td>꽃잎 → [꼰닙] [k͈on.nip̚], 서울역 → [서울력] [sʌ.ul.ljʌk̚], 할 일 → [할 릴] [hal lil]</td></tr>
         <tr><td><b>Nasalization</b>: a stop final before a nasal becomes a nasal, and ㄹ [l] after ㅁ [m] or ㅇ [ŋ] becomes [n]</td><td>감사합니다 → [감사함니다] [kam.sa.ham.ni.da] "thank you", 국물 → [궁물] [kuŋ.mul], 종로 → [종노] [tɕoŋ.no]</td></tr>
         <tr><td><b>Lateralization</b> (with the exception in Article 20): ㄴ [n] next to ㄹ [l] becomes [l], but before Sino-Korean suffixes such as -론 "theory" the ㄹ becomes [n] instead</td><td>신라 → [실라] [ɕil.la], 칼날 → [칼랄] [kʰal.lal], 음운론 → [으문논] [ɯ.mun.non]</td></tr>
         <tr><td><b>Palatalization</b>: final ㄷ [t] or ㅌ [tʰ] before 이 [i] becomes ㅈ [tɕ] or ㅊ [tɕʰ]</td><td>같이 → [가치] [ka.tɕʰi], 굳이 → [구지] [ku.dʑi], 닫히다 → [다치다] [ta.tɕʰi.da]</td></tr>
-        <tr><td><b>Vowels</b>: ㅢ [ɰi] after a consonant becomes [i], ㅖ [je] after most consonants becomes [e], and ㅕ [jʌ] after ㅈ ㅊ ㅉ loses its glide</td><td>희망 → [히망] [hi.maŋ], 시계 → [시게] [ɕi.ge], 가져 → [가저] [ka.dʑʌ]</td></tr>
-        <tr><td><b>Numbers</b>: digits are read out in Sino-Korean numerals</td><td>2026 → 이천이십육 (icheon isip-yuk, "two thousand twenty-six")</td></tr>
+        <tr><td><b>Vowels</b>: ㅢ [ɰi] after a consonant becomes [i], ㅖ [je] after most consonants becomes [e], ㅕ [jʌ] after ㅈ ㅊ ㅉ loses its glide, and the particle 의 "of" becomes [e]</td><td>희망 → [히망] [hi.maŋ], 시계 → [시게] [ɕi.ge], 가져 → [가저] [ka.dʑʌ], 우리의 → [우리에] [u.ɾi.e]</td></tr>
+        <tr><td><b>Numbers, units and acronyms</b>: Sino-Korean or native numerals, whichever goes with the counter, and letters by their Korean names</td><td>2026년 → 이천이십육년 "the year 2026", 사과 3개 → 사과 세 개 "three apples", KBS → 케이비에스</td></tr>
       </tbody>
     </table>
+    <p>Tensing and ㄴ insertion that the letters alone can't predict come from the form of the ending and from a word list. Words that only meaning can settle (신고 is [신꼬] "wearing" but [신고] "a report") can still come out wrong.</p>
     <p>The pronounced syllables then become phonetic symbols, and lax stops between voiced sounds become voiced (the g in 반가워 → [paŋgawʌ] "nice to see you"). ㅅ [s] becomes [ɕ] before ㅣ [i] and the glide j.</p>
+    <h3>English</h3>
+    <p>English spelling hides a lot, so the common words that the spelling rules get wrong are looked up in a table drawn from the <a href="https://github.com/cmusphinx/cmudict">CMU Pronouncing Dictionary</a>. Everything else is taken apart into endings and compounds and read by rule. Words that go weak in a sentence (of, and, to) and words whose reading depends on meaning (close, read) are settled by their neighbors.</p>
+    <p>The sound changes of American English are in there too. A weak t or d between vowels is a flap (water), t, k and p are left unreleased before another consonant, and the t in button is made with the vocal folds. For r the tongue tip curls up and pulls the third resonance down close to the second, and after a vowel, as in car and more, the color sets in halfway through the vowel.</p>
     <h3>Timing and coarticulation</h3>
-    <p>Each phoneme gets a duration and an articulatory target, and the movement from one target to the next follows a smooth curve. While a consonant holds its closure, the tongue body is already on its way to the next vowel (anticipatory coarticulation). The soft palate opens 45 ms before a nasal, so the vowel before it turns a little nasal.</p>
-    <p>Breath pressure moves with the speech, too. It is a bit stronger at the start of a phrase and weakens toward the end, and at the end of a statement the folds relax and the voice goes slightly creaky, settling into vocal fry in some voices. Between sentences there is a short in-breath. Vowels after voiceless consonants start slightly higher in pitch, and vowels after voiced consonants slightly lower.</p>
+    <p>Each phoneme gets a duration and an articulatory target, and the movement from one target to the next follows a smooth curve. The tongue body is heavy and doesn't stop for every sound. It flows from vowel to vowel, and the consonants ride on top (Öhman 1966). That's why the vowel in 다 [ta], dragged along by the tongue tip, starts from a higher F2 than the vowel in 바 [pa]. When a vowel is short, the tongue doesn't make it all the way to its target (Lindblom 1963). The soft palate opens about 60 ms before a nasal and closes slowly after it, so the vowels on both sides turn a little nasal. In singing, the tongue settles into place for each syllable instead, and moves ahead to the next vowel while a consonant holds its closure.</p>
+    <p>The durations of Korean sounds started from averages measured phoneme by phoneme over some 500 sentences of public read speech (Zeroth-Korean and FLEURS), then were adjusted by hand. Only numbers were taken from them; no recorded sound is used. The same was done for English with 377 American English sentences from FLEURS, and its vowels shrink and stretch with position, stress and the consonant that follows, in the style of Klatt's (1979) rules.</p>
+    <p>Breath pressure moves with the speech, too. It is a bit stronger at the start of a phrase and weakens toward the end, and at the end of a statement the folds relax and the voice goes slightly creaky, settling into vocal fry in some voices. Between sentences there is a short in-breath, and a long sentence stops once to catch its breath where a clause ends. Vowels after voiceless consonants start slightly above the passing pitch and come down to it.</p>
     <h3>Intonation</h3>
-    <p>Seoul Korean intonation follows Jun's (1993, 2000) accentual phrase model. Each eojeol gets a T-H…L-H tune, where T starts high if the first sound is an aspirated or tense consonant, ㅅ [s] or ㅎ [h]. The boundary tone at the end of a sentence falls for a statement, rises for a question, and rises slightly at a comma. The longer the sentence, the more the overall pitch drifts down (declination). English gets a high tone on its stressed syllables. One-syllable content words (nouns, verbs, adjectives) are stressed too, while function words such as articles, pronouns, auxiliaries and prepositions are not. Unstressed syllables bridge the accents on either side, sagging slightly in the middle (Pierrehumbert 1980).</p>
+    <p>Seoul Korean intonation follows Jun's (1993, 2000) accentual phrase model. Words that lean on the one before them, as in 할 수 있다 [hal s͈u it̚.t͈a] "can do", are grouped into one phrase, and each phrase gets a T-H…L-H tune, where T starts high if the first sound is an aspirated or tense consonant, ㅅ [s] or ㅎ [h]. The heights by position and syllable count also started from averages measured in the read speech. The boundary tone at the end of a sentence falls for a statement, rises for a question (less if it contains a question word such as 어디 "where"), and rises slightly at a comma. The longer the sentence, the more the overall pitch drifts down (declination). English gets a high tone on its stressed syllables. One-syllable content words (nouns, verbs, adjectives) are stressed too, while function words such as articles, pronouns, auxiliaries and prepositions are not. Long sentences are split into intonational phrases, and the first and last peaks of each phrase stand highest. Unstressed syllables bridge the accents on either side, sagging in the middle (Pierrehumbert 1980).</p>
     <p>The tune is a set of <b>targets</b>, one per syllable. Pitch never jumps to a target. It always sets off from the previous one and arrives late in the syllable (about 65% into the vowel), following target approximation (Xu 2005). Pitch that sits flat on every syllable and then jumps sounds robotic. Target heights are also scattered a little from syllable to syllable, so the tune never repeats exactly.</p>
 
     <h2 id="gas">6. Changing the gas — helium and SF6</h2>
@@ -271,13 +307,24 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
     <p>While it listens, the mirror also measures the speaker's voice: tract length, the median pitch (your usual pitch), how widely the pitch moves (intonation range), and how much stronger the first harmonic is than the second (<b>H1*−H2*</b>, with the boost from the formants taken out). A breathy, relaxed voice has a strong first harmonic; a pressed voice has a weak one. A table built by playing the engine at different tensions through the same analyzer turns that number into fold tension and breathiness. After about a second of voice these values are set as "My voice", and Speak or Sing then come out with that size, pitch and texture. That's as far as the likeness goes. The particular shape of your mouth and your way of speaking don't carry over. And because the table was built from the engine's own sound, real voices and real mics read off to one side. So the fold texture and intonation range are pulled toward the middle, and the tract length is an even mix of the measured value and the size your pitch suggests.</p>
     <p>The limits are just as clear. More than one shape gives the same F1 and F2 (rounding the lips and pulling the tongue back sound alike), so it only finds shapes between the vowels in the table. It gets things wrong for consonants, fast speech, noisy rooms and high voices (the harmonics are so far apart that the formants blur). The sound is analyzed only inside your browser and is never stored or sent anywhere.</p>
 
-    <h2 id="limits">8. Limits</h2>
+    <h2 id="people">8. Checking against people</h2>
+    <p>Soom never uses recordings of people as sound. It uses them as a ruler. Public recordings (Zeroth-Korean, FLEURS, KSS, VCTK) and sentences read by the engine were measured the same way, and wherever they disagreed, the equations or the articulation values were changed.</p>
     <ul>
+      <li><b>Voice source</b>: the tilt of the harmonics (H1*−H2*), and how much of the high bands is breath</li>
+      <li><b>Resonance</b>: where F1–F4 of each vowel sit, and the path the formants take after a consonant</li>
+      <li><b>Consonants</b>: the level of ㅅ, ㅈ and ㅊ [s, tɕ, tɕʰ], the strength of stop bursts, and the level of nasals and final consonants</li>
+      <li><b>Prosody</b>: the length of each sound, speaking rate, pitch range, and how the breath runs out at the end of a sentence</li>
+    </ul>
+    <p>All of this compares numbers. Two voices can match on paper and still sound different, and that judgment is the listener's.</p>
+
+    <h2 id="limits">9. Limits</h2>
+    <ul>
+      <li>Soom doesn't understand what a sentence means. It guesses where to put emphasis and where to pause from the shape and length of the words alone, so it can't produce intonation that carries emotion or context.</li>
       <li>In heavy gases the sections get denser, and in light gases sparser. The width of consonant constrictions and the losses per section follow the number of sections, so changing the gas can change the color of consonants a little more than it really would. A very small vocal tract (under 10 cm) in helium runs short of grid, and its length comes out slightly too long.</li>
       <li>A one-dimensional tube can't properly represent the channels along the sides of the tongue (the lateral ㄹ [l]). Wall motion is also an approximation, lumped into six places.</li>
       <li>The vocal folds are not a self-oscillating mass–spring model. The gap area is set kinematically, and only the flow is solved physically. So voice cracks, or the flip at a register transition (passaggio), don't happen by themselves. Vocal fry, too, is an approximation that sets the pulse rate and how irregular it is.</li>
-      <li>English is read with a small dictionary and spelling rules, so unfamiliar words can come out wrong. For accuracy, use IPA input.</li>
-      <li>There is no morphological analysis, so some pronunciation exceptions aren't applied (맑게 → [말께] [mal.k͈e], Sino-Korean exceptions beyond the 의견란 type, and so on).</li>
+      <li>Rare English words and names can come out wrong. For accuracy, use IPA input.</li>
+      <li>It doesn't understand Korean either. Words that are spelled alike but said differently depending on meaning, and compounds missing from the word list, can come out wrong.</li>
     </ul>
     </>)}
 
@@ -293,14 +340,23 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
       <li>Fant, G., &amp; Lindqvist, J. (1968). Pressure and gas mixture effects on diver's speech. <i>STL-QPSR</i> 9(1).</li>
       <li>Markel, J. D., &amp; Gray, A. H. (1976). <i>Linear Prediction of Speech</i>. Springer.</li>
       <li>Titze, I. R. (1984). Parameterization of the glottal area, glottal flow, and vocal fold contact area. <i>JASA</i> 75(2).</li>
+      <li>Titze, I. R., &amp; Story, B. H. (1997). Acoustic interactions of the voice source with the lower vocal tract. <i>JASA</i> 101(4).</li>
       <li>Hirano, M., &amp; Bless, D. M. (1993). <i>Videostroboscopic Examination of the Larynx</i>. Singular Publishing Group.</li>
       <li>Maeda, S. (1982). A digital simulation method of the vocal-tract system. <i>Speech Communication</i> 1(3–4).</li>
       <li>Stevens, K. N. (1998). <i>Acoustic Phonetics</i>. MIT Press.</li>
+      <li>Shadle, C. H. (1985). <i>The acoustics of fricative consonants</i>. Doctoral dissertation, MIT (RLE Technical Report 506).</li>
       <li>Dang, J., Honda, K., &amp; Suzuki, H. (1994). Morphological and acoustical analysis of the nasal and the paranasal cavities. <i>JASA</i> 96(4).</li>
+      <li>Dang, J., &amp; Honda, K. (1997). Acoustic characteristics of the piriform fossa in models and humans. <i>JASA</i> 101(1).</li>
+      <li>Hanna, N., Smith, J., &amp; Wolfe, J. (2016). Frequencies, bandwidths and magnitudes of vocal tract and surrounding tissue resonances, measured through the lips during phonation. <i>JASA</i> 139(5).</li>
       <li>Ewan, W. G. (1979). <i>Laryngeal behavior in speech</i>. Doctoral dissertation, University of California, Berkeley.</li>
       <li>Honda, K., Hirai, H., Masaki, S., &amp; Shimada, Y. (1999). Role of vertical larynx movement and cervical lordosis in F0 control. <i>Language and Speech</i> 42(4).</li>
       <li>Cho, T., Jun, S.-A., &amp; Ladefoged, P. (2002). Acoustic and aerodynamic correlates of Korean stops and fricatives. <i>Journal of Phonetics</i> 30(2).</li>
+      <li>Yang, B. (1996). A comparative study of American English and Korean vowels produced by male and female speakers. <i>Journal of Phonetics</i> 24(2).</li>
+      <li>{L("한정임·강현숙", "Han, J.-I., & Kang, H.")} (2013). Cross-generational change of /o/ and /u/ in Seoul Korean I: Proximity in vowel space. <i>Phonetics and Speech Sciences</i> 5(2).</li>
       <li>Hillenbrand, J. et al. (1995). Acoustic characteristics of American English vowels. <i>JASA</i> 97(5).</li>
+      <li>Öhman, S. E. G. (1966). Coarticulation in VCV utterances: Spectrographic measurements. <i>JASA</i> 39(1).</li>
+      <li>Lindblom, B. (1963). Spectrographic study of vowel reduction. <i>JASA</i> 35(11).</li>
+      <li>Klatt, D. H. (1979). Synthesis by rule of segmental durations in English sentences. In B. Lindblom &amp; S. Öhman (Eds.), <i>Frontiers of Speech Communication Research</i>. Academic Press.</li>
       <li>Keating, P. A., Lindblom, B., Lubker, J., &amp; Kreiman, J. (1994). Variability in jaw height for segments in English and Swedish VCVs. <i>Journal of Phonetics</i> 22(4).</li>
       <li>Jun, S.-A. (2000). K-ToBI (Korean ToBI) labelling conventions. <i>Speech Sciences</i> 7.</li>
       <li>Pierrehumbert, J. B. (1980). <i>The Phonology and Phonetics of English Intonation</i>. Doctoral dissertation, MIT.</li>
@@ -309,6 +365,8 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
       <li>Blomgren, M., Chen, Y., Ng, M. L., &amp; Gilbert, H. R. (1998). Acoustic, aerodynamic, physiologic, and perceptual properties of modal and vocal fry registers. <i>JASA</i> 103(5).</li>
       <li>Hanson, H. M. (1997). Glottal characteristics of female speakers: Acoustic correlates. <i>JASA</i> 101(1).</li>
       <li>Iseli, M., Shue, Y.-L., &amp; Alwan, A. (2007). Age, sex, and vowel dependencies of acoustic measures related to the voice source. <i>JASA</i> 121(4).</li>
+      <li>{L("견주는 데 쓴 공개 녹음", "Public recordings used for comparison")}: <a href="https://openslr.org/40/">Zeroth-Korean</a> (CC BY 4.0), <a href="https://huggingface.co/datasets/google/fleurs">FLEURS</a> (CC BY 4.0), KSS (Park, K., CC BY-NC-SA 4.0), CSTR VCTK Corpus (University of Edinburgh).</li>
+      <li>{L("영어 발음표의 출처", "Source of the English pronunciation table")}: <a href="https://github.com/cmusphinx/cmudict">CMU Pronouncing Dictionary</a>, © 1993–2015 Carnegie Mellon University (<a href="/licenses.txt">{L("허가 문구", "license notice")}</a>).</li>
       <li>국립국어원. 표준어 규정 제2부 표준 발음법.{lang === "en" && " [National Institute of Korean Language. Standard Korean Language Regulations, Part 2: Standard Pronunciation.]"}</li>
     </ol>
     <p class="back"><a class="btn primary" href={P("/#studio")}>{L("스튜디오에서 직접 해 보기", "Try it yourself in the studio")}<Icon name="arrowRight" size={16} /></a></p>

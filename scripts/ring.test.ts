@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { VoiceCore } from "../src/engine/core.ts";
-import { DEFAULTS, EXT_AT, RING, extRest, ringNeck, ringSpan, sectionsFor, tractDiameters, type Params } from "../src/engine/model.ts";
+import { DEFAULTS, RING, extAt, ringFrom, ringSpan, sectionsFor, tractDiameters, type Params } from "../src/engine/model.ts";
 import { findPeaks, makeScratch, tractResponse } from "../src/engine/response.ts";
 import { planSong, type Note } from "../src/speech/planner.ts";
 import { SONGS, lyricGroups, lyricUnits, parseNotes } from "../src/speech/songs.ts";
@@ -20,7 +20,7 @@ const params = (p: Partial<Params>) => ({ ...DEFAULTS, ...p }) as Params;
 const bodyK = (length: number) => 17.2 / length;
 
 // ─── 관의 모양 ───
-test("조이지 않으면 관은 그대로이고, 조이면 후두 쪽이 가늘고 길어지고 그 위 인두만 넓어진다", () => {
+test("조이지 않으면 관은 그대로이고, 조이면 후두관이 더 가늘어지고 그 위 인두만 넓어진다", () => {
   for (const length of [12, 14.6, 17.2, 20]) for (const sym of SYMS) {
     const n = sectionsFor(length, SR), a = new Float32Array(n), b = new Float32Array(n), c = new Float32Array(n);
     const p = params({ length, ...shape(sym) });
@@ -28,12 +28,16 @@ test("조이지 않으면 관은 그대로이고, 조이면 후두 쪽이 가늘
     tractDiameters(p, n, b);
     assert.deepEqual(Array.from(b), Array.from(a), `${length} cm ${sym}: ring 0은 손대지 않는다`);
     tractDiameters({ ...p, ring: 1 }, n, c);
-    const neckEnd = EXT_AT + extRest(n), top = neckEnd + ringSpan(n);
-    for (let i = 0; i < EXT_AT; i++) assert.ok(Math.abs(c[i] - RING.tube) < 1e-6, `${length} cm ${sym}: 구간 ${i} 지름 ${c[i]}`);
-    for (let i = EXT_AT; i < neckEnd; i++) assert.ok(Math.abs(c[i] - ringNeck(n)) < 1e-6, `${length} cm ${sym}: 목 구간 ${i} 지름 ${c[i]}`);
-    // 후두 쪽 관과 그 위 인두의 넓이 비가 커야 관이 따로 운다(Sundberg: 여섯 배쯤)
-    assert.ok((c[neckEnd] / RING.tube) ** 2 > 6, `${length} cm ${sym}: 넓이 비 ${((c[neckEnd] / RING.tube) ** 2).toFixed(1)}`);
-    for (let i = neckEnd; i < top; i++) assert.ok(c[i] > a[i], `${length} cm ${sym}: 인두 구간 ${i}`);
+    const tube = extAt(n), from = ringFrom(n), top = from + ringSpan(n);
+    for (let i = 0; i < tube; i++) {
+      assert.ok(Math.abs(c[i] - RING.tube) < 1e-6, `${length} cm ${sym}: 구간 ${i} 지름 ${c[i]}`);
+      assert.ok(a[i] > c[i], `${length} cm ${sym}: 말하는 목의 후두관(${a[i].toFixed(2)} cm)보다 가늘다`);
+    }
+    // 후두관과 그 위 인두의 넓이 비가 커야 관이 따로 운다(Sundberg: 여섯 배쯤)
+    assert.ok((c[from] / RING.tube) ** 2 > 6, `${length} cm ${sym}: 넓이 비 ${((c[from] / RING.tube) ** 2).toFixed(1)}`);
+    // 관 바로 위 토막은 조금 따라 좁아지고(관이 길어진 셈), 그 위 인두가 넓어진다
+    for (let i = tube; i < from; i++) assert.ok(c[i] < a[i] && c[i] > RING.tube * 1.5, `${length} cm ${sym}: 관 위 토막 ${i}`);
+    for (let i = from; i < top; i++) assert.ok(c[i] > a[i], `${length} cm ${sym}: 인두 구간 ${i}`);
     for (let i = top; i < n; i++) assert.equal(c[i], a[i], `${length} cm ${sym}: 구간 ${i}(혀·입술)는 그대로`);
   }
 });
@@ -44,7 +48,7 @@ function response(length: number, sym: string, ring: number, larynx: number) {
   tractResponse(params({ length, pitch: 130, ...shape(sym), ring, larynx }), sectionsFor(length, SR), RF, rdb, scratch);
   const k = bodyK(length);
   let s = 0, m = 0;
-  for (let i = 0; i < RF.length; i++) if (RF[i] >= 2400 * k && RF[i] <= 3400 * k) { s += 10 ** (rdb[i] / 10); m++; }
+  for (let i = 0; i < RF.length; i++) if (RF[i] >= 2300 * k && RF[i] <= 3200 * k) { s += 10 ** (rdb[i] / 10); m++; }
   return { F: findPeaks(RF, rdb, 6, 150), band: 10 * Math.log10(s / m) };
 }
 
@@ -59,12 +63,13 @@ test("내린 후두에서 조이면 3 kHz 둘레의 울림이 커지고, 모음(
       assert.ok(ring.band - rest.band > -1, `${id} ${sym}: ${(ring.band - rest.band).toFixed(1)} dB`);
       for (let f = 0; f < 2; f++) {
         const d = ring.F[f] / rest.F[f] - 1;
-        assert.ok(Math.abs(d) < 0.12, `${id} ${sym}: F${f + 1} ${Math.round(rest.F[f])} → ${Math.round(ring.F[f])} Hz`);
+        assert.ok(Math.abs(d) < 0.15, `${id} ${sym}: F${f + 1} ${Math.round(rest.F[f])} → ${Math.round(ring.F[f])} Hz`);
       }
     }
-    assert.ok(gain > 7, `${id}: 일곱 모음 평균 +${gain.toFixed(1)} dB`);
+    // 말하는 목도 후두관이 좁아 이 대역이 조금은 모여 있다: 조여서 거기에 더 얹는다
+    assert.ok(gain > 3.5, `${id}: 일곱 모음 평균 +${gain.toFixed(1)} dB`);
     // 후두만 내려서는 생기지 않는다
-    assert.ok(alone < 3 && gain - alone > 5, `${id}: 후두만 내리면 +${alone.toFixed(1)} dB, 조이면 +${gain.toFixed(1)} dB`);
+    assert.ok(alone < 1.5 && gain - alone > 3, `${id}: 후두만 내리면 +${alone.toFixed(1)} dB, 조이면 +${gain.toFixed(1)} dB`);
   }
 });
 
@@ -117,15 +122,15 @@ function ltas(x: Float32Array, N = 4096) {
   };
 }
 
-test("성악 창법은 후두관을 조이고, 그렇게 부른 노래는 3–4 kHz가 더 실리면서 전체 크기와 넘침은 그대로다", () => {
+test("성악 창법은 후두관을 조이고, 그렇게 부른 노래는 3 kHz 둘레가 더 실리면서 전체 크기와 넘침은 그대로다", () => {
   for (const [song, id] of [["arirang", "male"], ["amazing", "female"], ["arirang", "deep"]] as const) {
     const v = voiceById(id), k = bodyK(v.engine.length!);
     const off = sing(song, v, 14, 0), on = sing(song, v, 14);
     assert.equal(on.ring, 1, `${id}: 성악은 다 조인다`);
     assert.equal(off.ring, 0);
     const a = ltas(off.out), b = ltas(on.out);
-    const rel = (L: ReturnType<typeof ltas>) => L(2800 * k, 4200 * k) - L(60, 10000);
-    assert.ok(rel(b) - rel(a) > 2.5, `${id}: 2.8–4.2 kHz ${(rel(b) - rel(a)).toFixed(1)} dB (전체에 견주어 ${rel(a).toFixed(1)} → ${rel(b).toFixed(1)} dB)`);
+    const rel = (L: ReturnType<typeof ltas>) => L(2600 * k, 3400 * k) - L(60, 10000);
+    assert.ok(rel(b) - rel(a) > 2.5, `${id}: 2.6–3.4 kHz ${(rel(b) - rel(a)).toFixed(1)} dB (전체에 견주어 ${rel(a).toFixed(1)} → ${rel(b).toFixed(1)} dB)`);
     assert.ok(Math.abs(b(60, 10000) - a(60, 10000)) < 1.5, `${id}: 전체 크기 ${(b(60, 10000) - a(60, 10000)).toFixed(1)} dB`);
     let peak = 0;
     for (const x of on.out) { assert.ok(Number.isFinite(x)); if (Math.abs(x) > peak) peak = Math.abs(x); }

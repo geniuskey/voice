@@ -1,9 +1,9 @@
 // 성도의 주파수 응답(필터)을 전송선 연쇄 행렬(ABCD)로 계산한다.
-// 시간 영역 엔진(core.ts)과 같은 물리를 쓴다: 구간마다의 손실, 말랑한 벽, 코곁굴, 구멍 크기에 따른 방사 부하.
-// 성문은 이상적 체적 속도원(닫힌 성대)으로 둔다. 흐름에 따라 달라지는 분사 손실은 들어가지 않는다.
+// 시간 영역 엔진(core.ts)과 같은 물리를 쓴다: 구간마다의 손실, 말랑한 벽, 이상와, 코곁굴, 구멍 크기에 따른 방사 부하.
+// 성문은 체적 속도원에, 떨리는 동안 열려 있는 틈의 몫을 옆가지로 단 것이다. 협착의 분사 손실은 들어가지 않는다.
 import {
-  EXT_AT, HF_K, NOSE_LOSS, RAD_R, RAD_TAU, TRACT_LOSS, WALL, WALL_AT,
-  areaOf, extDiameter, extLength, extRest, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sinusFor, sinusJunction, tractDiameters, wallJunctionsExt, wallSurface,
+  C_CM as AIR_C, HF_K, NOSE_HF, NOSE_LOSS, PIRIFORM, RAD_R, RAD_TAU, TRACT_LOSS, WALL, WALL_AT,
+  areaOf, extAt, extDiameter, extLength, extRest, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, piriformFor, sinusFor, sinusJunction, tractDiameters, wallJunctions, wallSurface,
   type Params,
 } from "./model.ts";
 
@@ -80,10 +80,17 @@ export function makeScratch(): ResponseScratch {
 const M1 = new Chain(), M2 = new Chain(), Mn = new Chain();
 const hy = new Float64Array(4), hyN = new Float64Array(4), hyX = new Float64Array(4);
 
+/** 소리 내는 동안의 성문 틈 cm²(어른 남성). 성대가 떨며 열릴 때마다 성도의 아래 끝이 새어 F1이 조금 오른다(ㅏ에서 4 %쯤).
+ *  포먼트는 닫힌 동안 가장 세게 울리므로 평균 틈(0.04 안팎)보다 작다: 엔진이 낸 소리를 되짚어 잰 포먼트와 가장 잘 맞는 값 */
+export const PHONATING = 0.02;
+/** 그 몸집이 소리 낼 때의 성문 틈: 성대 길이를 따라 바뀐다 */
+export const phonatingGap = (lengthCm: number) => PHONATING * Math.pow(lengthCm / 17.2, 2.2);
+
 /**
  * freqs의 각 주파수에서 |입술+콧구멍 체적 속도 / 성문 체적 속도|를 dB로 outDb에 쓴다.
  * 방사(미분) 효과는 넣지 않는다: 순수한 성도 필터 응답.
  * n은 전체 구간 수(늘었다 줄었다 하는 관을 쉬는 자세로 둔 것). larynx는 후두 높이(cm)로, 주지 않으면 p에서 어림한다.
+ * glottis는 성문 틈의 넓이 cm²: 그 틈의 저항과 관성이 관 끝에 걸린다. 주지 않으면 소리 내는 동안의 값, 0이면 닫힌 성대다.
  */
 export function tractResponse(
   p: Params,
@@ -92,6 +99,7 @@ export function tractResponse(
   outDb: Float64Array | Float32Array,
   scratch: ResponseScratch = makeScratch(),
   larynx = larynxTarget(p),
+  glottis = phonatingGap(p.length),
 ): void {
   const d = scratch.d.length >= n ? scratch.d : (scratch.d = new Float64Array(n));
   tractDiameters(p, n, d);
@@ -101,13 +109,14 @@ export function tractResponse(
   const gas = gasOf(p.gas ?? 0), C_CM = gas.c, RHO_C = gas.rho * gas.c;
   const T = p.length / n / C_CM; // 구간 하나를 지나는 시간
   const J = noseJunction(n);
-  const walls = wallJunctionsExt(n);
-  // 엔진과 같게: 아래 인두의 k0 구간 자리에 후두 높이만큼 늘었다 줄었다 하는 고른 관(그 아래 구간과 같은 굵기)을 둔다
-  const k0 = extRest(n), ext = extLength(n, larynx, p.length / n);
+  const walls = wallJunctions(n);
+  // 엔진과 같게: 후두관 바로 위 k0 구간 자리에 후두 높이만큼 늘었다 줄었다 하는 고른 관(그 구간들의 평균 굵기)을 둔다
+  const k0 = extRest(n), xAt = extAt(n), ext = extLength(n, larynx, p.length / n);
   const zExt = RHO_C / Math.max(areaOf(extDiameter(d, n)), 1e-7);
   const Sb = wallSurface(p.length) / WALL_AT.length;
   const wm = WALL.mass / Sb, wr = WALL.res / Sb, wk = WALL.stiff / Sb;
   const sinus = sinusFor(p.length, gas), sj = sinusJunction(nn);
+  const pir = piriformFor(p.length, p.length / n), yPir = pir.area / RHO_C;
   const port = areaOf(nd[0]);
   const lipA = Math.max(areaOf(d[n - 1]), 1e-7);
   for (let fi = 0; fi < freqs.length; fi++) {
@@ -116,8 +125,14 @@ export function tractResponse(
     const [yr, yi] = branch(w, wm, wr, wk);
     M1.reset(); M2.reset();
     for (let i = 0; i < n; i++) {
-      if (i >= EXT_AT && i < EXT_AT + k0) {
-        if (i === EXT_AT) {
+      if (i >= xAt && i < xAt + k0) {
+        if (i === xAt) {
+          // 이상와(닫힌 가지)의 어드미턴스 tanh(γl)/Z: 바닥까지 갔다 온 파동 e = 손실·e^{−jωT}로 (1 − e)/(1 + e)/Z
+          for (const D of pir.trips) {
+            const er = PIRIFORM.loss * Math.cos(w * T * D), ei = -PIRIFORM.loss * Math.sin(w * T * D);
+            const [r, x] = div([1 - er, -ei], [1 + er, ei]);
+            M1.shunt(r * yPir, x * yPir);
+          }
           hyper(w * T * ext, Math.pow(TRACT_LOSS, ext), 1, hyX);
           M1.tube(hyX[0], hyX[1], hyX[2], hyX[3], zExt);
         }
@@ -145,9 +160,15 @@ export function tractResponse(
       const Yn = div(un, add(mul([Mn.ar, Mn.ai], Zn), [Mn.br, Mn.bi]));
       const UNin = mul(Yn, PJ);
       UJ = add(UO, UNin);
-      UN = div(UNin, un); // 콧구멍 체적 속도
+      UN = div(div(UNin, un), [1, w / (2 * Math.PI * NOSE_HF * (17.2 / p.length) * (C_CM / AIR_C))]); // 콧구멍 체적 속도(코안이 높은 소리를 빨아들인 뒤)
     }
-    const UG = add(mul([M1.cr, M1.ci], PJ), mul([M1.dr, M1.di], UJ));
+    let UG = add(mul([M1.cr, M1.ci], PJ), mul([M1.dr, M1.di], UJ));
+    if (glottis > 0) {
+      // 성문 옆가지: 분사 저항 ρv/A(v는 틈을 지나는 빠르기, 압력 차 8 cmH2O에서 약 37 m/s)와 공기 덩이의 관성 ρl/A
+      const PG = add(mul([M1.ar, M1.ai], PJ), mul([M1.br, M1.bi], UJ));
+      const zg: C = [(1.1 * gas.rho * 3700) / glottis, (w * gas.rho * (0.3 + 0.96 * Math.sqrt(glottis))) / glottis];
+      UG = add(UG, div(PG, zg));
+    }
     outDb[fi] = 10 * Math.log10(abs2(div(add([1, 0], UN), UG)) + 1e-30);
   }
 }

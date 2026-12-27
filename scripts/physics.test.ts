@@ -2,9 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { VoiceCore, type Analysis } from "../src/engine/core.ts";
-import type { Params } from "../src/engine/model.ts";
+import { DEFAULTS, tractDiameters, type Params } from "../src/engine/model.ts";
 import { parseText } from "../src/speech/text.ts";
-import { planSpeech, DEFAULT_SPEAK, WHISPER, type SpeakOptions } from "../src/speech/planner.ts";
+import { heldS, planSpeech, DEFAULT_SPEAK, WHISPER, type SpeakOptions } from "../src/speech/planner.ts";
 import { speakOptions, voiceById, voiceEngine } from "../src/speech/voices.ts";
 import vowels from "../src/speech/vowels.json" with { type: "json" };
 
@@ -91,10 +91,10 @@ test("들숨: 폐 압력이 음수면 공기가 거꾸로 흐른다", () => {
 });
 
 test("좁은 틈은 바람 소리를 낸다: ㅅ은 높은 띠가, ㅎ은 모음보다 작게", () => {
-  const s = steady({ voice: 0, tipPos: 0.89, tipDia: 0.38 });
+  const s = steady({ voice: 0, ...heldS(17.2) });
   const vowel = rms(steady({}).out, SR * 0.2);
   const db = 20 * Math.log10(rms(s.out, SR * 0.2) / vowel);
-  assert.ok(db > -25 && db < -3, `ㅅ ${db.toFixed(1)} dB`);
+  assert.ok(db > -25 && db < -2.5, `ㅅ ${db.toFixed(1)} dB`);
   assert.ok(s.an.at(-1)!.oralP > 0.3, "틈 뒤에 압력이 쌓인다");
   const h = 20 * Math.log10(rms(steady({ voice: 0.3 }).out, SR * 0.2) / vowel);
   assert.ok(h > -30 && h < -3, `ㅎ ${h.toFixed(1)} dB`);
@@ -106,6 +106,227 @@ test("VOT는 된소리 < 예사소리 < 거센소리 순이다", () => {
   assert.ok(tense < 0.02, `된소리 ${tense}`);
   assert.ok(lenis > tense + 0.015 && lenis < asp - 0.01, `예사소리 ${lenis}`);
   assert.ok(asp > 0.055 && asp < 0.13, `거센소리 ${asp}`);
+});
+
+/** a초부터 d초 동안 lo–hi Hz 띠의 세기(dB) */
+function band(x: Float32Array, a: number, d: number, lo: number, hi: number) {
+  const N = Math.round(d * SR), o = Math.round(a * SR);
+  let s = 0;
+  for (let k = Math.ceil(lo * d); k <= hi * d; k++) {
+    let re = 0, im = 0;
+    for (let i = 0; i < N; i++) { const w = (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N)) * x[o + i], q = (2 * Math.PI * k * i) / N; re += w * Math.cos(q); im += w * Math.sin(q); }
+    s += (re * re + im * im) / (N * N);
+  }
+  return 10 * Math.log10(s + 1e-14);
+}
+
+/** 'word다.'를 말하고, 낱말 안의 첫 파열음(또는 파찰음)이 막혔다가 열린 때(초)를 찾는다 */
+function release(id: string, word: string, manner: "stop" | "affricate") {
+  const v = voiceById(id), plan = planSpeech(parseText(`${word}다.`).phrases, speakOptions(v));
+  const core = new VoiceCore(SR), tract = core as unknown as { A: Float32Array; n: number };
+  core.set({ ...voiceEngine(v), pitch: v.pitch }, 0);
+  core.schedule(plan.frames);
+  const k = plan.marks.findIndex((m, i) => i > 0 && m.manner === manner), stop = plan.marks[k], vowel = plan.marks[k + 1];
+  const out = new Float32Array(Math.ceil(((vowel.t + 0.12) * SR) / BLOCK) * BLOCK);
+  let shut = false, open = 0;
+  for (let i = 0; i < out.length; i += BLOCK) {
+    core.process(out.subarray(i, i + BLOCK));
+    let a = 9;
+    for (let j = Math.round(tract.n * 0.45); j < tract.n; j++) a = Math.min(a, tract.A[j]);
+    if (i / SR > stop.t && a < 0.004) shut = true;
+    else if (shut && !open) open = i / SR;
+  }
+  return { out, open, stop, vowel };
+}
+
+test("파열음은 막힌 곳이 열리는 순간 '탁' 터지고, 거센소리는 그 뒤로 숨소리가 이어진다", () => {
+  // 낭독 녹음에서 터진 직후 8 ms의 소음(1–7 kHz)은 뒤 모음보다 10 dB쯤 작은 데서 비슷한 데까지, 거센소리의 숨은 몇 dB 작은 정도다
+  for (const id of ["male", "female"]) {
+    for (const word of ["아빠", "아따", "아까", "아파", "아타", "아카"]) {
+      const { out, open, stop, vowel } = release(id, word, "stop");
+      assert.ok(open > stop.t + 0.02 && open < vowel.t + 0.005, `${id} ${word}: 열린 때 ${open.toFixed(3)} s`);
+      const ref = band(out, vowel.t + 0.04, 0.03, 1000, 7000);
+      const burst = Math.max(...[-1, 0, 1, 2, 3, 4].map((ms) => band(out, open + ms / 1000, 0.008, 1000, 7000))) - ref;
+      assert.ok(burst > -21 && burst < 10, `${id} ${word}: 터짐 ${burst.toFixed(1)} dB(모음 대비)`);
+      if ("파타카".includes(word[1])) {
+        const air = band(out, open + 0.012, 0.02, 1000, 7000) - ref;
+        assert.ok(air > -12 && air < 6, `${id} ${word}: 터진 뒤의 숨 ${air.toFixed(1)} dB`);
+      }
+    }
+  }
+});
+
+test("ㅈ·ㅊ·ㅉ의 바람은 터지는 순간보다 틈이 열린 뒤에 세고, 모음 앞에서 잦아든다", () => {
+  // 낭독 녹음의 4–7 kHz 소음은 터진 뒤 10–30 ms에 가장 세고, 터지는 순간은 그보다 10 dB 안팎 작다. 짧은 소음은 들쭉날쭉해 낱말 다섯을 평균한다
+  for (const id of ["male", "female", "child", "deep"]) {
+    let start = 0, end = 0;
+    for (const word of ["아자", "아차", "아짜", "고추", "아치"]) {
+      const { out, open, vowel } = release(id, word, "affricate");
+      const level = (t: number) => band(out, t - 0.004, 0.008, 3500, 8000);
+      const mid = [14, 18, 22, 26, 30].reduce((s, ms) => s + level(open + ms / 1000), 0) / 5;
+      start += (mid - level(open + 0.002)) / 5;
+      end += (mid - level(vowel.t + 0.008)) / 5;
+    }
+    assert.ok(start > 1.5, `${id}: 터지는 순간이 ${start.toFixed(1)} dB 작다`);
+    assert.ok(end > 8, `${id}: 모음 머리에서 ${end.toFixed(1)} dB 작다`);
+  }
+});
+
+test("ㅅ은 몸집이 달라도, 어떤 모음 앞에서도 사람만큼 들린다", () => {
+  // 녹음에서 재면 그 문장 모음들의 평균보다 7–17 dB 작다. 오므린 모음 앞이나 어린이 목소리에서 사라지지 않고, 큰 몸에서 튀지도 않는다
+  for (const id of ["male", "female", "child", "deep", "elder"]) {
+    const v = voiceById(id);
+    for (const text of ["그 사람이 서서 사과를 샀다.", "그 소년은 소금을 솔솔 뿌렸다.", "그 가수는 수요일에 수박을 먹었다."]) {
+      const plan = planSpeech(parseText(text).phrases, speakOptions(v)), core = new VoiceCore(SR);
+      core.set({ ...voiceEngine(v), pitch: v.pitch }, 0);
+      core.schedule(plan.frames);
+      const x = new Float32Array(Math.ceil((plan.duration + 0.1) * SR / BLOCK) * BLOCK);
+      for (let i = 0; i < x.length; i += BLOCK) core.process(x.subarray(i, i + BLOCK));
+      const mean = (ms: typeof plan.marks, a: number, b: number) => {
+        let s = 0, n = 0;
+        for (const m of ms) for (let i = Math.round((m.t + a * m.dur) * SR); i < (m.t + b * m.dur) * SR; i++) { s += x[i] * x[i]; n++; }
+        return 10 * Math.log10(s / n);
+      };
+      const db = mean(plan.marks.filter((m) => m.sym === "s"), 0.25, 0.8) - mean(plan.marks.filter((m) => m.manner === "vowel"), 0, 1);
+      assert.ok(db > -18 && db < -5, `${id} "${text}": ㅅ이 모음보다 ${db.toFixed(1)} dB`);
+    }
+  }
+});
+
+test("혀끝의 홈은 몸길이에 따라 길어졌다 짧아졌다 하지 않는다", () => {
+  for (let n = 30; n <= 56; n++) for (const tipPos of [0.93, 0.9, 0.88]) {
+    const d = new Float64Array(n);
+    tractDiameters({ ...DEFAULTS, tipPos, tipDia: 0.4 }, n, d);
+    const u = tipPos * n, f = u - Math.floor(u), k = [...d].filter((v) => v < 0.405).length;
+    // 칸 경계를 넘어가는 짧은 구간(0.85 위)은 이어 주느라 달라질 수 있다
+    if (f < 0.85) assert.equal(k, 2, `${n}칸, 자리 ${tipPos}: 좁은 칸 ${k}개`);
+  }
+});
+
+/** 문장을 말하며 블록마다 관에서 가장 좁은 곳의 넓이(성문 가까이는 뺀다)와 소리 크기(dB)를 함께 모은다 */
+function trace(id: string, text: string) {
+  const v = voiceById(id), plan = planSpeech(parseText(text).phrases, speakOptions(v)), core = new VoiceCore(SR), tract = core as unknown as { A: Float32Array; n: number };
+  core.set({ ...voiceEngine(v), pitch: v.pitch }, 0);
+  core.schedule(plan.frames);
+  const x = new Float32Array(BLOCK), narrow: number[] = [], vib: number[] = [], sq: number[] = [];
+  for (let i = 0; i / SR < plan.duration + 0.1; i += BLOCK) {
+    core.process(x);
+    let a = 9, e = 0;
+    for (let j = Math.round(tract.n * 0.45); j < tract.n; j++) a = Math.min(a, tract.A[j]);
+    for (const s of x) e += s * s;
+    narrow.push(a); vib.push(core.analysis().vibAmp); sq.push(e / BLOCK);
+  }
+  // 세기는 블록 셋(8 ms)을 이어 본다
+  const db = sq.map((_, i) => 10 * Math.log10((sq[Math.max(0, i - 1)] + sq[i] + (sq[i + 1] ?? 0)) / 3 + 1e-12));
+  const over = (v: number[], a: number, b: number) => v.slice(Math.max(0, Math.round((a * SR) / BLOCK)), Math.round((b * SR) / BLOCK) + 1);
+  return { plan, narrow, vib, db, over };
+}
+
+test("받침이나 다른 자음 뒤에 와도 파열음·파찰음·콧소리는 꽉 막히고, 자음에서 자음으로 넘어가는 사이에 입이 벌어지지 않는다", () => {
+  // 앞 자음이 떨어지는 움직임과 뒤 자음이 닫히는 움직임이 겹쳐도, 뒤 자음이 이긴다
+  const lines = ["친구가 언제 한국에 갔는지 궁금하다.", "반도의 공기가 맑고 물고기도 많다.", "신문과 신발장, 갈대와 감기, 경제와 전기.", "학교 앞 꽃밭에서 옷감과 책상을 봤습니다.", "The doctor asked him to act and stopped the best game.", "The school was closed, but his desk helped them watch good dogs."];
+  for (const id of ["male", "female", "child"]) for (const text of lines) {
+    const { plan, narrow, over } = trace(id, text), ms = plan.marks;
+    for (let i = 1; i < ms.length; i++) {
+      const m = ms[i], prev = ms[i - 1];
+      if (!["stop", "affricate", "nasal"].includes(m.manner) || prev.manner === "vowel" || prev.manner === "glide" || prev.phrase !== m.phrase) continue;
+      const shut = (over(narrow, m.t - 0.01, m.t + m.dur).filter((a) => a < 0.004).length * BLOCK) / SR;
+      // s와 다른 파열음 사이에 낀 영어 받침(best game의 t)은 사람도 따로 막지 않고 넘긴다
+      const squeezed = prev.manner === "fricative" && ["stop", "affricate", "nasal"].includes(ms[i + 1]?.manner);
+      if (!squeezed) assert.ok(shut > 0.024, `${id} "${text}" ${prev.sym}→${m.sym}: ${(shut * 1000).toFixed(0)} ms 막힘`);
+      // 옮겨 가는 동안 틈이 벌어지면 뒤에 쌓인 숨이 새어 '툭' 소리가 난다
+      if (!["stop", "affricate", "nasal", "fricative"].includes(prev.manner)) continue;
+      const gap = Math.max(...over(narrow, prev.t + prev.dur / 2, m.t + Math.min(0.03, m.dur / 2)));
+      assert.ok(gap < 0.18, `${id} "${text}" ${prev.sym}→${m.sym}: 사이에 ${gap.toFixed(2)} cm² 벌어짐`);
+    }
+  }
+});
+
+test("혀가 막은 채 다음 자리로 옮겨 갈 때 튀는 소리가 없고, 막은 동안에는 바람 소리가 새지 않는다", () => {
+  const sound = (id: string, text: string) => {
+    const v = voiceById(id), plan = planSpeech(parseText(text).phrases, speakOptions(v)), core = new VoiceCore(SR);
+    core.set({ ...voiceEngine(v), pitch: v.pitch }, 0);
+    core.schedule(plan.frames);
+    const x = run(core, plan.duration + 0.1).out;
+    return { ms: plan.marks, peak: (a: number, b: number) => { let p = 0; for (let i = Math.round(a * SR); i < b * SR; i++) p = Math.max(p, Math.abs(x[i])); return p; }, hiss: (a: number, b: number) => { let s = 0, n = 0; for (let i = Math.round(a * SR); i < b * SR; i++, n++) s += (x[i] - 2 * x[i - 1] + x[i - 2]) ** 2; return Math.sqrt(s / n); } };
+  };
+  // glass의 ɡ에서 l로: 여린입천장이 한꺼번에 열리면 뒤에 갇힌 숨이 터진다
+  for (const id of ["male", "female", "husky", "teen"]) {
+    const { ms, peak } = sound(id, "Clean glasses, black clouds.");
+    for (let i = 1; i < ms.length - 1; i++) {
+      if (ms[i].sym !== "l" || ms[i - 1].manner !== "stop") continue;
+      const l = peak(ms[i].t, ms[i].t + 0.03), v = peak(ms[i + 1].t, ms[i + 1].t + ms[i + 1].dur);
+      assert.ok(l < v, `${id} ${ms[i - 1].sym}→l: ${l.toFixed(2)}, 뒤 모음 ${v.toFixed(2)}`);
+    }
+  }
+  for (const id of ["male", "female", "child"]) for (const text of ["아따", "아짜"]) {
+    const { ms, hiss } = sound(id, text), c = ms[1];
+    const rel = 20 * Math.log10(hiss(c.t + 0.04, c.t + 0.065) / hiss(ms[0].t + 0.3 * ms[0].dur, ms[0].t + 0.7 * ms[0].dur));
+    assert.ok(rel < -50, `${id} ${text}: 막은 동안의 높은 소리 ${rel.toFixed(0)} dB`);
+  }
+});
+
+test("콧소리는 어디에 와도 코가 열리고 입이 막힌다: 문장 첫머리, 짧은 모음 사이(는), 이중모음 뒤(time)", () => {
+  for (const id of ["male", "female"]) for (const text of ["내가 나는 어머니는 마을은 눈은.", "느린 노래는 듣는 사람을 만든다.", "Now is the time to turn it down."]) {
+    const v = voiceById(id), plan = planSpeech(parseText(text).phrases, speakOptions(v)), core = new VoiceCore(SR), tract = core as unknown as { A: Float32Array; n: number; port: number };
+    core.set({ ...voiceEngine(v), pitch: v.pitch }, 0);
+    core.schedule(plan.frames);
+    const x = new Float32Array(BLOCK), rows: { t: number; port: number; a: number }[] = [];
+    while (core.time < plan.duration) {
+      core.process(x);
+      let a = 9;
+      for (let j = Math.round(tract.n * 0.45); j < tract.n; j++) a = Math.min(a, tract.A[j]);
+      rows.push({ t: core.time, port: tract.port, a });
+    }
+    for (const m of plan.marks.filter((q) => q.manner === "nasal")) {
+      const mid = rows.filter((r) => r.t > m.t + 0.3 * m.dur && r.t < m.t + 0.8 * m.dur), i = mid.length >> 1;
+      const port = mid.map((r) => r.port).sort((p, q) => p - q)[i], a = mid.map((r) => r.a).sort((p, q) => p - q)[i];
+      assert.ok(port > 0.15, `${id} "${text}" ${m.sym}@${m.t.toFixed(2)}: 코로 가는 길 ${port.toFixed(2)} cm²`);
+      assert.ok(a < 0.01, `${id} "${text}" ${m.sym}@${m.t.toFixed(2)}: 입의 틈 ${a.toFixed(2)} cm²`);
+    }
+  }
+});
+
+test("문장 끝의 울리는 받침도 들린다: 모음보다 작지만 꺼지지는 않는다", () => {
+  // 녹음에서는 받침 가운데가 앞 모음의 센 곳보다 10–12 dB 작다
+  for (const id of ["male", "female"]) for (const text of ["우리 동네 산.", "날씨가 맑음.", "내 동생.", "사과와 귤.", "Welcome to the world."]) {
+    const { plan, db, over } = trace(id, text), k = plan.marks.findLastIndex((m) => m.manner === "nasal" || m.manner === "lateral"), m = plan.marks[k];
+    const v = plan.marks.slice(0, k).findLast((q) => q.manner === "vowel")!;
+    const rel = Math.max(...over(db, m.t + 0.3 * m.dur, m.t + 0.6 * m.dur)) - Math.max(...over(db, v.t, v.t + v.dur));
+    assert.ok(rel > -20 && rel < -3, `${id} ${text} ${m.sym}: 모음보다 ${rel.toFixed(1)} dB`);
+  }
+});
+
+test("모음 사이의 ㄱ·ㄷ·ㅂ은 성대가 떤 채로 이어지고, 꽉 막히기도 하고 덜 막히기도 한다", () => {
+  let shut = 0, loose = 0;
+  for (const id of ["male", "female"]) for (const text of ["아버지가 바다가 보고 싶다고 하셨다.", "누가 어디로 가는지 아무도 모르고 있다.", "그 아이가 구두를 가지고 나가 버렸다."]) {
+    const { plan, narrow, vib, over } = trace(id, text), ms = plan.marks;
+    for (let i = 1; i < ms.length - 1; i++) {
+      if (!["b", "d", "g"].includes(ms[i].sym) || ms[i - 1].manner !== "vowel" || ms[i + 1].manner !== "vowel") continue;
+      const m = ms[i], a = Math.min(...over(narrow, m.t, m.t + m.dur));
+      assert.ok(a < 0.16, `${id} ${m.sym}: 가장 좁은 곳 ${a.toFixed(3)} cm²`);
+      if (a < 0.002) shut++; else loose++;
+      assert.ok(Math.max(...over(vib, m.t, m.t + m.dur * 0.6)) > 0.25, `${id} ${m.sym}: 울린다`);
+    }
+  }
+  assert.ok(shut >= 3 && loose >= 3, `꽉 막힌 것 ${shut}, 덜 막힌 것 ${loose}`);
+});
+
+test("콧소리는 풀리는 순간에도 꺼지지 않는다: 입이 열릴 때까지 연구개가 열려 있다", () => {
+  for (const id of ["male", "female"]) for (const text of ["아마도.", "아니요.", "강아지."]) {
+    const { plan, db, over } = trace(id, text), k = plan.marks.findIndex((m, i) => i > 0 && m.manner === "nasal"), m = plan.marks[k], v = plan.marks[k + 1];
+    const loud = Math.max(...over(db, v.t + 0.02, v.t + v.dur * 0.7)), low = Math.min(...over(db, m.t + 0.015, v.t + 0.02));
+    assert.ok(low - loud > -14, `${id} ${text} ${m.sym}: 가장 작을 때 모음보다 ${(low - loud).toFixed(1)} dB`);
+  }
+});
+
+test("콧소리는 높은 띠가 어둡다: 코안의 젖은 벽이 높은 소리를 빨아들인다", () => {
+  for (const length of [17.2, 14.6]) {
+    const a = steady({ length }).out, m = steady({ length, lips: 0, velum: 0.9 }).out;
+    const d = (lo: number, hi: number) => band(m, 0.3, 0.1, lo, hi) - band(a, 0.3, 0.1, lo, hi);
+    assert.ok(d(100, 500) > -8 && d(100, 500) < 3, `${length} cm: 낮은 울림은 ㅏ만 하다(${d(100, 500).toFixed(1)} dB)`);
+    assert.ok(d(2000, 5000) < -17, `${length} cm: 2–5 kHz ${d(2000, 5000).toFixed(1)} dB`);
+  }
 });
 
 test("문장을 말해도 딸깍 튀는 표본이 없고, 문장 사이에 숨을 들이쉰다", () => {

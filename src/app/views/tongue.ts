@@ -76,5 +76,5 @@ export function jawTarget(lipD: number, p: Params): number {
   const high = smooth((1.1 - p.tongueD) / 0.6) * smooth((p.tongueX - 0.45) / 0.15);
   const grip = p.tipDia < TIP_OFF ? 1 - smooth((p.tipDia - 0.4) / 1.2) : 0;
   const cons = grip * lerp(0.38, 0.72, front(p.tipPos));
-  return Math.max(0, Math.min(0.9, 0.36 * lipD - 0.12)) * K * (1 - Math.max(0.55 * high, cons));
+  return Math.max(0, Math.min(0.9, 0.45 * lipD - 0.12)) * K * (1 - Math.max(0.55 * high, cons));
 }

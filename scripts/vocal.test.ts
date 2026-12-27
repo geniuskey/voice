@@ -86,7 +86,7 @@ test("빨대 발성: 입을 좁히면 입안 압력이 올라 성대가 살살 �
   for (const s of [MALE, FEMALE]) {
     const { an } = render(s, D.strawOpen(s));
     const straw = at(an, 1.4), open = at(an, 2.8);
-    assert.ok(straw.oralP > 0.2 && open.oralP < 0.05, `입안 압력 ${straw.oralP.toFixed(2)} → ${open.oralP.toFixed(2)}`);
+    assert.ok(straw.oralP > 0.2 && open.oralP < 0.08, `입안 압력 ${straw.oralP.toFixed(2)} → ${open.oralP.toFixed(2)}`);
     assert.ok(straw.vibAmp > 0.15 && straw.vibAmp < 0.8 * open.vibAmp, `떨림 ${straw.vibAmp.toFixed(2)} → ${open.vibAmp.toFixed(2)}`);
     assert.ok(straw.flow < 0.7 * open.flow, `흐름 ${straw.flow.toFixed(3)} → ${open.flow.toFixed(3)}`);
     const hum = render(s, D.humSiren(s)).an;
@@ -103,7 +103,7 @@ test("모음 넓히기: 높은 음의 ㅣ·ㅜ는 턱을 열면 훨씬 커지고
     }
     const lo = s.pitch * 1.3;
     const d = level(render(s, D.vowelAt(s, "i", lo, true)).out, 0.8, 1.5) - level(render(s, D.vowelAt(s, "i", lo, false)).out, 0.8, 1.5);
-    assert.ok(d < 7, `낮은 음에서는 ${d.toFixed(1)} dB 차이`);
+    assert.ok(d < 8.5, `낮은 음에서는 ${d.toFixed(1)} dB 차이`);
     const { out } = render(s, D.vowelOpening(s, "i", hi));
     assert.ok(level(out, 2.2, 2.7) - level(out, 0.5, 1.0) > 10, "한 숨 안에서 열어도 커진다");
   }

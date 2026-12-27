@@ -1,7 +1,7 @@
 // 성도 보기: 옆에서 본 머리·목의 정중 단면(해부 그림)과 펼친 관.
 // 뼈·뇌·목뼈처럼 움직이지 않는 조직은 한 번 그려 두고, 턱·혀·입술·연구개·후두덮개·성대와
 // 공기 길의 소리 압력만 매 프레임 다시 그린다. 그림 좌표는 cm이고 변환 행렬로 화면에 맞춘다.
-import { EXT_AT, EXT_GROW, NOSE_X, TIP_OFF, extRest, type Folds, type Params } from "../../engine/model.ts";
+import { EXT_GROW, NOSE_X, TIP_OFF, extAt, extRest, type Folds, type Params } from "../../engine/model.ts";
 import { alpha, color, mix, reducedMotion, surface, FONT, type Surface } from "./canvas.ts";
 import {
   ARY_FRONT, C, F_HINGE, F_HYPO, F_PORT, GLOTTIS, HYOID, HYPO_POCKET, JAW_ARM, JAW_PIVOT, K, LAYER, LIP_X, LOWER_CROWN, LOWER_PULP,
@@ -1239,8 +1239,8 @@ export class TractView {
     this.spots = [];
     const n = snap.n, nn = snap.nn, J = snap.noseAt;
     // 늘었다 줄었다 하는 아래 인두 관은 지금 길이만큼 넓게 그린다(후두를 내리면 관이 길어진다)
-    const k0 = extRest(n), ext = snap.ext ?? Math.max(1, k0 - (snap.larynx ?? 0) / (snap.params.length / n));
-    const wOf = (i: number) => (i >= EXT_AT && i < EXT_AT + k0 ? ext / k0 : 1);
+    const k0 = extRest(n), xAt = extAt(n), ext = snap.ext ?? Math.max(1, k0 - (snap.larynx ?? 0) / (snap.params.length / n));
+    const wOf = (i: number) => (i >= xAt && i < xAt + k0 ? ext / k0 : 1);
     const total = n - k0 + ext;
     // 입술은 오른쪽 끝에 붙여 두고, 성문 쪽 끝이 후두 높이에 따라 움직인다
     const mx = 34, x1 = w - mx;
@@ -1271,7 +1271,7 @@ export class TractView {
       g.setLineDash([2, 4]); g.stroke(); g.setLineDash([]);
     }
     // 늘었다 줄었다 하는 관 자리 표시
-    const ex0 = xs[EXT_AT], ex1 = xs[EXT_AT + k0];
+    const ex0 = xs[xAt], ex1 = xs[xAt + k0];
     g.fillStyle = alpha(color("--formant"), 0.12);
     g.fillRect(ex0, cy - 1.6 * scale, ex1 - ex0, 3.2 * scale);
     g.fillStyle = color("--formant-text");

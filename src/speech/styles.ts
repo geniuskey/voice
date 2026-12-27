@@ -3,7 +3,7 @@
 import { passaggio } from "../engine/model.ts";
 import { L } from "../i18n.ts";
 import type { SingOptions } from "./planner.ts";
-import type { VoicePreset } from "./voices.ts";
+import { bodySize, type VoicePreset } from "./voices.ts";
 
 export interface SingStyle {
   id: string;
@@ -51,7 +51,7 @@ export const STYLES: SingStyle[] = [
     id: "ballad", name: L("발라드", "Ballad"),
     hint: L("숨을 섞어 여리게 불러요. 첫 음을 아래에서 끌어올리고, 긴 음 끝에서만 비브라토가 피고, 구 끝은 숨으로 거둬요. 마이크가 가까이 있어야 들려요.",
       "Soft and breathy. The first note is scooped up from below, vibrato blooms only at the end of long notes, and phrases fade out on air. Needs a mic up close."),
-    tension: 0.42, aspiration: 0.3, blend: 0.8, rough: 0.7,
+    tension: 0.4, aspiration: 0.38, blend: 0.8, rough: 0.7,
     breath: 0.62, swell: 0.1, lift: 0.3, airy: 0.8,
     larynx: 0.1, ring: 0, register: 0, open: 0.3,
     vibrato: 0.3, vibratoRate: 5.2, vibratoDelay: 0.42, vibratoMin: 0.6, vibratoShort: 0,
@@ -96,7 +96,7 @@ const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
  */
 export function singOptions(v: VoicePreset, style: SingStyle | null, o: { bpm: number; vibrato: number }): SingOptions {
   const base: SingOptions = {
-    pitch: v.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, rough: v.engine.rough,
+    pitch: v.pitch, rate: 1, expr: 1, breath: 0.8, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing, rough: v.engine.rough, size: bodySize(v),
     bpm: o.bpm, vibrato: o.vibrato, transpose: 0,
   };
   if (!style || v.voicing < 0.5) return base;

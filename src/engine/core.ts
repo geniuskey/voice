@@ -8,9 +8,9 @@
 // 좁은 틈에서는 분사 손실(운동 압력)이 생기고 그 세기만큼 난류 소음이 난다. 벽은 말랑해서 낮은 소리를 먹는다.
 // DOM·Web Audio에 의존하지 않아 AudioWorklet과 Node(테스트) 양쪽에서 돈다.
 import {
-  C_CM, DEFAULTS, EXT_AT, HF_K, MAX_NOSE, MAX_SECTIONS, MU, NOSE_LOSS, PARAM_KEYS, P_UNIT, RAD_R, RAD_TAU, REG_BACK, RHO, TRACT_LOSS, WALL, WALL_AT,
-  areaOf, clampParam, extDiameter, extLength, extRest, foldMargins, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, sinusFor, sinusJunction,
-  slitArea, tractDiameters, passaggio, wallJunctionsExt, wallSurface, type Folds, type ParamKey, type Params,
+  C_CM, DEFAULTS, HF_K, MAX_NOSE, MAX_SECTIONS, MU, NOSE_HF, NOSE_LOSS, PARAM_KEYS, PIRIFORM, P_UNIT, RAD_R, RAD_TAU, REG_BACK, RHO, TEETH_X, TRACT_LOSS, WALL, tongueBetween, WALL_AT,
+  areaOf, clampParam, extAt, extDiameter, extLength, extRest, foldMargins, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, piriformFor, restGap, sectionsFor, sinusFor, sinusJunction,
+  slitArea, tractDiameters, passaggio, wallJunctions, wallSurface, type Folds, type ParamKey, type Params,
 } from "./model.ts";
 
 export interface Keyframe {
@@ -23,28 +23,31 @@ export const BLOCK = 128;
 
 // ── 성문 ──
 const KT = 1.1; // 성문 분사의 운동 압력 손실 계수(van den Berg)
-const FOLD_T = 0.3; // 성대 두께 cm(점성 저항)
+const FOLD_T = 0.3; // 성대 두께 cm
+const NARROW = 0.3; // 그 가운데 정말로 좁은 길이의 몫: 떨리는 성문은 쐐기꼴이라 점성이 붙드는 곳은 1 mm 안팎이다
+const SLUG = 0.96; // 틈을 지나는 공기 덩이는 두께보다 길다: 양 끝에서 더 끌려가는 길이 = SLUG·√넓이(피스톤 끝 보정)
 const FOLD_LEN = 1.6; // 어른 남성의 막성 성대 길이 cm
 const W_OPEN = 0.42; // 무성음에서 성대돌기 사이 틈 cm
-const W_REST = 0.008; // 모았을 때 남는 틈
 const W_REF = 0.105; // 압력 차 8 cmH2O에서 떨림 폭(두 성대 합) cm
 const P_REF = 8000;
 const RE_CRIT = 1200; // 성문 난류가 시작되는 레이놀즈 수
 const KN_GLOT = 0.06; // 성문 난류: 분사가 잃는 압력에 대한 소음 압력의 비율(기준 조건에서)
 // 난류 소음원의 세기는 분사 속도의 세제곱과 틈 넓이의 제곱근에 비례한다(Stevens): 손실 압력 × √(손실 압력·넓이)
 const NSRC = 1 / (8000 * 0.1);
+const ASP_OPEN = 1.5; // 성대가 활짝 벌어져 바람이 끊이지 않으면(ㅎ·거센소리의 숨) 난류가 다 자라, 떨며 여닫을 때보다 이만큼 더 시끄럽다
 const NSRC_MAX = 9; // 위 비율(제곱)의 상한: 소음이 제 흐름을 키워 스스로 불어나지 않게
 const DP_K = 0.02; // 난류가 자라고 잦아드는 빠르기(약 0.5 ms)
 // ── 성구: 두성(M2)에서 달라지는 것 ──
 const M2_PHI = 0.14; // 얇은 가장자리만 떨어 아래·위 가장자리가 거의 함께 움직인다
-const M2_BIAS = 0.4; // 살짝만 닿는다: 열려 있는 시간이 길고, 느슨하면 끝내 닫히지 못한다
+const M2_BIAS = 0.28; // 살짝만 닿는다: 열려 있는 시간이 길고, 느슨하면 끝내 닫히지 못한다
+const M1_PRESS = 0.2; // 흉성으로 높이 올라갈수록 두꺼운 성대를 더 세게 모은다: 말하는 음에서 한 옥타브 위의 닫힘 치우침을 이만큼 줄인다
 const M2_AMP = 0.62; // 몸통은 떨지 않아 떨림 폭이 줄어든다
 const M2_THICK = 0.45; // 맞닿는 두께(점성 저항)
 const M2_GAP = 0.014; // 성대돌기가 덜 모여 뒤쪽이 조금 벌어진다 cm(느슨할수록)
 const M2_REACH = 1; // 얇게 늘인 성대는 이만큼(옥타브) 더 높은 음까지 문턱 압력이 오르지 않는다
 // ── 보컬 프라이(model.ts의 vibPhase) ──
 const FRY = 0.42; // 맥박이 뛰는 빠르기: 그 몸집의 편한 음높이에 대한 비(어른 남성 약 50 Hz, 어른 여성 약 73 Hz)
-const FRY_PRESS = 0.35; // 두껍게 뭉친 성대를 세게 맞눌러 닫는다: 닫힘 치우침을 이만큼 줄인다
+const FRY_PRESS = 0.55; // 두껍게 뭉친 성대를 세게 맞눌러 닫는다: 닫힘 치우침을 이만큼 줄인다
 const FRY_JIT = 0.3; // 맥박 사이가 주기마다 들쭉날쭉한 정도(로그 폭)
 // ── 기관·폐 ──
 const TRACHEA_AREA = 2.4; // cm²
@@ -55,8 +58,20 @@ const NW = WALL_AT.length; // 벽 가지 수
 const WALL_RAD = 0.22; // 벽 떨림이 살갗 밖으로 내는 소리의 비율(막힌 동안의 낮은 울림)
 const LOSS_MIN = 1; // 이보다 큰 1/A² 차이가 나는 접합만 분사 손실을 푼다(문턱에서 손실이 0에서 시작하도록 그만큼 뺀다)
 const KN_FRIC = 0.11; // 협착 난류: 손실 압력에 대한 소음 압력의 비율(기준 조건에서)
-const EFF_LIP = 0.3; // 입술 틈은 분사가 부딪힐 벽이 없어 소음이 약하다
-const OUT_GAIN = 0.04; // 흐름의 미분(cm³/s per sample) → 출력
+const EFF_LIP = 0.62; // 입술 틈의 소음(부딪힐 데가 없어 낮고 넓게 퍼진다)
+const EFF_WALL = 0.33; // 입안의 틈을 막 나온 분사도 부딪힐 데가 없다. 게다가 틈에 든 공기의 관성을 밀어야 해서 높은 소리가 잘 나가지 못한다
+const EFF_BACK = 0.6; // 여린입천장 쪽 틈의 소음이 혀끝 쪽보다 더 센 몫
+// 막혔던 곳이 터지는 순간에는 혀나 입술이 고르지 않게 떨어지며 좁은 틈 여럿으로 바람이 뿜어져 소음이 더 세다. 뒤에 쌓인 압력이 클수록 세고 금세 잦아든다
+const POP_NOISE = 2, POP_TAU = 0.004;
+const SHUT = 0.004; // 이보다 좁으면 막힌 것으로 본다 cm²
+const NARROWED = 0.4; // 이보다 좁으면 막음이나 마찰음의 틈이다(반모음 j·w의 가장 좁은 곳은 0.42) cm
+const NARROWED_TIP = 0.5; // 혀끝을 들어 좁히는 자음(ㅅ·ㅆ·sh)은 이만큼까지(몸집이 크면 틈도 그만큼 넓다)
+const HANDOVER = 0.04; // 막거나 좁힌 자리가 옮겨 갈 때, 새 자리가 제 목표에 이만큼 다가서면 먼저 자리를 놓는다 cm
+const EASE = 40; // 혀끝을 뗄 때 틈이 벌어지는 빠르기(Stevens) cm²/s
+// ㅅ·ㅈ 같은 치찰음의 센 소리는 틈이 아니라, 거기서 나온 바람 줄기가 부딪히는 이에서 난다(Shadle 1985). 이는 입술 가까이에 있어
+// 같은 세기의 소음이라도 훨씬 잘 나간다. 혀끝이 이에 닿을 만큼 앞이면(θ) 부딪힐 이가 없고, 센입천장보다 뒤면 줄기가 이미 풀린다
+const TEETH = 0.2 / EFF_WALL; // 이에서 나는 소음 압력: 바람 줄기가 잃는 압력에 대한 비(틈의 소음과 같은 단위)
+const OUT_GAIN = 0.036; // 흐름의 미분(cm³/s per sample) → 출력
 const TWO_PI = 2 * Math.PI;
 
 class Biquad {
@@ -117,6 +132,7 @@ export class VoiceCore {
   readonly sr: number;
   p: Params = { ...DEFAULTS };
   private ramps = new Map<ParamKey, Ramp>();
+  private plane: [number, number] = [0, 0];
   private queue: Keyframe[] = [];
   time = 0; // 엔진 시계(초)
 
@@ -124,8 +140,8 @@ export class VoiceCore {
   // 성도를 채운 기체: 음속 cm/s, 밀도, 점성. p.gas가 바뀌면 resize()가 다시 정한다
   private gas = NaN;
   private c = C_CM; private rho = RHO; private mu = MU;
-  /** 늘었다 줄었다 하는 관을 쉬는 자세로 둔 전체 구간 수와 그 관의 쉬는 몫(구간 수) */
-  nFull = 0; k0s = 0;
+  /** 늘었다 줄었다 하는 관을 쉬는 자세로 둔 전체 구간 수, 그 관의 쉬는 몫(구간 수), 그 관이 시작하는 접합(후두관이 끝나는 곳) */
+  nFull = 0; k0s = 0; xAt = 4;
   private dFull = new Float64Array(MAX_SECTIONS); // 전체 격자의 면적 함수(늘어나는 관 자리 포함)
   // 늘었다 줄었다 하는 아래 인두 관: 위로·아래로 가는 파동의 지연선(반 단계마다 한 칸)
   private xR = new Float64Array(32);
@@ -133,7 +149,11 @@ export class VoiceCore {
   private xPos = 0;
   private ext = 3; private ext0 = 3; // 그 관의 길이(구간 수): 이번 블록 끝·지난 블록 끝
   private dX = 1.5; private dXt = 1.5; // 그 관의 지름(평활)과 목표
-  private kB = 0; private kB0 = 0; // 그 관 아래쪽 접합(후두 쪽 구간 → 그 관)의 반사 계수
+  // 이상와: 후두관이 인두로 열리는 접합에 달린, 바닥이 막힌 주머니 둘. 입구에서 바닥까지 오가는 지연선이면 된다
+  private pirA = 0.5; private pirDa = 9; private pirDb = 9; // 하나의 넓이 cm², 좌우 각각 오가는 단계 수
+  private pa = new Float64Array(64); private pb = new Float64Array(64);
+  private pPos = 0;
+  private aX = 1; private aX0 = 1; // 늘었다 줄었다 하는 관의 넓이: 이번 블록 끝·지난 블록 끝
   private lar = 0; // 지금 후두 높이 cm
   private larV = 0; // 그 속도 cm/s(임계 감쇠로 부드럽게 출발하고 멈춘다)
   // R·L은 오른쪽·왼쪽으로 가는 체적 속도파(cm³/s). 흐름 U = R − L, 압력 p = ρc(R + L)/A
@@ -169,7 +189,8 @@ export class VoiceCore {
   private spIdx = new Int16Array(MAX_SECTIONS + 1);
   private spN = 0;
   private dP = new Float64Array(MAX_SECTIONS + 1); // 접합의 난류 소음원 세기(압력)
-  private eff = new Float64Array(MAX_SECTIONS + 1); // 자리에 따른 소음 효율(이·잇몸 앞이 가장 크다)
+  private tooth = 40; private palate = 36; // 이가 있는 접합, 바람 줄기가 이까지 닿는 가장 뒤쪽 틈의 접합
+  private bite = 0; private biteX = 0; // 지금 틈에서 나온 바람 줄기가 이에 부딪히는 몫, 그 가운데 틈의 자리가 정하는 것
   private wallOf = new Int8Array(MAX_SECTIONS + 1); // 접합 → 벽 가지 번호+1
   private wallJ = new Int16Array(NW); // 벽 가지가 달린 접합
   private wg = new Float64Array(NW).fill(1); // 벽과 관의 결합(자리가 막히면 0)
@@ -195,7 +216,7 @@ export class VoiceCore {
   private noseIL = 0;
   private lipDP = 0;
   private lipAl = 0; private lipAl0 = 0;
-  private noseAl = 0;
+  private noseAl = 0; private noseLp = 0; private noseK = 0.15; // 콧구멍 소리에서 코안 벽이 빨아들인 높은 몫
 
   // 성대
   private Lg = FOLD_LEN;
@@ -218,7 +239,7 @@ export class VoiceCore {
   private cycFry = 1; // 이 주기의 맥박 사이 배율
   private duty = 1; // 주기 가운데 떠는 몫
   private wAmp = 0; // 지금 떨림 폭 cm
-  private sWvp = W_REST; // 성대돌기 사이 틈 cm
+  private sWvp = 0.01; // 성대돌기 사이 틈 cm
   private sPt = 0; // 성문 위아래 압력 차(평활)
   private vibPhase = 0;
   private f0 = 120; // 지금 떨림 주파수(비브라토·지터 포함)
@@ -232,10 +253,15 @@ export class VoiceCore {
   private aspHp = 0; private aspLp = 0; private aspLp2 = 0;
   private dPg = 0; // 성문 난류 소음원의 세기(압력)
   private agChink = 0.004; // 성대 뒤쪽 연골 사이 틈 cm²
-  private dpAbs = 0; // 지난 표본의 성문 위아래 압력 차
+  private dpAbs = 0; // 성문 위아래 압력 차의 크기(약 0.25 ms 평활): 좁은 틈이 점성으로 얼마나 덜 흐르는지 정한다
+  private vg = 0; // 성문을 지나는 공기의 빠르기 cm/s
   private fricFilter = new Biquad();
-  private fricL1 = 0; private fricL2 = 0; private fricG = 1;
+  private fricL1 = 0; private fricL2 = 0; private fricG = 1; private fricLK = 0.6;
   private lipNz = 0;
+  private lipN0 = 0;
+  private heldP = 0; // 막힌 곳 뒤에 쌓인 압력
+  private grip = -1; private gripD = 0; private letGo = -1; // 새 자리가 좁아질 때까지 놓지 않는 먼저 자리의 구간과 그 지름, 막 놓은 구간
+  private popN = 0; // 터진 직후의 소음이 더 센 정도 0..1
   private fricFc = 0;
   private lastOut = 0;
   private hp = 0;
@@ -270,6 +296,7 @@ export class VoiceCore {
     this.shapeTract();
     this.d.set(this.dt);
     this.dX = this.dXt;
+    this.aX = this.aX0 = areaOf(this.dX);
     for (let i = 0; i < this.n; i++) this.A[i] = this.A0[i] = Math.max(1e-5, areaOf(this.d[i]));
     this.lar = larynxTarget(this.p);
     this.ext = this.ext0 = extLength(this.nFull, this.lar, this.c / (2 * this.sr));
@@ -304,12 +331,12 @@ export class VoiceCore {
   private shapeTract() {
     const nF = this.nFull, k0 = this.k0s;
     tractDiameters(this.p, nF, this.dFull);
-    for (let i = 0; i < this.n; i++) this.dt[i] = this.dFull[i < EXT_AT ? i : i + k0];
+    for (let i = 0; i < this.n; i++) this.dt[i] = this.dFull[i < this.xAt ? i : i + k0];
     this.dXt = extDiameter(this.dFull, nF);
   }
 
   /** 줄여 쓴 격자의 접합·구간 번호 → 전체 격자의 번호 */
-  private full(i: number) { return i < EXT_AT ? i : i + this.k0s; }
+  private full(i: number) { return i < this.xAt ? i : i + this.k0s; }
 
   private resize() {
     const gasChanged = this.p.gas !== this.gas;
@@ -333,6 +360,7 @@ export class VoiceCore {
     this.n = n;
     this.nFull = nFull;
     this.k0s = k0;
+    this.xAt = extAt(nFull);
     // 코안과 연구개 문은 입술에서 잰 자리가 그대로이도록 전체 격자로 정한다
     this.nn = noseSectionsFor(nFull);
     this.noseAt = noseJunction(nFull) - k0;
@@ -340,6 +368,7 @@ export class VoiceCore {
     this.nR.fill(0); this.nL.fill(0);
     this.k.fill(0); this.k0.fill(0); this.nk.fill(0); this.nk0.fill(0);
     this.dP.fill(0); this.lipDP = 0;
+    this.grip = this.letGo = -1;
     // 몸집: 성대 길이·기관 굵기와 길이가 성도 길이를 따라간다
     const body = this.p.length / 17.2;
     this.Lg = Math.max(0.5, Math.min(2.4, FOLD_LEN * Math.pow(body, 2.2)));
@@ -358,25 +387,23 @@ export class VoiceCore {
     this.wInv = (Sb / WALL.mass) / (2 * this.sr); // dt/L
     this.wRes = WALL.res / Sb;
     this.wStiff = WALL.stiff / Sb;
-    wallJunctionsExt(nFull).forEach((j, w) => { const js = j < EXT_AT ? j : j - k0; this.wallOf[js] = w + 1; this.wallJ[w] = js; });
+    wallJunctions(nFull).forEach((j, w) => { this.wallOf[j - k0] = w + 1; this.wallJ[w] = j - k0; });
     const sin = sinusFor(this.p.length, { c: this.c, rho: this.rho, mu: this.mu });
     this.sinAt = sinusJunction(this.nn);
     this.sinInv = 1 / sin.mass / (2 * this.sr);
     this.sinRes = sin.res;
     this.sinStiff = sin.stiff;
     this.sinU = 0; this.sinX = 0;
-    // 난류 효율: 분사가 이에 부딪히는 잇몸·잇몸 뒤가 가장 시끄럽고, 입술과 목 안쪽은 약하다
-    for (let i = 0; i <= n; i++) {
-      const x = (i < EXT_AT ? i : i + k0) / nFull;
-      this.eff[i] = x >= 0.955 ? EFF_LIP
-        : x >= 0.93 ? EFF_LIP + (1 - EFF_LIP) * smooth01((0.955 - x) / 0.025)
-        : x >= 0.8 ? 1
-        : 0.33 + 0.67 * smooth01((x - 0.73) / 0.07);
-    }
+    const pir = piriformFor(this.p.length, this.c / (2 * this.sr));
+    this.pirA = pir.area; [this.pirDa, this.pirDb] = pir.trips;
+    this.pa.fill(0); this.pb.fill(0);
+    this.tooth = Math.min(nFull - 1, Math.round(TEETH_X * nFull)) - k0;
+    this.palate = Math.round(0.74 * nFull) - k0;
     // 콧구멍 방사
     noseDiameters(this.nn, 0, this.nd);
     const an = Math.sqrt(areaOf(this.nd[this.nn - 1]) / Math.PI);
     this.noseAl = 1 - Math.exp(-1 / (2 * this.sr) / ((RAD_TAU * an) / this.c));
+    this.noseK = 1 - Math.exp((-TWO_PI * NOSE_HF * (17.2 / this.p.length) * (this.c / C_CM)) / this.sr);
   }
 
   /** 파라미터를 바로(또는 ramp초에 걸쳐) 바꾼다. */
@@ -406,14 +433,19 @@ export class VoiceCore {
       const f = this.queue.shift()!;
       this.set(f.set, f.ramp);
     }
+    // 혀 몸통은 자리와 지름이 함께 옮겨 갈 때 두 자세를 잇는 곧은 길로 간다
+    const rx = this.ramps.get("tongueX"), rd = this.ramps.get("tongueD");
+    const body = rx && rd && rx.t0 === rd.t0 && rx.dur === rd.dur ? rx : undefined;
     for (const [k, r] of this.ramps) {
       const u = r.dur > 0 ? (this.time - r.t0) / r.dur : 1;
       if (u >= 1) { this.p[k] = r.to; this.ramps.delete(k); }
       else {
         const e = u * u * (3 - 2 * u); // 부드러운 출발·도착
         this.p[k] = r.from + (r.to - r.from) * e;
+        if (body && r === body) tongueBetween(rx!.from, rd!.from, rx!.to, rd!.to, e, this.plane);
       }
     }
+    if (body && this.ramps.has("tongueX")) { this.p.tongueX = this.plane[0]; this.p.tongueD = this.plane[1]; }
   }
 
   private updateTract(blockSec: number) {
@@ -426,24 +458,62 @@ export class VoiceCore {
     this.lar += this.larV * blockSec;
     this.ext0 = this.ext;
     this.ext = extLength(this.nFull, this.lar, this.c / (2 * this.sr));
-    // 조음 기관은 질량이 있다: 지름이 순간 이동하지 않게 한다(약 4 ms 시정수)
-    const a = 1 - Math.exp(-blockSec / 0.004);
+    // 조음 기관은 질량이 있다: 지름이 순간 이동하지 않게 한다(약 4 ms 시정수). 막혔던 곳이 열릴 때는 뒤에 쌓인 압력이
+    // 함께 밀어 훨씬 빨리 벌어진다. 이때 숨이 한꺼번에 나가며 파열음이 '탁' 터진다
+    const a = 1 - Math.exp(-blockSec / 0.004), burst = 1 - Math.exp(-blockSec / 0.0008);
+    // 막거나 좁힌 자리가 옮겨 갈 때(ㄴ받침 뒤의 ㄱ, school의 s에서 k)는 새 자리가 다 좁아진 뒤에야 먼저 자리를 놓는다.
+    // 그사이에 틈이 열리면 뒤에 쌓인 숨이 새어 사람에게는 없는 '툭' 소리가 난다. 놓는 자리는 혀끝의 제 빠르기로만
+    // 벌어진다: 두 자리 사이에 갇힌 숨이 터지지 않는다
+    const d = this.d, dt = this.dt;
+    let from = 0, want = 9, wantI = 0, was = 9, wasI = 0;
+    while ((this.full(from) + 0.5) / this.nFull <= 0.3) from++;
+    for (let i = from; i < n; i++) {
+      if (dt[i] < want) { want = dt[i]; wantI = i; }
+      if (d[i] < was) { was = d[i]; wasI = i; }
+    }
+    const big = this.p.length > 17.2 ? this.p.length / 17.2 : 1, tip = NARROWED_TIP * big * Math.sqrt(big);
+    const shut = want < 0.02, narrowed = want < (this.p.tipDia < tip ? tip : NARROWED), ease = (EASE * blockSec) / 0.7853981633974483;
+    let there = 9; // 새로 좁힐 자리가 지금 얼마나 좁은가
+    for (let i = 0; i < n; i++) {
+      const x = d[i], open = dt[i] > x;
+      d[i] += (dt[i] - x) * (open && !shut && x < 0.4 ? burst : a);
+      if (i < from) continue;
+      if (open && x < 0.8 && (i === this.letGo || (narrowed && Math.abs(i - wantI) > 2))) d[i] = Math.min(d[i], Math.sqrt(x * x + ease));
+      if (dt[i] < want + HANDOVER && d[i] < there) there = d[i];
+    }
+    if (this.letGo >= 0 && d[this.letGo] > 0.8) this.letGo = -1;
+    if (!narrowed || there <= want + HANDOVER) {
+      if (this.grip >= 0) { const g = this.letGo = this.grip; d[g] = Math.min(d[g], Math.sqrt(this.gripD * this.gripD + ease)); this.grip = -1; }
+    } else {
+      // 막혔던 그 자리에서 틈으로 풀리는 것(ㅈ·ㅊ)은 옮겨 가는 것이 아니다. 혀끝이 갈 곳을 보고 가린다(목소리의 k에서 s)
+      const goal = this.p.tipDia < tip ? this.ramps.get("tipPos")?.to ?? this.p.tipPos : 0, away = goal > 0 && Math.abs((this.full(wasI) + 0.5) / this.nFull - goal) > 0.06;
+      if (this.grip < 0 && was < 0.9 * tip && (was > want || away || Math.abs(wasI - wantI) > 2)) { this.grip = wasI; this.gripD = was; }
+      if (this.grip >= 0) d[this.grip] = Math.min(d[this.grip], this.gripD);
+    }
     let minA = 9, minI = -1;
     for (let i = 0; i < n; i++) {
-      this.d[i] += (this.dt[i] - this.d[i]) * a;
       A0[i] = A[i];
-      const ai = areaOf(this.d[i]);
+      const ai = areaOf(d[i]);
       A[i] = ai > 1e-5 ? ai : 1e-5;
-      if ((this.full(i) + 0.5) / this.nFull > 0.3 && A[i] < minA) { minA = A[i]; minI = i; }
+      if (i >= from && A[i] < minA) { minA = A[i]; minI = i; }
+    }
+    if (minA < SHUT) {
+      let i = minI;
+      while (i > this.xAt && A0[i] < 0.1) i--;
+      const q = (this.rho * this.c * (this.R[i] + this.L[i])) / A0[i];
+      this.heldP = Math.max(q, 0.98 * this.heldP + 0.02 * q);
+      this.popN = 0;
+    } else {
+      this.popN = this.heldP > 0 ? smooth01((this.heldP - 2500) / 4500) : this.popN * Math.exp(-blockSec / POP_TAU);
+      this.heldP = 0;
     }
     this.k0.set(this.k);
     for (let i = 1; i < n; i++) this.k[i] = (A[i - 1] - A[i]) / (A[i - 1] + A[i]);
-    // 늘었다 줄었다 하는 관은 제 굵기가 있다: 아래(후두 쪽 구간 → 그 관)와 위(그 관 → 인두) 두 접합에서 반사한다
+    // 늘었다 줄었다 하는 관은 제 굵기가 있다: 아래 접합(후두관·이상와와 만나는 곳)은 넓이로 풀고, 위(그 관 → 인두)는 반사 계수로 푼다
     this.dX += (this.dXt - this.dX) * a;
-    const aX = Math.max(1e-5, areaOf(this.dX));
-    this.kB0 = this.kB;
-    this.kB = (A[EXT_AT - 1] - aX) / (A[EXT_AT - 1] + aX);
-    this.k[EXT_AT] = (aX - A[EXT_AT]) / (aX + A[EXT_AT]);
+    this.aX0 = this.aX;
+    this.aX = Math.max(1e-5, areaOf(this.dX));
+    this.k[this.xAt] = (this.aX - A[this.xAt]) / (this.aX + A[this.xAt]);
     // 벽 가지는 넓은 벽 한 조각을 한 점에 모은 것이다. 그 자리가 혀나 입술로 막히면 맞닿을 공기가 없으니
     // 자리가 좁아질수록 관과의 결합을 부드럽게 끊는다
     for (let w = 0; w < NW; w++) {
@@ -452,25 +522,31 @@ export class VoiceCore {
       this.wg[w] = smooth01((A[j - 1] < A[j] ? A[j - 1] : A[j]) / 0.12);
     }
     // 넓어지는 곳에서는 분사가 벽에서 떨어져 운동 압력을 잃는다. 그런 접합과 벽 가지가 달린 접합을 따로 푼다
-    // (늘었다 줄었다 하는 관의 접합과 그 아래 후두 쪽은 넓은 관이라 따로 풀지 않는다)
+    // (후두관과 늘었다 줄었다 하는 관의 접합은 따로 풀지 않는다)
     let m = 0;
-    for (let i = EXT_AT + 1; i < n; i++) {
+    for (let i = this.xAt + 1; i < n; i++) {
       const g = 1 / (A[i - 1] * A[i - 1]) - 1 / (A[i] * A[i]);
       const h = 1 / (A0[i - 1] * A0[i - 1]) - 1 / (A0[i] * A0[i]);
-      if (g > LOSS_MIN || g < -LOSS_MIN || h > LOSS_MIN || h < -LOSS_MIN || this.wallOf[i]) this.spIdx[m++] = i;
+      if (g > LOSS_MIN || g < -LOSS_MIN || h > LOSS_MIN || h < -LOSS_MIN || this.wallOf[i] || i === this.tooth) this.spIdx[m++] = i;
       else this.dP[i] = 0;
     }
     this.spN = m;
-    // 난류의 빛깔: 틈이 입술에 가까울수록 높고 날카롭다
+    // 난류의 빛깔: 틈이 입술에 가까울수록 높고 날카롭다(ㅎ·ㅋ 2 kHz, ㅊ 5 kHz, ㅅ 6.5 kHz 둘레의 넓은 띠)
+    let bite = 0;
     if (minI >= 0) {
-      const x = this.full(minI) / this.nFull;
-      const fc = 1500 + 4500 * Math.min(1, Math.max(0, (x - 0.55) / 0.35)) ** 1.6;
+      const x = (this.full(minI) + 0.5) / this.nFull;
+      const fc = 2200 + 2800 * Math.min(1, Math.max(0, (x - 0.55) / 0.33)) ** 1.6 + 1500 * smooth01((x - 0.885) / 0.03);
       if (Math.abs(fc - this.fricFc) > 40) {
-        this.fricFilter.bandpass(fc, 0.7, this.sr);
-        this.fricG = Math.sqrt(6000 / fc); // 띠가 좁아져도 소음원의 전체 세기는 같게
+        this.fricFilter.bandpass(fc, 0.5, this.sr);
+        // 띠가 좁아져도 소음원의 전체 세기는 같게. 여린입천장·센입천장의 틈(ㄱ·ㅋ·ㅎ)에서는 바람이 바로 앞의 둥근 입천장을 훑으며 부딪혀 더 시끄럽다
+        this.fricG = Math.sqrt(6000 / fc) * (1 + EFF_BACK * (1 - smooth01((x - 0.66) / 0.16)));
+        this.fricLK = 1 - Math.exp((-TWO_PI * Math.max(5000, 1.2 * fc)) / this.sr);
         this.fricFc = fc;
       }
+      bite = TEETH * smooth01((0.96 - x) / 0.025) * smooth01((x - 0.74) / 0.08);
     }
+    this.biteX += (bite - this.biteX) * a;
+    this.bite = this.biteX * smooth01((minA - 0.4 * SHUT) / (4 * SHUT)); // 다 막힌 틈으로는 바람 줄기가 서지 않는다(점성이 이긴다)
     // 입술 방사 부하의 시정수는 입술 구멍 크기를 따른다
     this.lipAl0 = this.lipAl;
     const ar = Math.sqrt(A[n - 1] / Math.PI);
@@ -488,7 +564,7 @@ export class VoiceCore {
     // 음높이의 아주 느린 흔들림(Klatt의 flutter): 사람 목소리는 가만히 있지 않다
     this.flutT += blockSec;
     const t = this.flutT;
-    this.flut = (Math.sin(TWO_PI * 12.7 * t) + Math.sin(TWO_PI * 7.1 * t) + Math.sin(TWO_PI * 4.7 * t)) * 0.0032;
+    this.flut = (Math.sin(TWO_PI * 12.7 * t) + Math.sin(TWO_PI * 7.1 * t) + Math.sin(TWO_PI * 4.7 * t)) * (0.0045 / (1 + 2 * this.p.vibrato)); // 비브라토를 넣으면 제멋대로인 떨림이 그쪽으로 모인다
   }
 
   /** 성대 주기가 새로 시작될 때: 주기마다 조금씩 다른 길이·폭, 음역에 따른 떨림 모양 */
@@ -498,8 +574,9 @@ export class VoiceCore {
     const g1 = (this.noise.white() + this.noise.white()) * 0.5, g2 = (this.noise.white() + this.noise.white()) * 0.5;
     this.cycAlt = -this.cycAlt;
     const sub = r * r * this.cycAlt; // 거친 목소리는 주기가 번갈아 길고 짧다
-    this.periodJitter = 1 + g1 * (0.009 * nat + 0.07 * r * r) + 0.045 * sub;
-    this.cycShim = 1 + g2 * (0.05 * nat + 0.5 * r * r) - 0.3 * sub;
+    // 가벼운 성대일수록 주기가 더 흔들리고, 비브라토를 넣어 노래하는 목소리는 그만큼 고르다
+    this.periodJitter = 1 + g1 * ((0.013 * nat * Math.min(1.2, FOLD_LEN / this.Lg)) / (1 + 2 * p.vibrato) + 0.07 * r * r) + 0.045 * sub;
+    this.cycShim = 1 + g2 * (0.06 * nat + 0.5 * r * r) - 0.3 * sub;
     this.cycBias = g1 * 0.03 * nat;
     // 보컬 프라이의 맥박 사이는 주기마다 크게 다르다
     this.cycFry = this.sCreak > 1e-4 ? Math.exp(FRY_JIT * (this.fryNoise.white() + this.fryNoise.white()) * 0.5) : 1;
@@ -526,7 +603,7 @@ export class VoiceCore {
     if (this.vibPhase > TWO_PI) this.vibPhase -= TWO_PI;
     const nat = p.rough <= 0 ? 0 : 1;
     this.wobble += (this.noise.white() * 0.5 - this.wobble) * 0.0004;
-    const f0 = p.pitch * vib * (1 + nat * (this.wobble * 0.012 + this.flut)) * this.periodJitter;
+    const f0 = p.pitch * vib * (1 + nat * (this.wobble * 0.016 + this.flut)) * this.periodJitter;
     // 보컬 프라이: 떠는 빠르기(f0)는 그대로 두고 맥박 사이를 늘인다. 주기는 그 몸집의 프라이 빠르기 쪽으로 간다
     const kc = (this.sCreak += (p.creak - this.sCreak) * this.creakK);
     let fc = f0;
@@ -545,7 +622,7 @@ export class VoiceCore {
     }
     // 성대를 모으는 근육: voice가 낮으면 성대돌기가 벌어진다. 들숨에는 더 크게 열린다
     const open = 1 - p.voice;
-    let wv = W_REST + 0.07 * this.sAsp + W_OPEN * open * Math.sqrt(open) + (p.tension < 0.45 ? 0.05 * (0.45 - p.tension) : 0);
+    let wv = restGap(this.sAsp, p.tension) + W_OPEN * open * Math.sqrt(open);
     wv += M2_GAP * this.sMech * (1 - p.tension);
     if (this.sPL < 0) wv += Math.min(0.3, -this.sPL / 8000);
     wv *= this.Lg / FOLD_LEN;
@@ -555,16 +632,18 @@ export class VoiceCore {
     const m = (this.sMech += (this.mech - this.sMech) * this.mechK);
     const up = this.regUp - M2_REACH * m;
     const pth = 1400 + (up > 0 ? 500 * up * up : 0) + 20000 * sq * sq;
-    // 떨림 폭: 압력 차가 문턱을 넘은 만큼 자라고, 성대가 벌어지면 멎는다
-    const drive = this.sPt - pth;
-    const gate = 1 - smooth01((this.sWvp / (this.Lg / FOLD_LEN) - 0.1) / 0.2);
+    // 떨림 폭: 압력 차가 문턱을 넘은 만큼 자라고, 성대가 벌어지면 멎는다. 이미 맞닿아 있던 성대(된소리 뒤)는 한두 번 만에
+    // 다 떨고, 벌어졌다 모이는 성대(거센소리 뒤)는 서서히 커진다
+    const drive = this.sPt - pth, gap = this.sWvp / (this.Lg / FOLD_LEN);
+    const gate = 1 - smooth01((gap - 0.1) / 0.2);
     const target = drive > 0 ? W_REF * Math.sqrt((this.Lg / FOLD_LEN) * (drive / P_REF)) * this.ampK * gate * (1 - (1 - M2_AMP) * m) : 0;
-    this.wAmp += (target - this.wAmp) * (target > this.wAmp ? this.ampUp : this.ampDown);
+    this.wAmp += (target - this.wAmp) * (target > this.wAmp ? this.ampUp * (3 - 2 * smooth01((gap - 0.015) / 0.05)) : this.ampDown);
     const ck = this.cycK;
     this.sShim += (this.cycShim - this.sShim) * ck;
     // 긴장할수록 성대가 세게 맞닿아 오래 닫히고, 느슨하면 다 닫히지 못한다. 가장자리 위상 차도 긴장을 따른다
     const ten = p.tension;
-    this.sBias += (1.1 - 1.25 * ten + M2_BIAS * m + this.cycBias - FRY_PRESS * kc - this.sBias) * ck;
+    const hi = M1_PRESS * (this.regUp < 1 ? this.regUp : 1) * (1 - m);
+    this.sBias += (1.34 - 1.25 * ten + M2_BIAS * m - hi + this.cycBias - FRY_PRESS * kc - this.sBias) * ck;
     let phi = this.cycPhi + 0.3 * (ten - 0.55);
     phi = phi < 0.12 ? 0.12 : phi > 1.25 ? 1.25 : phi;
     this.sPhi += (phi + (M2_PHI - phi) * m - this.sPhi) * ck;
@@ -587,23 +666,29 @@ export class VoiceCore {
       const n = this.n, nn = this.nn, J = this.noseAt;
       const R = this.R, L = this.L, jR = this.jR, jL = this.jL, k = this.k, k0 = this.k0, A = this.A, A0 = this.A0;
       const nR = this.nR, nL = this.nL, njR = this.njR, njL = this.njL, nk = this.nk, nk0 = this.nk0;
-      const spIdx = this.spIdx, spN = this.spN, dP = this.dP, eff = this.eff, wallOf = this.wallOf, uw = this.uw, xw = this.xw, wp = this.wp, wz = this.wz, wg = this.wg, wg0 = this.wg0, wgc = this.wgc;
+      const spIdx = this.spIdx, spN = this.spN, dP = this.dP, wallOf = this.wallOf, uw = this.uw, xw = this.xw, wp = this.wp, wz = this.wz, wg = this.wg, wg0 = this.wg0, wgc = this.wgc;
       const sUp = this.sUp, sDown = this.sDown, ns = this.ns;
       const P = this.p;
       const sk = this.smoothK;
       const invAs = 1 / this.As;
       const lungK = (this.As * (1 + LUNG_REFL)) / (2 * RC);
-      const viscK = 12 * MU_G * FOLD_T * (1 - (1 - M2_THICK) * this.sMech) * this.Lg * this.Lg; // 좁은 틈의 점성 저항 = viscK / 넓이³
+      const foldT = FOLD_T * (1 - (1 - M2_THICK) * this.sMech), aJ = KT * RHO2;
+      const viscK = 12 * MU_G * NARROW * foldT * this.Lg * this.Lg; // 좁은 틈의 점성 저항 = viscK / 넓이³
       const rec2 = RE_CRIT * RE_CRIT;
-      const lungLpK = 1 - Math.exp((-TWO_PI * 2600) / (2 * sr));
-      const aspHpK = 1 - Math.exp((-TWO_PI * 350) / sr), aspLpK = 1 - Math.exp((-TWO_PI * 2600) / sr), aspLp2K = 1 - Math.exp((-TWO_PI * 4200) / sr);
-      const fricLK = 1 - Math.exp((-TWO_PI * 8000) / sr), lipNzK = 1 - Math.exp((-TWO_PI * 2200) / sr);
-      const fricG = this.fricG * 3.2 * KN_FRIC;
+      const lungLpK = 1 - Math.exp((-TWO_PI * 2600) / (2 * sr)), dpK = 1 - Math.exp(-1 / (0.00025 * sr));
+      // 작은 성대일수록 뒤쪽 연골 사이 틈이 차지하는 몫이 커서 숨소리가 더 섞인다
+      const small = Math.min(1.3, FOLD_LEN / this.Lg), knGlot = KN_GLOT * Math.pow(small, 1.6);
+      const aspHpK = 1 - Math.exp((-TWO_PI * 350) / sr), aspLpK = 1 - Math.exp((-TWO_PI * 2600) / sr), aspLp2K = 1 - Math.exp((-TWO_PI * 7000) / sr);
+      const noseK = this.noseK, fricLK = this.fricLK, tooth = this.tooth, palate = this.palate, bite = this.bite, lipNzK = 1 - Math.exp((-TWO_PI * 3000) / sr);
+      const popG = 1 + POP_NOISE * this.popN, fricG = this.fricG * 3.2 * KN_FRIC * popG, lipG = 4.6 * KN_FRIC * popG;
+      const wideK = FOLD_LEN / this.Lg, wide = this.sPL > 0 ? ASP_OPEN : 0; // 들숨의 분사는 기관 쪽으로 풀린다
       const An = this.nA[nn - 1], iAn = 1 / An, nRr = RAD_R * RC * iAn, nB = RC * iAn + nRr;
       const wInv = this.wInv, wRes = this.wRes, wStiff = this.wStiff;
       const aN0 = this.port0, aN1 = this.port;
       const sinAt = this.sinAt, sIa = 1 / this.nA[sinAt - 1], sIb = 1 / this.nA[sinAt];
-      const xR = this.xR, xL = this.xL, D0 = this.ext0, D1 = this.ext, kB0 = this.kB0, kB1 = this.kB;
+      const pa = this.pa, pb = this.pb, Ap = this.pirA, xAt = this.xAt;
+      const dA = this.pirDa | 0, fA = this.pirDa - dA, dB = this.pirDb | 0, fB = this.pirDb - dB;
+      const xR = this.xR, xL = this.xL, D0 = this.ext0, D1 = this.ext;
       for (let s = 0; s < len; s++) {
         const u = (s + 1) / len;
         this.sPL += (P.breath * P_UNIT - this.sPL) * sk;
@@ -618,8 +703,9 @@ export class VoiceCore {
           const x = (viscK * ia * ia) / Math.sqrt(KT * RHO2 * (this.dpAbs + 40));
           ag += (aSlit * 2) / (x + Math.sqrt(x * x + 4));
         }
-        const aG = (KT * RHO2) / (ag * ag);
         const agN = ag * NSRC;
+        // 틈을 지나는 공기 덩이의 관성: 높은 소리에는 저항보다 이것이 크게 버틴다(성문이 성도의 높은 울림을 삼키지 않게 한다)
+        const inG = this.rho * (foldT + SLUG * Math.sqrt(ag)) * 2 * sr;
         // 레이놀즈 수: 길쭉한 틈은 폭의 두 배, 뒤쪽의 둥근 틈은 지름이 기준 길이다
         const reK = (RHO_MU * ((2 * (ag - this.agChink)) / this.Lg + 1.13 * Math.sqrt(this.agChink))) / ag;
         const re2K = reK * reK;
@@ -629,32 +715,38 @@ export class VoiceCore {
         this.aspLp += (w0 - this.aspLp) * aspLpK;
         this.aspHp += (this.aspLp - this.aspHp) * aspHpK;
         this.aspLp2 += (this.aspLp - this.aspHp - this.aspLp2) * aspLp2K;
-        const nzA = this.aspLp2 * KN_GLOT;
+        const nzA = this.aspLp2 * knGlot * (1 + wide * smooth01((this.sWvp * wideK - 0.06) / 0.16));
         const w1 = this.noise.white();
         this.fricL1 += (this.fricFilter.process(w1) - this.fricL1) * fricLK;
         this.fricL2 += (this.fricL1 - this.fricL2) * fricLK;
         const nzF = this.fricL2 * this.sFric * fricG;
         // 입술 틈의 분사는 부딪힐 데가 없어 낮고 넓게 퍼진 소음을 낸다
-        this.lipNz += (w1 - this.lipNz) * lipNzK;
-        const nzL = this.lipNz * this.sFric * (4.6 * KN_FRIC);
+        this.lipN0 += (w1 - this.lipN0) * lipNzK;
+        this.lipNz += (this.lipN0 - this.lipNz) * lipNzK;
+        const nzL = this.lipNz * this.sFric * lipG;
         const iA1 = 1 / (A0[0] + (A[0] - A0[0]) * u);
         const bG = RC * (invAs + iA1);
         const Ae = A0[n - 1] + (A[n - 1] - A0[n - 1]) * u, iAe = 1 / Ae;
         const lRr = RAD_R * RC * iAe, lB = RC * iAe + lRr, lA = RHO2 * iAe * iAe;
         const lAl = this.lipAl0 + (this.lipAl - this.lipAl0) * u;
         const aN = aN0 + (aN1 - aN0) * u;
+        // 후두관 끝 접합: 후두관, 그 위 인두, 이상와 둘이 만난다
+        const pAl = A0[xAt - 1] + (A[xAt - 1] - A0[xAt - 1]) * u, pAr = this.aX0 + (this.aX - this.aX0) * u;
+        const pI = 2 / (pAl + pAr + 2 * Ap);
         // 늘었다 줄었다 하는 관의 지연(반 단계 수, 소수)과 그만큼의 손실
         const Dx = D0 + (D1 - D0) * u, di = Dx | 0, df = Dx - di, lossX = 1 - (1 - TRACT_LOSS) * Dx;
         let lipU = 0, noseU = 0, wallU = 0, ugSum = 0, pSub = 0, pSup = 0;
         for (let step = 0; step < 2; step++) {
-          // ── 성문: 위아래 압력 차와 틈의 넓이로 흐름을 푼다(Titze 1984) ──
+          // ── 성문: 위아래 압력 차 = 분사 손실(½ρv²) + 관의 부하 + 공기 덩이의 관성(ρl·dv/dt). 빠르기 v를 암시적으로 푼다 ──
           const gIn = sUp[this.sPos];
           const L0 = L[0];
           // 분사가 빨라지면 난류가 생긴다(숨소리): 잃는 압력에 비례하는 소음 압력원
           const c0g = 2 * RC * (gIn * invAs - L0 * iA1) + nzA * this.dPg;
-          const Ug = (2 * c0g) / (bG + Math.sqrt(bG * bG + 4 * aG * (c0g < 0 ? -c0g : c0g)));
+          const cv = c0g + inG * this.vg, bv = bG * ag + inG;
+          const v = (this.vg = (2 * cv) / (bv + Math.sqrt(bv * bv + 4 * aJ * (cv < 0 ? -cv : cv))));
+          const Ug = v * ag;
           {
-            const loss = aG * Ug * Ug, re2 = Ug * Ug * re2K;
+            const loss = aJ * v * v, re2 = Ug * Ug * re2K;
             const g = loss * agN;
             const src = re2 > rec2 ? (loss * Math.sqrt(g < NSRC_MAX ? g : NSRC_MAX) * (re2 - rec2)) / (re2 + 3 * rec2) : 0;
             this.dPg += (src - this.dPg) * DP_K;
@@ -664,34 +756,43 @@ export class VoiceCore {
           pSub = RC * (gIn + gOut) * invAs;
           pSup = RC * (L0 + jR[0]) * iA1;
           // ── 관의 접합 ──
-          for (let i = 1; i < EXT_AT; i++) {
+          for (let i = 1; i < xAt; i++) {
             const w = (k0[i] + (k[i] - k0[i]) * u) * (R[i - 1] + L[i]);
             jR[i] = R[i - 1] - w;
             jL[i] = L[i] + w;
           }
           // 후두 높이만큼 늘었다 줄었다 하는 아래 인두 관(지연선). 지연은 한 단계 이상이라 두 접합이 지난 값만 읽는다
           const xp = this.xPos;
-          // 아래 접합: 후두 쪽 구간에서 올라온 파동과, 관을 지나 내려온 파동
+          // 아래 접합: 후두관에서 올라온 파동, 인두를 내려온 파동, 두 이상와의 바닥에서 되돌아온 파동이 한 압력을 나눈다
           const b0 = xL[(xp - di) & 31];
           const Lx = (b0 + (xL[(xp - di - 1) & 31] - b0) * df) * lossX;
-          const wB = (kB0 + (kB1 - kB0) * u) * (R[EXT_AT - 1] + Lx);
-          xR[xp] = R[EXT_AT - 1] - wB;
-          const Lback = Lx + wB;
+          let Lback: number;
+          {
+            const pp = this.pPos, Re = R[xAt - 1], a1 = pa[(pp - dA) & 63], b1 = pb[(pp - dB) & 63];
+            const Pa = (a1 + (pa[(pp - dA - 1) & 63] - a1) * fA) * PIRIFORM.loss, Pb = (b1 + (pb[(pp - dB - 1) & 63] - b1) * fB) * PIRIFORM.loss;
+            const pj = (Re + Lx + Pa + Pb) * pI;
+            xR[xp] = pj * pAr - Lx;
+            Lback = pj * pAl - Re;
+            pa[pp] = pj * Ap - Pa;
+            pb[pp] = pj * Ap - Pb;
+            this.pPos = (pp + 1) & 63;
+          }
           // 위 접합: 관을 지나 올라온 파동과 인두에서 내려온 파동
           {
             const a0 = xR[(xp - di) & 31];
             const Rx = (a0 + (xR[(xp - di - 1) & 31] - a0) * df) * lossX;
-            const w = (k0[EXT_AT] + (k[EXT_AT] - k0[EXT_AT]) * u) * (Rx + L[EXT_AT]);
-            jR[EXT_AT] = Rx - w;
-            jL[EXT_AT] = L[EXT_AT] + w;
+            const w = (k0[xAt] + (k[xAt] - k0[xAt]) * u) * (Rx + L[xAt]);
+            jR[xAt] = Rx - w;
+            jL[xAt] = L[xAt] + w;
           }
-          for (let i = EXT_AT + 1; i < n; i++) {
+          for (let i = xAt + 1; i < n; i++) {
             const w = (k0[i] + (k[i] - k0[i]) * u) * (R[i - 1] + L[i]);
             jR[i] = R[i - 1] - w;
             jL[i] = L[i] + w;
           }
           // 분사 손실이 있거나 벽 가지가 달린 접합은 흐름을 직접 푼다.
           // 손실은 좁은 쪽을 지나 넓은 쪽으로 나오는 흐름에 생기고, 벽은 넓은 쪽의 압력을 받는다
+          let jet = 0; // 센입천장 앞쪽의 틈에서 나와 이로 가는 바람 줄기의 세기
           for (let q = 0; q < spN; q++) {
             const i = spIdx[q];
             const iAa = 1 / (A0[i - 1] + (A[i - 1] - A0[i - 1]) * u), iAb = 1 / (A0[i] + (A[i] - A0[i]) * u);
@@ -707,13 +808,13 @@ export class VoiceCore {
             let Ua: number, Ub: number, lossy = false;
             if (iAa >= iAb) {
               // 뒤쪽(a)이 좁다: 앞으로 흐를 때 분사가 생긴다. 난류는 틈 바로 뒤에서 압력원으로 들어간다
-              const c0 = RC * (2 * Ra * iAa - (2 * Lb - uwv) * iAb) + nzF * dP[i];
+              const c0 = RC * (2 * Ra * iAa - (2 * Lb - uwv) * iAb) + nzF * (i === tooth ? dP[i] + bite * jet : dP[i]);
               const aL = RHO2 * (iAa * iAa - iAb * iAb - LOSS_MIN);
               if (c0 > 0 && aL > 0) {
                 Ua = (2 * c0) / (b + Math.sqrt(b * b + 4 * aL * c0));
                 const loss = aL * Ua * Ua;
                 const g = (loss * NSRC) / iAa;
-                dP[i] += (loss * Math.sqrt(g < NSRC_MAX ? g : NSRC_MAX) * eff[i] - dP[i]) * DP_K;
+                dP[i] += (loss * Math.sqrt(g < NSRC_MAX ? g : NSRC_MAX) * EFF_WALL - dP[i]) * DP_K;
                 lossy = true;
               } else {
                 Ua = c0 / b;
@@ -726,13 +827,13 @@ export class VoiceCore {
               }
             } else {
               // 앞쪽(b)이 좁다: 거꾸로 흐를 때(들숨) 분사가 생긴다
-              const c0 = RC * ((2 * Ra - uwv) * iAa - 2 * Lb * iAb) + nzF * dP[i];
+              const c0 = RC * ((2 * Ra - uwv) * iAa - 2 * Lb * iAb) + nzF * (i === tooth ? dP[i] + bite * jet : dP[i]);
               const aL = RHO2 * (iAb * iAb - iAa * iAa - LOSS_MIN);
               if (c0 < 0 && aL > 0) {
                 Ub = (2 * c0) / (b + Math.sqrt(b * b - 4 * aL * c0));
                 const loss = aL * Ub * Ub;
                 const g = (loss * NSRC) / iAb;
-                dP[i] += (loss * Math.sqrt(g < NSRC_MAX ? g : NSRC_MAX) * eff[i] - dP[i]) * DP_K;
+                dP[i] += (loss * Math.sqrt(g < NSRC_MAX ? g : NSRC_MAX) * EFF_WALL - dP[i]) * DP_K;
                 lossy = true;
               } else {
                 Ub = c0 / b;
@@ -746,6 +847,7 @@ export class VoiceCore {
             }
             jL[i] = Ra - Ua;
             jR[i] = Lb + Ub;
+            if (i >= palate && i < tooth && dP[i] > jet) jet = dP[i];
           }
           // 연구개 3갈래 접합: 접합 압력 pj = 2Σ(들어오는 파)/Σ면적, 나가는 파 = pj·면적 − 들어온 파
           // 좁은 연구개 문을 지나는 바람은 분사가 되어 운동 압력을 잃는다(Δp = ½ρU|U|/A²). 이 손실이 없으면
@@ -772,8 +874,8 @@ export class VoiceCore {
             lipU += Ul;
           }
           // 내려가는 파동은 관에 넣고, 아래 구간에는 아래 접합이 돌려보낸 파동을 건넨다
-          xL[xp] = jL[EXT_AT];
-          jL[EXT_AT] = Lback;
+          xL[xp] = jL[xAt];
+          jL[xAt] = Lback;
           this.xPos = (xp + 1) & 31;
           for (let i = 0; i < n; i++) {
             R[i] += (jR[i] * TRACT_LOSS - R[i]) * HF_K;
@@ -826,7 +928,8 @@ export class VoiceCore {
           ugSum += Ug;
         }
         this.sPt += (pSub - pSup - this.sPt) * this.ptK;
-        this.dpAbs = pSub > pSup ? pSub - pSup : pSup - pSub;
+        // 지난 표본의 압력 차를 그대로 되먹이면 넓이와 흐름이 표본마다 엇갈려 튄다: 부드럽게 따라가게 한다
+        this.dpAbs += ((pSub > pSup ? pSub - pSup : pSup - pSub) - this.dpAbs) * dpK;
         const ug = ugSum * 0.5;
         this.glotBuf[this.glotPos] = ug * 0.002;
         this.glotPos = (this.glotPos + 1) % this.glotBuf.length;
@@ -835,7 +938,8 @@ export class VoiceCore {
         this.mSub += (pSub - this.mSub) * 0.002;
         this.mOral += (pSup - this.mOral) * 0.002;
         // 방사: 입술·콧구멍(과 조금은 살갗)으로 나가는 흐름의 변화율이 귀에 닿는 소리 압력이다
-        const flow = (lipU + noseU + WALL_RAD * wallU) * 0.5;
+        this.noseLp += (noseU - this.noseLp) * noseK;
+        const flow = (lipU + this.noseLp + WALL_RAD * wallU) * 0.5;
         let y = (flow - this.lastOut) * OUT_GAIN;
         this.lastOut = flow;
         // 직류·초저역 제거
@@ -869,16 +973,16 @@ export class VoiceCore {
   }
 
   analysis(): Analysis {
-    const n = this.n, nn = this.nn, nF = this.nFull, k0 = this.k0s;
+    const n = this.n, nn = this.nn, nF = this.nFull, k0 = this.k0s, xAt = this.xAt;
     const va = this.wAmp / (W_REF * 1.1 * Math.sqrt(this.Lg / FOLD_LEN));
     // 화면은 전체 격자로 그린다: 늘었다 줄었다 하는 관 자리는 그 아래 구간과 같은 지름, 위아래 압력의 사이 값
     const diameter = new Float32Array(nF), pressure = new Float32Array(nF);
     for (let i = 0; i < nF; i++) {
-      if (i < EXT_AT) { diameter[i] = this.d[i]; pressure[i] = this.press[i]; }
-      else if (i < EXT_AT + k0) {
-        const t = (i - EXT_AT + 0.5) / k0;
+      if (i < xAt) { diameter[i] = this.d[i]; pressure[i] = this.press[i]; }
+      else if (i < xAt + k0) {
+        const t = (i - xAt + 0.5) / k0;
         diameter[i] = this.dX;
-        pressure[i] = this.press[EXT_AT - 1] + (this.press[EXT_AT] - this.press[EXT_AT - 1]) * t;
+        pressure[i] = this.press[xAt - 1] + (this.press[xAt] - this.press[xAt - 1]) * t;
       } else { diameter[i] = this.d[i - k0]; pressure[i] = this.press[i - k0]; }
     }
     const sec = this.c / (2 * this.sr);

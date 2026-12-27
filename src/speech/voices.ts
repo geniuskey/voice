@@ -23,10 +23,10 @@ export interface VoicePreset {
 }
 
 // 성문 소리의 결은 사람의 H1*−H2* 범위에 맞춘다(엔진의 분석기로 문장을 들어 잰 값): 어른 남성 약 3 dB, 어른 여성은
-// 성대 뒤쪽이 덜 닫혀 숨이 섞이고 열린 시간이 길어 약 7 dB, 어린이 약 6 dB(Hanson 1997, Iseli 외 2007)
+// 성대 뒤쪽이 덜 닫혀 숨이 섞이고 열린 시간이 길어 약 7 dB, 어린이 약 5 dB(Hanson 1997, Iseli 외 2007)
 export const VOICES: VoicePreset[] = [
   { id: "male", name: L("어른 남성", "Adult male"), hint: L("성도 17 cm · 110 Hz · 아침엔 더 낮아요", "17 cm vocal tract · 110 Hz · lower before coffee"), engine: { length: 17.2, rough: 0.08 }, pitch: 112, aspiration: 0.12, tension: 0.5, voicing: 1, expr: 1, creak: 0.55 },
-  { id: "female", name: L("어른 여성", "Adult female"), hint: L("성도 14.6 cm · 205 Hz · 전화 받을 땐 한 음 더 높게", "14.6 cm vocal tract · 205 Hz · a note higher on the phone"), engine: { length: 14.6, rough: 0.06 }, pitch: 205, aspiration: 0.21, tension: 0.44, voicing: 1, expr: 1.05, creak: 0.3 },
+  { id: "female", name: L("어른 여성", "Adult female"), hint: L("성도 14.6 cm · 205 Hz · 전화 받을 땐 한 음 더 높게", "14.6 cm vocal tract · 205 Hz · a note higher on the phone"), engine: { length: 14.6, rough: 0.06 }, pitch: 205, aspiration: 0.3, tension: 0.45, voicing: 1, expr: 1.05, creak: 0.3 },
   { id: "child", name: L("어린이", "Child"), hint: L("성도 12 cm · 270 Hz · '왜요?'에 최적화", "12 cm vocal tract · 270 Hz · optimized for \"But why?\""), engine: { length: 12, rough: 0.05 }, pitch: 270, aspiration: 0.19, tension: 0.45, voicing: 1, expr: 1.15, rate: 0.93 },
   { id: "deep", name: L("중저음 남성", "Deep male"), hint: L("성도 18.4 cm · 92 Hz · 후두를 내린 심야 라디오 · 사연 받습니다", "18.4 cm vocal tract · 92 Hz · larynx lowered for late-night radio · now taking your letters"), engine: { length: 18.4, rough: 0.06, larynx: -0.35 }, pitch: 92, aspiration: 0.08, tension: 0.56, voicing: 1, expr: 0.9, rate: 0.94, creak: 0.75 },
   { id: "husky", name: L("허스키 여성", "Husky female"), hint: L("성도 15 cm · 178 Hz · 숨과 결이 섞인 낮은 목소리 · 재즈 바 마감 직전", "15 cm vocal tract · 178 Hz · low, breathy and grainy · last call at the jazz bar"), engine: { length: 15, rough: 0.2 }, pitch: 178, aspiration: 0.36, tension: 0.38, voicing: 1, expr: 1, rate: 0.96, creak: 0.45 },
@@ -53,11 +53,14 @@ export function voiceEngine(v: VoicePreset): Partial<Params> {
   return { vibrato: 0, vibratoRate: DEFAULTS.vibratoRate, larynx: 0, ring: 0, register: 0, ...v.engine };
 }
 
+/** 몸집: 어른 남성(17.2 cm)에 대한 성도 길이의 비. 작은 몸을 큰 몸으로 바꿔 계산하는 목소리는 엔진이 계산하는 크기로 */
+export const bodySize = (v: VoicePreset) => ((v.engine.length ?? DEFAULTS.length) * (v.scale ?? 1)) / 17.2;
+
 /** 그 목소리로 말할 때의 말하기 값(말하기 탭·배우기·시험이 같은 값을 쓴다). 떨리는 목소리는 말할 때도 떨린다 */
 export function speakOptions(v: VoicePreset, over: Partial<SpeakOptions> = {}): SpeakOptions {
   return {
     pitch: v.pitch, rate: v.rate ?? 1, expr: v.expr, breath: 0.78, aspiration: v.aspiration, tension: v.tension, voicing: v.voicing,
-    rough: v.engine.rough ?? 0.08, creak: v.creak ?? 0, tremor: v.engine.vibrato ?? 0, tremorRate: v.engine.vibratoRate, ...over,
+    rough: v.engine.rough ?? 0.08, creak: v.creak ?? 0, tremor: v.engine.vibrato ?? 0, tremorRate: v.engine.vibratoRate, size: bodySize(v), ...over,
   };
 }
 
