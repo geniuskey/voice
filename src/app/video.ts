@@ -42,7 +42,6 @@ class Clip {
   private cv: HTMLCanvasElement | null = null;
   private g: CanvasRenderingContext2D | null = null;
   private rec: MediaRecorder | null = null;
-  private chunks: Blob[] = [];
   private caption = "";
   private stopT = 0;
   /** 녹화가 시작되고 끝날 때(단면도의 손잡이를 감추고 되돌리려고) */
@@ -53,7 +52,16 @@ class Clip {
   get supported() { return pickType() !== null; }
   get active() { return this.rec !== null; }
 
-  attach(tract: HTMLCanvasElement, spectro: HTMLCanvasElement) { this.tract = tract; this.spectro = spectro; }
+  attach(tract: HTMLCanvasElement, spectro: HTMLCanvasElement) {
+    this.tract = tract;
+    this.spectro = spectro;
+    // 화면이 가려지면 그림이 멈춘다: 굳은 영상을 만드는 대신 그만두고 알린다
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden || !this.rec) return;
+      this.drop();
+      toast(L("화면을 떠나서 영상은 그만 찍었어요. 찍는 동안에는 이 화면을 켜 두세요", "You left the page, so the video was dropped. Keep this page in view while filming"), "err", 6000);
+    });
+  }
 
   /** 녹화를 시작한다. 못 하면 알리고 false */
   start(caption: string): boolean {
@@ -69,7 +77,6 @@ class Clip {
       this.g = this.cv.getContext("2d");
     }
     this.caption = caption.replace(/\s+/g, " ").trim();
-    this.chunks = [];
     this.onActive?.(true);
     this.draw();
     const stream = new MediaStream([...this.cv.captureStream(30).getVideoTracks(), ...sound.getAudioTracks()]);
@@ -81,15 +88,21 @@ class Clip {
       toast(L("영상 녹화를 시작하지 못했어요", "Couldn't start recording the video"), "err");
       return false;
     }
-    rec.ondataavailable = (e) => { if (e.data.size) this.chunks.push(e.data); };
+    // 조각은 녹화마다 따로 모은다: 버린 녹화의 마지막 조각이 다음 영상에 섞이지 않게
+    const chunks: Blob[] = [], said = this.caption;
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onerror = () => {
+      if (this.rec !== rec) return;
+      this.drop();
+      toast(L("영상 녹화가 멈췄어요. 소리는 계속 나요", "The video recording stopped. The sound keeps going"), "err", 4200);
+    };
     rec.onstop = () => {
       stream.getVideoTracks().forEach((t) => t.stop());
       if (this.rec !== rec) return; // 버린 녹화
       this.rec = null;
       this.onActive?.(false);
-      const blob = new Blob(this.chunks, { type: rec.mimeType || type });
-      this.chunks = [];
-      if (blob.size > 2000) showClip(blob, this.caption);
+      const blob = new Blob(chunks, { type: rec.mimeType || type });
+      if (blob.size > 2000) showClip(blob, said);
       else toast(L("영상이 비어 있어요. 다시 해 보세요", "The video came out empty. Give it another go"), "err");
     };
     this.rec = rec;
@@ -113,7 +126,6 @@ class Clip {
     const rec = this.rec;
     if (!rec) return;
     this.rec = null;
-    this.chunks = [];
     if (rec.state !== "inactive") rec.stop();
     this.onActive?.(false);
   }

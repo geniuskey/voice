@@ -122,8 +122,8 @@ function ltas(x: Float32Array, N = 4096) {
   };
 }
 
-test("성악 창법은 후두관을 조이고, 그렇게 부른 노래는 3 kHz 둘레가 더 실리면서 전체 크기와 넘침은 그대로다", () => {
-  for (const [song, id] of [["arirang", "male"], ["amazing", "female"], ["arirang", "deep"]] as const) {
+for (const [song, id] of [["arirang", "male"], ["amazing", "female"], ["arirang", "deep"]] as const) {
+  test(`성악 창법은 후두관을 조이고, 그렇게 부른 노래는 3 kHz 둘레가 더 실리면서 전체 크기와 넘침은 그대로다(${song} · ${id})`, () => {
     const v = voiceById(id), k = bodyK(v.engine.length!);
     const off = sing(song, v, 14, 0), on = sing(song, v, 14);
     assert.equal(on.ring, 1, `${id}: 성악은 다 조인다`);
@@ -135,8 +135,8 @@ test("성악 창법은 후두관을 조이고, 그렇게 부른 노래는 3 kHz 
     let peak = 0;
     for (const x of on.out) { assert.ok(Number.isFinite(x)); if (Math.abs(x) > peak) peak = Math.abs(x); }
     assert.ok(peak < 0.95, `${id}: 최대 ${peak.toFixed(2)}`);
-  }
-});
+  });
+}
 
 test("다른 창법은 조이지 않고, 속삭임과 그대로는 조임 값을 건드리지 않는다", () => {
   const v = voiceById("male");

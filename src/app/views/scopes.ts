@@ -148,12 +148,17 @@ export class SpectrumView {
   }
 }
 
+/** 스펙트로그램이 흐르는 빠르기(CSS px/ms). 화면이 1초에 몇 번 그려지든 같다 */
+const FLOW = 0.12;
+
 export class SpectrogramView {
   s: Surface;
   private data: Uint8Array<ArrayBuffer> = new Uint8Array(2048);
   private img: ImageData | null = null;
   private lut: Uint8ClampedArray = new Uint8ClampedArray(256 * 3);
   private lutKey: string | null = null;
+  private at = 0;
+  private owed = 0; // 흘러야 하는데 아직 못 민 픽셀(한 픽셀이 안 되는 나머지)
   private quiet = 1e9; // 소리 없이 지나간 열의 수(화면이 다 비면 안내를 띄운다)
   private top = FMAX;
   /** 그리는 띠의 위 끝(Hz). 바꾸면 흘러간 그림은 지운다 */
@@ -183,8 +188,8 @@ export class SpectrogramView {
     this.img = null;
   }
 
-  /** 한 칸 왼쪽으로 밀고 새 열을 그린다 */
-  push(an: AnalyserNode | null, sampleRate: number, live: boolean, paint = true) {
+  /** 지난번 뒤로 흐른 시간만큼 왼쪽으로 밀고 새 열을 그린다. now는 화면 루프의 시각(ms) */
+  push(an: AnalyserNode | null, sampleRate: number, live: boolean, now: number, paint = true) {
     const { g, w, h, dpr } = this.s;
     const FMAX = this.top;
     this.buildLut();
@@ -197,7 +202,12 @@ export class SpectrogramView {
     }
     const img = this.img;
     const d = img.data;
-    const step = Math.max(1, Math.round(2 * dpr));
+    // 다른 탭을 다녀온 동안은 흐르지 않은 것으로 친다
+    this.owed += Math.min(100, now - this.at) * FLOW * dpr;
+    this.at = now;
+    const step = Math.min(W, Math.floor(this.owed));
+    this.owed -= step;
+    if (!step) return;
     // 왼쪽으로 밀기
     for (let y = 0; y < H; y++) d.copyWithin(y * W * 4, y * W * 4 + step * 4, (y + 1) * W * 4);
     let loud = false;

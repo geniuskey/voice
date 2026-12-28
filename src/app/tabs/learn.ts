@@ -5,7 +5,8 @@ import { TIP_OFF, type Params } from "../../engine/model.ts";
 import vowels from "../../speech/vowels.json";
 import { parseText } from "../../speech/text.ts";
 import { heldS, planSpeech, WHISPER } from "../../speech/planner.ts";
-import { applyVoice, bodyScale, bridgeHz, on, playPlan, setParams, ui } from "../studio.ts";
+import { applyVoice, bridgeHz, on, playPlan, ui } from "../studio.ts";
+import { newTabClick } from "../ui.ts";
 import { icon } from "../icons.ts";
 import { VOICES, speakOptions } from "../../speech/voices.ts";
 import { audio } from "../audio.ts";
@@ -28,12 +29,10 @@ function demo(steps: [number, Partial<Params>, number][], dur: number, start: Pa
     { t: 0.02, set: { breath: 0.78 }, ramp: 0.06 },
     ...steps.map(([t, set, ramp]) => ({ t: t + 0.05, set, ramp })),
     { t: dur, set: { breath: 0 }, ramp: 0.12 },
-    { t: dur + 0.2, set: { tipDia: TIP_OFF, velum: 0, voice: 1, fric: 1, aspiration: ui.voice.aspiration, tension: ui.voice.tension, pitch: ui.params.pitch, register: ui.params.register, ...pick(ui.params) }, ramp: 0.2 },
   ];
-  // 데모가 끝나면 화면 상태가 데모의 마지막 모양을 따라가지 않도록 ui.params는 건드리지 않는다
+  // 끝나면 재생이 엔진을 화면 값으로 되돌린다(studio.ts의 settle). ui.params는 건드리지 않는다
   playPlan("speech", { frames, marks: [], syllables: [], duration: dur + 0.3 });
 }
-const pick = (p: Params): Partial<Params> => ({ tongueX: p.tongueX, tongueD: p.tongueD, round: p.round, lips: p.lips });
 
 function say(text: string) {
   const p = parseText(text);
@@ -131,7 +130,7 @@ const LESSONS: Lesson[] = [
     watch: L("스펙트로그램 맨 위(높은 주파수)에 흐릿한 띠가 생겨요. ㅅ의 바람 소리는 4 kHz 위로 몰려 있어서, 5 kHz까지만 보이는 이 그림에는 아랫자락만 걸려요. ㅎ은 모음 모양을 따라 넓게 퍼져요.",
       "A hazy band shows up at the very top of the spectrogram (high frequencies). The hiss of s is packed above 4 kHz, so this plot, which stops at 5 kHz, only catches its lower edge. h spreads wide, following the shape of the vowel."),
     actions: [
-      { label: L("ㅅ—", "s—"), run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, ...heldS(ui.params.length * bodyScale()) }) },
+      { label: L("ㅅ—", "s—"), run: () => demo([], 1.2, { ...sh("ɯ"), voice: 0, ...heldS(ui.params.length) }) },
       { label: L("ㅎ—", "h—"), run: () => demo([], 1.2, { ...sh("a"), voice: 0.3 }) },
       { label: L("\"사, 싸, 하\"", "\"Sea, he, hiss\""), run: () => say(L("사, 싸, 하.", "Sea, he, hiss.")) },
     ],
@@ -183,6 +182,10 @@ const COURSES: Course[] = [
 const ONE_BREATH = 3;
 const NO_HOST: PracticeHost = { root: () => 60, shift() {}, listen() {} };
 
+let report = () => {};
+/** 배우기 탭을 열었다: 지금 펼쳐진 강의를 본 것으로 센다 */
+export const lessonSeen = () => report();
+
 export function initLearn() {
   const bar = document.getElementById("lessons")!;
   const pick = document.getElementById("lesson-pick") as HTMLSelectElement;
@@ -194,6 +197,14 @@ export function initLearn() {
   let current = 0;
   let steps: HTMLButtonElement[] = [];
   let unmount = () => {};
+  // 다른 탭 뒤에 숨어 있는 강의는 본 것이 아니다. 같은 강의를 거듭 세지도 않는다
+  let reported = "";
+  report = () => {
+    const key = `${course.id} ${current}`;
+    if (key === reported || document.body.dataset.tab !== "learn") return;
+    reported = key;
+    track("lesson_open", { course: course.id, lesson: current + 1 });
+  };
   // 누른 데모는 실제로 재생이 시작될 때 켜고, 끝나면 끈다
   let pending: HTMLElement | null = null;
   let playing: HTMLElement | null = null;
@@ -231,7 +242,7 @@ export function initLearn() {
     unmount = () => {};
     current = i;
     paintDone();
-    track("lesson_open", { course: course.id, lesson: i + 1 });
+    report();
     pick.value = String(i);
     count.textContent = `${i + 1} / ${all.length}`;
     body.innerHTML = `<p class="lesson-kicker">${icon(course.id === "vocal" ? "mic" : "learn", 15)}${course.kicker} ${i + 1}</p><h3 tabindex="-1">${title}</h3><p>${l.body}</p>
@@ -307,8 +318,8 @@ export function initLearn() {
     show(start, focus);
   };
   for (const b of courseBtns) b.addEventListener("click", () => open(b.dataset.course!, true));
-  // 첫 화면의 '보컬 트레이닝 열기' 같은 링크: 탭은 main.ts가 열고, 여기서는 과정을 고른다
-  document.querySelectorAll<HTMLAnchorElement>("a[data-course]").forEach((a) => a.addEventListener("click", () => open(a.dataset.course!)));
+  // 첫 화면의 '보컬 트레이닝 열기' 같은 링크: 탭은 main.ts가 열고, 여기서는 그보다 먼저(capture) 과정을 고른다
+  document.querySelectorAll<HTMLAnchorElement>("a[data-course]").forEach((a) => a.addEventListener("click", (e) => { if (!newTabClick(e)) open(a.dataset.course!); }, true));
   pick.addEventListener("change", () => show(+pick.value, true));
   let first = "science";
   try { first = localStorage.getItem("soom.course") || first; } catch {}

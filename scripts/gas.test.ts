@@ -104,9 +104,9 @@ test("기체를 바꿔도 지금 성도 길이는 그대로다(격자만 달라�
   }
 });
 
-test("어느 몸집·기체에서도 말하는 동안 값이 터지지 않고, 소리 중에 기체를 바꿔도 버틴다", () => {
+for (const length of [9, 12, 14.6, 17.2, 20]) test(`성도 ${length} cm: 어느 기체에서도 말하는 동안 값이 터지지 않는다`, () => {
   const plan = planSpeech(parseText("간장 공장 공장장은 강 공장장이다. 사과, 풀, 뿔.").phrases, DEFAULT_SPEAK);
-  for (const length of [9, 12, 14.6, 17.2, 20]) for (const gas of [0.75, HE, SF6, -0.8]) {
+  for (const gas of [0.75, HE, SF6, -0.8]) {
     const c = new VoiceCore(SR);
     c.set({ length, gas, pitch: DEFAULT_SPEAK.pitch, voice: 1 }, 0);
     c.schedule(plan.frames);
@@ -116,6 +116,9 @@ test("어느 몸집·기체에서도 말하는 동안 값이 터지지 않고, �
     for (const x of out) { assert.ok(Number.isFinite(x), `길이 ${length} 기체 ${gas}: 유한`); peak = Math.max(peak, Math.abs(x)); e += x * x; }
     assert.ok(peak < 1.2 && Math.sqrt(e / out.length) > 0.003, `길이 ${length} 기체 ${gas}: 최대 ${peak.toFixed(2)}, RMS ${Math.sqrt(e / out.length).toFixed(4)}`);
   }
+});
+
+test("소리를 내는 중에 기체를 바꿔도 버틴다", () => {
   const c = new VoiceCore(SR);
   c.set({ ...shape("a"), breath: 0.8, voice: 1 }, 0);
   const out = new Float32Array(SR * 2);

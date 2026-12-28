@@ -57,5 +57,3 @@ export type IconName = keyof typeof PATHS;
 export function icon(name: IconName, size = 18, cls = ""): string {
   return `<svg class="ic${cls ? " " + cls : ""}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${PATHS[name]}</svg>`;
 }
-
-export const ICON_NAMES = Object.keys(PATHS) as IconName[];

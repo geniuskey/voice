@@ -52,12 +52,20 @@ const DICT: Record<string, string> = {
   said: "sɛd", says: "sɛz", done: "dʌn",
   give: "ɡɪv", live: "lɪv", put: "pʊt", full: "fʊl", pull: "pʊl", ball: "bɔl", walk: "wɔk", eye: "aɪ",
   lungs: "lʌŋz", math: "mæθ",
+  // 읽기가 둘인 말의 본디 꼴(앞뒤를 보고 바꾸는 규칙은 inContext에 있다)
+  read: "ɹid", wind: "wɪnd", winds: "wɪndz", winding: "ˈwaɪndɪŋ", lead: "lid", leads: "lidz", tears: "tɪɹz", teardrop: "ˈtɪɹˌdɹɑp", bass: "beɪs", wound: "wund", content: "ˈkɑntɛnt", contents: "ˈkɑntɛnts", contented: "kənˈtɛntɪd",
+  // 발음 사전에 없거나 사전의 발음이 어색한 이름과 요즘 말
+  youtube: "ˈjuˌtub", instagram: "ˈɪnstəˌɡɹæm", whatsapp: "ˈwʌtsˌæp", microsoft: "ˈmaɪkɹəˌsɔft", nvidia: "ɛnˈvɪdiə", gemini: "ˈdʒɛmɪˌnaɪ",
+  chatgpt: "ˌtʃætdʒipiˈti", tiktok: "ˈtɪktɑk", uber: "ˈubɚ", airbnb: "ˌɛɹbiɛnˈbi", emoji: "ɪˈmoʊdʒi", vlog: "vlɔɡ", bezos: "ˈbeɪzoʊs", pikachu: "ˈpikəˌtʃu", anthropic: "ænˈθɹɑpɪk", sudoku: "suˈdoʊku",
+  busan: "ˈbusɑn", gangnam: "ˈɡɑŋnɑm", itaewon: "ˈiteɪˌwʌn", bibimbap: "ˈbibɪmˌbɑp", kimbap: "ˈkimˌbɑp", gimbap: "ˈɡimˌbɑp", bulgogi: "bʊlˈɡoʊɡi", soju: "ˈsoʊdʒu", ramen: "ˈɹɑmən", quesadilla: "ˌkeɪsəˈdiə", dragonfly: "ˈdɹæɡənˌflaɪ",
+  epiglottis: "ˌɛpɪˈɡlɑtəs", velum: "ˈviləm", uvula: "ˈjuvjələ", fricative: "ˈfɹɪkətɪv", vocoder: "ˈvoʊˌkoʊdɚ", ahem: "əˈhɛm", haha: "hɑˈhɑ", hehe: "hiˈhi",
   // 수와 줄임말
   eleven: "ɪˈlɛvən", twelve: "twɛlv", thirteen: "ˌθɚˈtin", fourteen: "ˌfɔɹˈtin", fifteen: "ˌfɪfˈtin", sixteen: "ˌsɪkˈstin", seventeen: "ˌsɛvənˈtin", eighteen: "ˌeɪˈtin", nineteen: "ˌnaɪnˈtin",
   twenty: "ˈtwɛnti", thirty: "ˈθɚti", forty: "ˈfɔɹti", fifty: "ˈfɪfti", sixty: "ˈsɪksti", seventy: "ˈsɛvənti", eighty: "ˈeɪti", ninety: "ˈnaɪnti", thousand: "ˈθaʊzənd", million: "ˈmɪljən", billion: "ˈbɪljən",
   point: "pɔɪnt", first: "fɚst", second: "ˈsɛkənd", third: "θɚd", fourth: "fɔɹθ", fifth: "fɪfθ", eighth: "eɪtθ", ninth: "naɪnθ", twelfth: "twɛlfθ", hundredth: "ˈhʌndɹədθ", dollar: "ˈdɑlɚ", percent: "pɚˈsɛnt", degrees: "dɪˈɡɹiz",
   // 낱말로 읽는 약자
   nasa: "ˈnæsə", nato: "ˈneɪtoʊ", covid: "ˈkoʊvɪd", fifa: "ˈfifə", opec: "ˈoʊpɛk", unesco: "juˈnɛskoʊ", unicef: "ˈjunəsɛf", asean: "ˈɑsiɑn", wifi: "ˈwaɪfaɪ", ikea: "aɪˈkiə", jpeg: "ˈdʒeɪpɛɡ", gif: "ɡɪf",
+  omg: "oʊɛmˈdʒi", faq: "ɛfeɪˈkju", diy: "diaɪˈwaɪ", etc: "ɛtˈsɛtəɹə", vs: "ˈvɚsəs", mr: "ˈmɪstɚ", mrs: "ˈmɪsɪz", ms: "mɪz", dr: "ˈdɑktɚ",
   "o'clock": "əˈklɑk", mister: "ˈmɪstɚ", missus: "ˈmɪsɪz", miz: "mɪz", doctor: "ˈdɑktɚ", professor: "pɹəˈfɛsɚ", saint: "seɪnt", versus: "ˈvɚsəs", et: "ɛt", cetera: "ˈsɛtəɹə", example: "ɪɡˈzæmpəl",
 };
 
@@ -375,17 +383,49 @@ const BE = /^(?:is|are|was|were|be|been|being|am|it's|that's|he's|she's|they're|
 const VERB_AFTER = /^(?:to|can|could|will|would|shall|should|may|might|must|don't|doesn't|didn't|can't|won't|not|please|let's|i|you|we|they|i'll|we'll|you'll|they'll)$/;
 /** 이름씨일 때 앞에, 동사일 때 뒤에 강세가 오는 말: [이름씨, 동사] */
 const SHIFT: Record<string, [string, string]> = {
-  present: ["ˈpɹɛzənt", "pɹɪˈzɛnt"], record: ["ˈɹɛkɚd", "ɹɪˈkɔɹd"], object: ["ˈɑbdʒɛkt", "əbˈdʒɛkt"], project: ["ˈpɹɑdʒɛkt", "pɹəˈdʒɛkt"], increase: ["ˈɪnkɹis", "ɪnˈkɹis"], produce: ["ˈpɹoʊdus", "pɹəˈdus"],
+  wind: ["wɪnd", "waɪnd"], desert: ["ˈdɛzɚt", "dɪˈzɚt"], insult: ["ˈɪnsʌlt", "ɪnˈsʌlt"], contract: ["ˈkɑntɹækt", "kənˈtɹækt"], contest: ["ˈkɑntɛst", "kənˈtɛst"], convict: ["ˈkɑnvɪkt", "kənˈvɪkt"], rebel: ["ˈɹɛbəl", "ɹɪˈbɛl"],
+  suspect: ["ˈsʌspɛkt", "səˈspɛkt"], refund: ["ˈɹifʌnd", "ɹɪˈfʌnd"], transport: ["ˈtɹænspɔɹt", "tɹænˈspɔɹt"], survey: ["ˈsɚveɪ", "sɚˈveɪ"], perfect: ["ˈpɚfɪkt", "pɚˈfɛkt"], address: ["ˈædɹɛs", "əˈdɹɛs"], extract: ["ˈɛkstɹækt", "ɪkˈstɹækt"],
+  conduct: ["ˈkɑndʌkt", "kənˈdʌkt"], protest: ["ˈpɹoʊtɛst", "pɹəˈtɛst"], torment: ["ˈtɔɹmɛnt", "tɔɹˈmɛnt"], update: ["ˈʌpˌdeɪt", "ʌpˈdeɪt"],
+  separate: ["ˈsɛpɹət", "ˈsɛpəˌɹeɪt"], graduate: ["ˈɡɹædʒəwət", "ˈɡɹædʒəˌweɪt"], estimate: ["ˈɛstəmət", "ˈɛstəˌmeɪt"], alternate: ["ˈɔltɚnət", "ˈɔltɚˌneɪt"], moderate: ["ˈmɑdɚət", "ˈmɑdɚˌeɪt"], associate: ["əˈsoʊʃiət", "əˈsoʊʃiˌeɪt"],
+  advocate: ["ˈædvəkət", "ˈædvəˌkeɪt"], deliberate: ["dɪˈlɪbɚət", "dɪˈlɪbɚˌeɪt"], duplicate: ["ˈdupləkət", "ˈdupləˌkeɪt"], delegate: ["ˈdɛləɡət", "ˈdɛləˌɡeɪt"], elaborate: ["ɪˈlæbɚət", "ɪˈlæbɚˌeɪt"],
+  appropriate: ["əˈpɹoʊpɹiət", "əˈpɹoʊpɹiˌeɪt"], approximate: ["əˈpɹɑksəmət", "əˈpɹɑksəˌmeɪt"], coordinate: ["koʊˈɔɹdənət", "koʊˈɔɹdəˌneɪt"], articulate: ["ɑɹˈtɪkjələt", "ɑɹˈtɪkjəˌleɪt"],
+  present: ["ˈpɹɛzənt", "pɹɪˈzɛnt"], record: ["ˈɹɛkɚd", "ɹɪˈkɔɹd"], object: ["ˈɑbdʒɛkt", "əbˈdʒɛkt"], project: ["ˈpɹɑdʒɛkt", "pɹəˈdʒɛkt"], increase: ["ˈɪnkɹis", "ɪnˈkɹis"],
   subject: ["ˈsʌbdʒɪkt", "səbˈdʒɛkt"], permit: ["ˈpɚmɪt", "pɚˈmɪt"], import: ["ˈɪmpɔɹt", "ɪmˈpɔɹt"], export: ["ˈɛkspɔɹt", "ɪkˈspɔɹt"], conflict: ["ˈkɑnflɪkt", "kənˈflɪkt"], contrast: ["ˈkɑntɹæst", "kənˈtɹæst"], progress: ["ˈpɹɑɡɹɛs", "pɹəˈɡɹɛs"],
   use: ["jus", "juz"], close: ["kloʊs", "kloʊz"], house: ["haʊs", "haʊz"], excuse: ["ɪkˈskjus", "ɪkˈskjuz"], abuse: ["əˈbjus", "əˈbjuz"],
 };
-/** 앞뒤 낱말에 따라 읽기가 달라지는 말. w·prev·next는 작은 글자, after는 뒷말의 IPA */
-function inContext(w: string, ipa: string, prev: string, next: string, after: string): string {
+/** 부림말의 첫머리: 문장 첫머리나 and 뒤에서 이런 말이 따라오면 앞말은 움직씨다(Separate them. · Record the song.) */
+const OBJECT = /^(?:the|a|an|it|them|him|her|me|us|this|that|these|those|my|your|his|its|our|their|all|both|every|some)$/;
+const MODAL = /^(?:do|does|did|don't|doesn't|didn't|can|could|will|would|shall|should|may|might|must|can't|couldn't|won't|wouldn't|let|make|makes|made|help)$/;
+/** 앞말이나 뒷말이 맞으면 달리 읽는 말: [앞말, 뒷말, 그때의 소리] */
+const BESIDE: Record<string, [RegExp | null, RegExp | null, string]> = {
+  lead: [/^(?:molten)$/, /^(?:pipes?|paint|poisoning|bullets?|weights?|acid|crystal)$/, "lɛd"],
+  bass: [/^(?:sea|largemouth|striped)$/, /^(?:fishing|boats?|lake|fillets?)$/, "bæs"],
+  content: [/^(?:am|is|are|was|were|be|been|being|feels?|felt|feeling|seems?|seemed|i'm|he's|she's|we're|they're|you're|very|quite|perfectly|not)$/, /^(?:with|to)$/, "kənˈtɛnt"],
+  resume: [/^(?:the|a|this|that|my|your|his|her|their|our|of|good|great|updated|online)$/, null, "ˈɹɛzəˌmeɪ"],
+  produce: [/^(?:the|fresh|organic|local|farm|of|some|our)$/, null, "ˈpɹoʊdus"],
+  live: [/^(?:go|goes|going|went|we're|i'm|streaming)$/, /^(?:music|show|concert|broadcast|stream|streaming|performance|band|tv|audience|from)$/, "laɪv"],
+  lives: [/^(?:my|our|their|your|his|her|many|the|of|save|saved|lost|human|people's|daily|own)$/, null, "laɪvz"],
+};
+/** 앞뒤 낱말에 따라 읽기가 달라지는 말. key는 작은 글자로 적은 낱말들, raw는 적힌 그대로, ipa는 홀로 읽을 때의 소리 */
+function inContext(i: number, key: string[], raw: string[], ipas: string[]): string {
+  const w = key[i], ipa = ipas[i], prev = key[i - 1] ?? "", next = key[i + 1] ?? "", after = ipas[i + 1] ?? "", prev2 = key[i - 2] ?? "";
+  const near = (re: RegExp) => key.some((k) => re.test(k));
   const s = SHIFT[w];
-  if (s) return VERB_AFTER.test(prev) || (w === "close" && /^(?:the|your|my|his|her|it|this|that|them|our|up|down|all)$/.test(next)) || (w === "excuse" && next === "me") ? s[1] : s[0];
-  if (w === "read" && /^(?:have|has|had|was|were|been|already|i've|we've|you've|just|ever|never|he|she|widely|well)$/.test(prev)) return "ɹɛd";
-  if (w === "live" && /^(?:music|show|concert|broadcast|stream|streaming|performance|band|tv)$/.test(next)) return "laɪv";
-  if (w === "lives" && /^(?:my|our|their|your|his|her|many|the|of|save|saved|lost|human|people's|daily|own)$/.test(prev)) return "laɪvz";
+  if (s) return VERB_AFTER.test(prev) || (/^(?:|and|then)$/.test(prev) && OBJECT.test(next)) || (w === "close" && (OBJECT.test(next) || /^(?:up|down)$/.test(next))) || (w === "excuse" && next === "me") ? s[1] : s[0];
+  const b = BESIDE[w];
+  if (b) return b[0]?.test(prev) || b[1]?.test(next) ? b[2] : ipa;
+  if (w === "read") {
+    const asked = MODAL.test(prev2); // did you read · will he read
+    if (/^(?:have|has|had|haven't|hasn't|hadn't|was|were|been|being|is|are|already|i've|we've|you've|they've|ever|never|just|well|widely)$/.test(prev)) return "ɹɛd";
+    if (/^(?:have|has|had|haven't|hasn't|hadn't)$/.test(prev2) && /^(?:i|you|he|she|it|we|they|not)$/.test(prev)) return "ɹɛd";
+    if (/^(?:he|she|who)$/.test(prev)) return asked ? ipa : "ɹɛd";
+    return /^(?:i|you|we|they)$/.test(prev) && !asked && near(/^(?:yesterday|ago|last|once|earlier|was|were|had|said|told|wrote)$/) ? "ɹɛd" : ipa;
+  }
+  if (w === "tear") return /^(?:single|one|each|every|last|her|his|my|your|no|shed)$/.test(prev) || (prev === "a" && !/^(?:in|on|at|through)$/.test(next)) ? "tɪɹ" : ipa;
+  if (w === "tears") return /^(?:he|she|it|who|that|which)$/.test(prev) && (OBJECT.test(next) || /^(?:up|down|apart|off|through|easily)$/.test(next)) ? "tɛɹz" : ipa;
+  if (w === "wound") return /^(?:i|he|she|we|they|you|it|and|was|were|is|are)$/.test(prev) && (OBJECT.test(next) || /^(?:up|down|around|through|tightly)$/.test(next)) ? "waʊnd" : ipa;
+  if (w === "bow") return /^ties?$/.test(next) || near(/^(?:arrows?|violin|cello|ribbons?|strings?)$/) ? "boʊ" : ipa;
+  if (w === "polish") return i > 0 && /^P/.test(raw[i]) ? "ˈpoʊlɪʃ" : ipa;
   if (w === "used" && next === "to" && !/^(?:is|be|being)$/.test(prev)) return "jus";
   if (!next) return ipa; // 문장 끝과 홀로 선 말은 힘을 준다
   const vowel = /^[ˈˌ]?[iɪeɛæɑɔoʊuʌəɚa]/.test(after);
@@ -402,7 +442,7 @@ function inContext(w: string, ipa: string, prev: string, next: string, after: st
 /** 이어진 영어 낱말들을 함께 읽는다(빈 글은 영어가 아닌 자리) */
 export function readPhrase(words: string[]): string[] {
   const key = words.map((w) => w.toLowerCase().replace(/’/g, "'").replace(/[^a-z']/g, "")), ipa = words.map((w) => (w ? englishToIpa(w) : ""));
-  return words.map((w, i) => (w && /^[A-Za-z'’]+$/.test(w) ? inContext(key[i], ipa[i], key[i - 1] ?? "", key[i + 1] ?? "", ipa[i + 1] ?? "") : ipa[i]));
+  return words.map((w, i) => (w && /^[A-Za-z'’]+$/.test(w) ? inContext(i, key, words, ipa) : ipa[i]));
 }
 
 export const hasLatin = (s: string) => /[a-zA-Z]/.test(s);

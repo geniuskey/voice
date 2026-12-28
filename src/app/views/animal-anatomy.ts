@@ -128,7 +128,6 @@ export function hairPath(pts: P[], hairs: Hair[]): Path2D {
   }
   return p;
 }
-export const furPath = (pts: P[], o: FurOpt) => hairPath(pts, hairRoots(pts, o));
 /** 털옷 한 벌: 그늘진 밑동 · 바탕 · 밝은 털끝의 세 겹 */
 export interface Fringe { len: number; deep: Hair[]; base: Hair[]; light: Hair[] }
 export function fringeOf(pts: P[], o: FurOpt): Fringe {
@@ -660,8 +659,8 @@ export const DOG_SPEC: Spec = {
     { text: L("코안", "Nasal cavity"), at: [10.9, -1.0], to: [11.6, -4.0] },
     { text: L("혀", "Tongue"), at: "tongue" },
     { text: L("여린입천장", "Soft palate"), at: "velum", to: [9.6, -5.6] },
-    { text: L("후두덮개", "Epiglottis"), at: "epi", to: [7.4, 7.5] },
-    { text: L("성대", "Vocal folds"), at: "source", to: [4.6, 8.8] },
+    { text: L("후두덮개", "Epiglottis"), at: "epi", to: [7.6, 6.9] },
+    { text: L("성대", "Vocal folds"), at: "source", to: [5.0, 8.2] },
     { text: L("기관 · 허파에서", "Trachea · from the lungs"), at: [-1.2, 7.3], to: [1.6, 9.7], align: "left" },
   ],
   scaleCm: 2,
@@ -723,8 +722,8 @@ export const CAT_SPEC: Spec = {
     { text: L("코안", "Nasal cavity"), at: [12.2, -1.0], to: [14.6, -4.6] },
     { text: L("혀", "Tongue"), at: "tongue" },
     { text: L("여린입천장", "Soft palate"), at: "velum", to: [12.6, -7.4] },
-    { text: L("후두덮개", "Epiglottis"), at: "epi", to: [8.0, 8.6] },
-    { text: L("성대 · 그르릉 덩이", "Vocal folds · purr pads"), at: "source", to: [5.0, 10.1] },
+    { text: L("후두덮개", "Epiglottis"), at: "epi", to: [8.8, 8.0] },
+    { text: L("성대 · 그르릉 덩이", "Vocal folds · purr pads"), at: "source", to: [7.0, 9.35] },
     { text: L("기관 · 허파에서", "Trachea · from the lungs"), at: [-0.9, 8.3], to: [1.9, 11.0], align: "left" },
   ],
   scaleCm: 1,
@@ -775,12 +774,12 @@ export const GOAT_SPEC: Spec = {
   lipU: [[9.4, 1.2], [10.6, 1.45], [11.8, 1.6], [13.0, 1.65], [13.8, 1.5]],
   lipL: [[9.4, 1.2, 0], [10.6, 1.5, 0.7], [11.8, 1.66, 1], [13.0, 1.72, 1], [13.75, 1.6, 1]],
   labels: [
-    { text: L("코안", "Nasal cavity"), at: [10.3, -1.2], to: [12.9, -4.6] },
+    { text: L("코안", "Nasal cavity"), at: [9.0, -1.35] },
     { text: L("혀", "Tongue"), at: "tongue" },
     { text: L("뿔 · 속은 이마뼈의 굴", "Horn · hollow frontal bone inside"), at: [3.7, -6.6], to: [8.4, -9.2], align: "left" },
-    { text: L("치판 · 윗앞니가 없어요", "Dental pad · no upper incisors"), at: [13.45, 1.0], to: [11.2, -6.6] },
-    { text: L("후두덮개", "Epiglottis"), at: "epi", to: [7.4, 7.5] },
-    { text: L("성대", "Vocal folds"), at: "source", to: [4.6, 8.8] },
+    { text: L("치판 · 윗앞니가 없어요", "Dental pad · no upper incisors"), at: [13.45, 1.0], to: [12.6, -6.0] },
+    { text: L("후두덮개", "Epiglottis"), at: "epi", to: [7.6, 6.9] },
+    { text: L("성대", "Vocal folds"), at: "source", to: [5.0, 8.2] },
     { text: L("기관 · 허파에서", "Trachea · from the lungs"), at: [-1.2, 7.3], to: [1.6, 9.7], align: "left" },
   ],
   scaleCm: 2,
@@ -1453,7 +1452,7 @@ export const ROOSTER_SPEC: Spec = {
     { text: L("혀", "Tongue"), at: "tongue", to: [9.3, -1.3], align: "left" },
     { text: L("부리", "Beak"), at: [7.0, -3.85], to: [8.7, -5.6], align: "left" },
     { text: L("볏", "Comb"), at: [3.6, -7.0], to: [6.8, -7.9], align: "left" },
-    { text: L("공기주머니", "Air sac"), at: [-7.6, 10.9], to: [-11.4, 13.2], align: "left" },
+    { text: L("공기주머니", "Air sac"), at: [-7.6, 10.9], to: [-9.6, 13.3] },
   ],
   scaleCm: 2,
 };
@@ -2004,7 +2003,7 @@ export const DOLPHIN_SPEC: Spec = {
     { text: L("멜론", "Melon"), at: [5.5, 5.3] },
     { text: L("콧길", "Nasal passage"), at: [0.95, 7.4], to: [3.1, 9.1] },
     { text: L("후두", "Larynx"), at: [0.55, 12.05], to: [3.9, 14.4] },
-    { text: L("기관 · 허파에서", "Trachea · from the lungs"), at: [-3.6, 13.85], to: [-2.3, 16.25], align: "left" },
+    { text: L("기관 · 허파에서", "Trachea · from the lungs"), at: [-3.6, 13.85], to: [3.0, 17.7], align: "left" },
     { text: L("공기주머니", "Air sac"), at: [-0.68, 0.77], lens: true, to: [7.3, -0.75] },
     { text: L("소리 입술", "Phonic lips"), at: "source", to: [14.9, 5.2] },
   ],

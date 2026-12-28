@@ -4,6 +4,7 @@
 import type { Note } from "./planner.ts";
 import type { Seg } from "./phones.ts";
 import { parseText } from "./text.ts";
+import { tidy } from "./tidy.ts";
 import { L } from "../i18n.ts";
 
 export interface Song {
@@ -131,7 +132,9 @@ export const SONGS: Song[] = [
   },
 ];
 
-const NOTE_RE = /^([A-Ga-g])([#b]?)(-?\d)(?::([\d.]+))?$/;
+const NOTE_RE = /^([A-Ga-g])([#b]?)(-?\d)(?::(\d+(?:\.\d*)?|\.\d+))?$/, REST_RE = /^[Rr](?::(\d+(?:\.\d*)?|\.\d+))?$/;
+/** 부를 수 있는 음(C1–C7)과 한 음의 길이(박)의 끝. 벗어나면 잘못 적은 것으로 본다 */
+const MIDI_LOW = 24, MIDI_HIGH = 96, BEATS_MAX = 64;
 const PC: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
 /** "C4 D#4:2 R:0.5 | …" → 음표 목록. 읽지 못한 낱말은 errors에 모은다 */
@@ -139,32 +142,35 @@ export function parseNotes(src: string): { notes: Note[]; errors: string[] } {
   const notes: Note[] = [];
   const errors: string[] = [];
   for (const tok of src.split(/[\s|]+/).filter(Boolean)) {
-    const rest = tok.match(/^[Rr](?::([\d.]+))?$/);
-    if (rest) { notes.push({ midi: null, beats: rest[1] ? +rest[1] : 1 }); continue; }
-    const m = tok.match(NOTE_RE);
-    if (!m) { errors.push(tok); continue; }
-    const midi = 12 * (+m[3] + 1) + PC[m[1].toUpperCase()] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0);
-    notes.push({ midi, beats: m[4] ? +m[4] : 1 });
+    const rest = tok.match(REST_RE), m = rest ? null : tok.match(NOTE_RE);
+    const len = rest?.[1] ?? m?.[4], beats = len === undefined ? 1 : +len;
+    const midi = m ? 12 * (+m[3] + 1) + PC[m[1].toUpperCase()] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) : null;
+    if ((!rest && !m) || !(beats > 0 && beats <= BEATS_MAX) || (midi !== null && (midi < MIDI_LOW || midi > MIDI_HIGH))) { errors.push(tok); continue; }
+    notes.push({ midi, beats });
   }
   return { notes, errors };
 }
 
-/** 가사를 음표 단위로: 한글·가나는 한 글자, '-'는 앞 모음 늘이기, 영어는 음절마다 한 칸 */
+/**
+ * 가사를 음표 단위로: 한글은 한 글자, 가나는 한 박(작은 글자·ん·っ은 앞 글자에 붙고 ー는 따로), '-'는 앞 모음 늘이기.
+ * 영어 낱말은 소리 나는 음절마다 한 칸이고, 낱말은 첫 칸에만 적는다. 숫자와 약자는 부르는 말로 풀어 센다(3월 → 삼·월).
+ */
 export function lyricUnits(src: string): string[] {
   const out: string[] = [];
-  // 가나의 작은 ゃゅょ와 ん은 앞 글자와 한 음절이다
-  for (const m of src.matchAll(/[가-힣]|-|[A-Za-z']+|[぀-ヿ][ゃゅょャュョんン]*/g)) {
-    out.push(m[0]);
-    // 여러 음절인 영어 낱말은 음절마다 음표를 하나씩 쓴다(첫 음표에만 낱말을 적는다)
-    if (/^[A-Za-z]/.test(m[0])) for (let i = 1; i < englishSyllables(m[0]); i++) out.push("");
+  for (const [m] of tidy(src.replace(/-/g, HOLD)).matchAll(UNIT)) {
+    if (m === HOLD) { out.push("-"); continue; }
+    const n = /[A-Za-z]/.test(m) ? syllablesOf(m) : 1;
+    for (let i = 0; i < n; i++) out.push(i ? "" : m.replace(/·/g, ""));
   }
   return out;
 }
+const HOLD = "\uE000"; // 늘임표 '-'가 숫자 앞의 빼기나 이음표로 읽히지 않게 잠시 바꿔 둔다
+const UNIT = /\uE000|[가-힣ㄱ-ㅎ]|['’]*[A-Za-z][A-Za-z'’·]*|ー|[ぁ-ゖァ-ヶ][ゃゅょャュョぁぃぅぇぉァィゥェォんンっッ]*/g;
 
 /** 가사를 음절마다의 음소 묶음으로(lyricUnits의 칸과 같은 순서). '-'는 음절이 아니라 앞 모음을 끄는 표시라 뺀다 */
 export function lyricGroups(lyrics: string): Seg[][] {
   const groups: Seg[][] = [];
-  for (const p of parseText(lyrics.replace(/-/g, " ")).phrases) {
+  for (const p of parseText(lyrics.replace(/-/g, " "), "text", true).phrases) {
     const bySyl = new Map<number, Seg[]>();
     for (const s of p.segs) {
       let g = bySyl.get(s.syl);
@@ -176,7 +182,8 @@ export function lyricGroups(lyrics: string): Seg[][] {
 }
 
 const sylCache = new Map<string, number>();
-function englishSyllables(word: string) {
+/** 낱말 하나가 몇 음절로 소리 나는지 */
+function syllablesOf(word: string) {
   let n = sylCache.get(word);
   if (n === undefined) {
     n = Math.max(1, parseText(word).phrases.reduce((a, p) => a + p.syllables, 0));

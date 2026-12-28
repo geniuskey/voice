@@ -781,8 +781,10 @@ export class TractView {
         }
         return t;
       };
-      const lab = (text: string, at: P, align: CanvasTextAlign = "center", to?: P, yPx?: number) => {
-        const x = X(at[0]), y = yPx ?? Y(at[1]);
+      /** maxX: 글자의 오른쪽 끝이 넘지 않을 자리(px). 넘으면 그만큼 왼쪽으로 당긴다 */
+      const lab = (text: string, at: P, align: CanvasTextAlign = "center", to?: P, yPx?: number, maxX = w - 2) => {
+        const tw = tag(text).w - 8;
+        const x = Math.min(X(at[0]), maxX - (align === "left" ? tw : align === "right" ? 0 : tw / 2)), y = yPx ?? Y(at[1]);
         if (to) {
           g.strokeStyle = halo; g.lineWidth = 3;
           g.beginPath(); g.moveTo(x, y - fs * 0.3); g.lineTo(X(to[0]), Y(to[1])); g.stroke();
@@ -798,7 +800,8 @@ export class TractView {
       const tC = mid(front[Math.round(n * 0.62)], jaw(6.2, 4.4), 0.45);
       lab(L("코안", "Nasal cavity"), [6.4, -3.05]);
       lab(L("경구개", "Hard palate"), [5.6, -1.12]);
-      lab(L("연구개", "Soft palate"), add(mid(vUnder[VN >> 1], vTop[0] ?? vUnder[0]), [-0.2, 0.2]));
+      // 혀 몸통 손잡이가 바로 아래에 있어, 이름은 그 위로 올려 적는다
+      lab(L("연구개", "Soft palate"), add(mid(vUnder[VN >> 1], vTop[0] ?? vUnder[0]), [-0.2, roomy ? 0.2 : -0.4]));
       lab(L("혀", "Tongue"), tC);
       if (!this.spoken.length) lab(L("입술", "Lips"), [Math.max(B[0], F[0]) + 1.0, (B[1] + F[1]) / 2 + 0.15], "left");
       lab(L("인두", "Pharynx"), [-2.4, 4.3], "right", [mid(back[Math.round(n * 0.3)], front[Math.round(n * 0.3)])[0], 4.2]);
@@ -808,9 +811,12 @@ export class TractView {
       if (roomy) lab(L("후두덮개", "Epiglottis"), [5.0, 8.3], "left", epiL[Math.round(mE * 0.6)]);
       else lab(L("후두덮개", "Epiglottis"), [-2.4, 7.0], "right", epiL[Math.round(mE * 0.8)]);
       // 후두를 내리면 기관·식도가 흐려지는 아래쪽으로 가므로 가리키는 점은 보이는 곳에 붙잡아 둔다
-      lab(L("기관", "Trachea"), [4.75, 10.75], "left", [2.2, Math.min(10.6, 10.6 + ly)]);
+      // 이름이 길어(영어) 성대 돋보기에 닿으면, 좁은 화면에서는 다른 이름들처럼 목 뒤쪽에 적고 넓은 화면에서는 조금 당긴다
+      const trachea = L("기관", "Trachea"), edge = X(SCOPE.x) - scopeR - 5;
+      if (!roomy && X(4.75) + tag(trachea).w - 8 > edge) lab(trachea, [-2.4, 8.6], "right", [2.2, Math.min(9.9, 9.9 + ly)]);
+      else lab(trachea, [4.75, 10.75], "left", [2.2, Math.min(10.6, 10.6 + ly)], Math.min(Y(10.75), scopeY + scopeR - 2), edge);
       lab(L("식도", "Esophagus"), [-2.4, 10.1], "right", [0.22, Math.min(10.0, 10.0 + ly)]);
-      lab(L("목뼈", "Spine"), [-1.25, 5.42]);
+      lab(L("목뼈", "Spine"), [-1.25, roomy ? 5.42 : 5.7]);
       if (roomy) lab(L("소뇌", "Cerebellum"), [-5.4, -3.2]);
       lab(L("위에서 본 성대", "Vocal folds from above"), [SCOPE.x, 0], "center", undefined, scopeY + scopeR + fs + 4);
       if (slowNote) {

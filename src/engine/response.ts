@@ -188,15 +188,3 @@ export function findPeaks(freqs: ArrayLike<number>, db: ArrayLike<number>, maxCo
   }
   return peaks;
 }
-
-/** 봉우리 fHz의 −3 dB 대역폭(Hz). 응답 곡선의 봉우리 양옆에서 3 dB 떨어지는 곳 사이의 폭 */
-export function bandwidthAt(freqs: ArrayLike<number>, db: ArrayLike<number>, fHz: number): number {
-  let i = 0;
-  for (let k = 1; k < db.length; k++) if (Math.abs(freqs[k] - fHz) < Math.abs(freqs[i] - fHz)) i = k;
-  const top = db[i] - 3;
-  let lo = i, hi = i;
-  while (lo > 0 && db[lo] > top) lo--;
-  while (hi < db.length - 1 && db[hi] > top) hi++;
-  const edge = (a: number, b: number) => freqs[a] + ((top - db[a]) / (db[b] - db[a] || 1)) * (freqs[b] - freqs[a]);
-  return edge(hi, hi - 1) - edge(lo, lo + 1);
-}

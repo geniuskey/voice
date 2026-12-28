@@ -291,7 +291,6 @@ export class VoiceCore {
     this.creakK = k(0.015);
     this.ampUp = k(0.011);
     this.ampDown = k(0.007);
-    // 콧구멍 방사 부하의 시정수(두 콧구멍 합)
     this.resize();
     this.shapeTract();
     this.d.set(this.dt);

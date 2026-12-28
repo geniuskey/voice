@@ -17,7 +17,7 @@ try { const v = +(sessionStorage.getItem("soom.dpr") ?? 0); if (v >= 1) dprCap =
 const refits: (() => void)[] = [];
 export const deviceDpr = () => Math.min(DPR_STEPS[0], (typeof window !== "undefined" && window.devicePixelRatio) || 1);
 /** 한 단계 낮춘다. 더 낮출 게 없으면(이미 기기 밀도 이하이거나 마지막 단계면) false */
-export function lowerResolution(): boolean {
+function lowerResolution(): boolean {
   const now = Math.min(dprCap, deviceDpr());
   const next = DPR_STEPS.find((d) => d < now - 0.01);
   if (!next) return false;
@@ -26,7 +26,37 @@ export function lowerResolution(): boolean {
   for (const f of refits) f();
   return true;
 }
-export const resolution = () => Math.min(dprCap, deviceDpr());
+const resolution = () => Math.min(dprCap, deviceDpr());
+
+/** 그리는 간격의 아래 끝(ms). 엔진의 분석값은 1초에 31번 오므로, 120 Hz 화면에서는 한 번 걸러 그려도 달라 보이지 않고 전기를 아낀다 */
+const MIN_GAP = 10;
+
+/**
+ * 화면 루프를 돌린다. 프레임 간격의 가운데 값이 24 ms를 넘으면(대략 40 fps 아래) 해상도를 한 단계 낮추고 onLower로 알린다.
+ * 시작 직후 2초와, 다른 탭을 다녀온 뒤의 긴 간격은 세지 않는다
+ */
+export function frameLoop(draw: (now: number, frame: number) => void, onLower: (from: number, to: number, ms: number) => void = () => {}) {
+  let last = 0, frame = 0, since = performance.now() + 2000, dts: number[] = [];
+  const pace = (now: number, dt: number) => {
+    if (now < since || dt > 250) return;
+    dts.push(dt);
+    if (dts.length < 90) return;
+    const mid = dts.sort((a, b) => a - b)[45], from = resolution();
+    dts = [];
+    if (mid <= 24 || !lowerResolution()) return;
+    since = now + 1000;
+    onLower(from, resolution(), Math.round(mid));
+  };
+  const tick = (now: number) => {
+    requestAnimationFrame(tick); // 먼저 부탁해 둔다: 그리다가 오류가 나도 화면이 굳지 않는다
+    const dt = now - last;
+    if (dt < MIN_GAP) return;
+    last = now;
+    pace(now, dt);
+    draw(now, ++frame);
+  };
+  requestAnimationFrame(tick);
+}
 
 export function surface(el: HTMLCanvasElement, onResize?: () => void): Surface {
   const g = el.getContext("2d")!;

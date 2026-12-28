@@ -1,109 +1,16 @@
 // 노래 탭: 음표 + 가사 → 노래. 피아노 롤에 음표·가사·재생 위치를 그린다.
-import { planSong, type Note, type Plan } from "../../speech/planner.ts";
-import { hzToMidi, lyricGroups, lyricUnits, noteName, parseNotes, SONGS } from "../../speech/songs.ts";
+import { planSong, type Note } from "../../speech/planner.ts";
+import { hzToMidi, lyricGroups, lyricUnits, parseNotes, SONGS } from "../../speech/songs.ts";
 import { fitOctave, harmonyLine, HARMONY_NAMES, type HarmonyMode } from "../../speech/harmony.ts";
 import { VOICES, voiceById, voiceEngine, type VoicePreset } from "../../speech/voices.ts";
 import { PLAIN, PLAIN_HINT, PLAIN_NAME, PLAIN_VIBRATO, STYLES, singOptions, styleById, type SingStyle } from "../../speech/styles.ts";
 import type { Keyframe } from "../../engine/core.ts";
 import { track } from "../track.ts";
 import { on, playPlan, playTime, stopPlayback, ui } from "../studio.ts";
-import { alpha, color, surface, FONT, MONO, type Surface } from "../views/canvas.ts";
-import { fillRange } from "../ui.ts";
+import { Roll } from "../views/roll.ts";
+import { fillRange, toast } from "../ui.ts";
 import { L } from "../../i18n.ts";
 import { clip } from "../video.ts";
-
-type RollNote = Note & { t: number; d: number; text: string };
-class Roll {
-  s: Surface;
-  notes: RollNote[] = [];
-  /** 두 번째 목소리의 음표(청록으로 그린다) */
-  second: RollNote[] = [];
-  plan: Plan | null = null;
-  constructor(el: HTMLCanvasElement) { this.s = surface(el); }
-  set(notes: Note[], units: string[], bpm: number, second: Note[] = [], offset = 0) {
-    const beat = 60 / bpm;
-    const lay = (ns: Note[], t: number, text: boolean) => {
-      let u = 0;
-      return ns.map((n) => {
-        const d = n.beats * beat;
-        const r = { ...n, t, d, text: text && n.midi !== null ? units[u++] ?? "" : "" };
-        t += d;
-        return r;
-      });
-    };
-    this.notes = lay(notes, 0.35, true);
-    this.second = lay(second, 0.35 + offset * beat, false);
-  }
-  draw(now: number) {
-    const { g, w, h } = this.s;
-    g.clearRect(0, 0, w, h);
-    const ns = this.notes.filter((n) => n.midi !== null);
-    if (!ns.length) {
-      g.fillStyle = color("--muted");
-      g.font = `500 12.5px ${FONT}`;
-      g.textAlign = "center";
-      g.fillText(L("음표를 적으면 여기에 그려져요. 음치는 없어요", "Write some notes and they show up here. Perfect pitch included"), w / 2, h / 2);
-      return;
-    }
-    const ns2 = this.second.filter((n) => n.midi !== null);
-    const lastOf = (a: RollNote[]) => (a.length ? a[a.length - 1].t + a[a.length - 1].d : 0);
-    const end = Math.max(lastOf(this.notes), lastOf(this.second));
-    const all = [...ns, ...ns2].map((n) => n.midi!);
-    const lo = Math.min(...all) - 2, hi = Math.max(...all) + 2;
-    // 재생 위치가 화면 가운데쯤 오도록 넘긴다
-    const span = Math.min(end + 0.4, 9);
-    const start = now > span * 0.6 ? Math.min(now - span * 0.6, end + 0.4 - span) : 0;
-    const X = (t: number) => ((t - start) / span) * w;
-    const Y = (m: number) => 22 + (1 - (m - lo) / (hi - lo)) * (h - 34);
-    const rowH = Math.max(6, Math.min(14, (h - 34) / (hi - lo)));
-    // 반음 줄(검은 건반 자리는 조금 진하게)과 옥타브 이름
-    for (let m = Math.ceil(lo); m <= hi; m++) {
-      const black = [1, 3, 6, 8, 10].includes(((m % 12) + 12) % 12);
-      if (black) {
-        g.fillStyle = alpha(color("--ink-hex"), 0.035);
-        g.fillRect(0, Y(m) - rowH / 2, w, rowH);
-      }
-      if (m % 12 === 0) {
-        g.strokeStyle = color("--line");
-        g.lineWidth = 1;
-        g.beginPath(); g.moveTo(0, Math.round(Y(m) + rowH / 2) + 0.5); g.lineTo(w, Math.round(Y(m) + rowH / 2) + 0.5); g.stroke();
-        g.fillStyle = color("--faint");
-        g.font = `500 10px ${MONO}`;
-        g.textAlign = "left";
-        g.fillText(noteName(m), 4, Y(m) + rowH / 2 - 3);
-      }
-    }
-    for (const n of ns2) {
-      const x = X(n.t), x2 = X(n.t + n.d);
-      if (x2 < 0 || x > w) continue;
-      const cur = now >= n.t && now < n.t + n.d;
-      g.fillStyle = cur ? color("--nasal") : alpha(color("--nasal-hex"), 0.32);
-      g.beginPath();
-      g.roundRect(x + 1, Y(n.midi!) - rowH / 2 + 2, Math.max(3, x2 - x - 2), rowH - 4, 3);
-      g.fill();
-    }
-    for (const n of ns) {
-      const x = X(n.t), x2 = X(n.t + n.d);
-      if (x2 < 0 || x > w) continue;
-      const cur = now >= n.t && now < n.t + n.d;
-      g.fillStyle = cur ? color("--accent") : alpha(color("--accent-hex"), n.text === "-" ? 0.22 : 0.42);
-      g.beginPath();
-      g.roundRect(x + 1, Y(n.midi!) - rowH / 2, Math.max(3, x2 - x - 2), rowH, 3);
-      g.fill();
-      if (n.text && n.text !== "-") {
-        g.fillStyle = cur ? color("--accent-text") : color("--ink");
-        g.font = `650 12px ${FONT}`;
-        g.textAlign = "left";
-        g.fillText(n.text, x + 3, Y(n.midi!) - rowH / 2 - 4);
-      }
-    }
-    if (now >= 0) {
-      g.strokeStyle = color("--accent");
-      g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(X(now), 0); g.lineTo(X(now), h); g.stroke();
-    }
-  }
-}
 
 let roll: Roll;
 
@@ -143,12 +50,12 @@ export function initSing() {
   for (const v of VOICES) if (v.voicing > 0.5 && !v.animal) duetVoice.append(new Option(v.name, v.id));
   let duet: HarmonyMode = "none";
   try { const d = localStorage.getItem("soom.duet"); if (d && d in HARMONY_NAMES) duet = d as HarmonyMode; } catch {}
-  try { const v = localStorage.getItem("soom.duet.voice"); if (v && VOICES.some((x) => x.id === v)) duetVoice.value = v; } catch {}
+  /** 두 번째 목소리를 사람이 골랐는지. 고르지 않았으면 첫 목소리에 맞춰 바뀐다 */
+  let pickedSecond = false;
+  try { const v = localStorage.getItem("soom.duet.voice"); pickedSecond = [...duetVoice.options].some((o) => o.value === v); if (pickedSecond) duetVoice.value = v!; } catch {}
   const song = () => SONGS.find((x) => x.id === sel.value);
   /** 첫 목소리와 다른, 어울리는 두 번째 목소리(고른 적이 없으면) */
   const defaultSecond = (lead: VoicePreset) => (lead.pitch < 140 ? "female" : lead.id === "child" ? "female" : "male");
-  let pickedSecond = false;
-  try { pickedSecond = !!localStorage.getItem("soom.duet.voice"); } catch {}
   const showDuet = () => {
     const canCanon = !!song()?.canon;
     if (duet === "canon" && !canCanon) duet = "none";
@@ -192,6 +99,7 @@ export function initSing() {
     credit.textContent = s.credit;
     showDuet();
     refresh();
+    roll.home();
   };
   const outs = () => {
     document.getElementById("song-bpm-out")!.textContent = `${bpm.value} BPM`;
@@ -234,6 +142,11 @@ export function initSing() {
   };
   const sing = async (film = false) => {
     const { notes } = build();
+    if (!notes.some((n) => n.midi !== null)) {
+      toast(L("부를 음표를 먼저 적어 주세요. 예: C4 D4 E4:2", "Write some notes to sing first. E.g. C4 D4 E4:2"), "err");
+      notesTa.focus();
+      return;
+    }
     const groups = lyricGroups(lyrTa.value);
     // 두 목소리 모두 같은 창법으로 부른다
     const opts = (v: VoicePreset) => singOptions(v, style, { bpm: +bpm.value, vibrato: +vib.value });
@@ -253,10 +166,12 @@ export function initSing() {
     }
     roll.plan = plan;
     roll.set(lead, lyricUnits(lyrTa.value), +bpm.value, two.line, two.offset);
-    const title = song()?.title ?? "";
+    // 악보나 가사를 고쳐 부르면 곡 제목 대신 부르는 가사를 적는다
+    const s = song(), same = s && notesTa.value.trim() === s.notes.trim() && lyrTa.value.trim() === s.lyrics.trim();
+    const title = same ? s.title : lyrTa.value.replace(/[-|]/g, "").replace(/\s+/g, " ").trim();
     if (two.voice) track("duet", { mode: duet, lead: ui.voice.id, second: two.voice.id, song: sel.value });
     const with2 = two.voice ? ` · ${ui.voice.name} + ${two.voice.name}` : "";
-    await playPlan("song", plan, film ? "video" : rec.checked ? "wav" : false, title ? `♪ ${title}${with2}` : lyrTa.value, second);
+    await playPlan("song", plan, film ? "video" : rec.checked ? "wav" : false, `♪ ${title}${with2}`, second);
   };
   sel.addEventListener("change", load);
   for (const el of [notesTa, lyrTa]) el.addEventListener("input", refresh);
@@ -279,11 +194,9 @@ export function initSing() {
 }
 
 /** 목소리 높이에 맞춰 옥타브를 옮긴다(남성은 한 옥타브 아래로) */
-function transposeFor(pitch: number) {
-  return pitch < 140 ? -12 : pitch < 230 ? 0 : 0;
-}
+const transposeFor = (pitch: number) => (pitch < 140 ? -12 : 0);
 
 export function drawSing() {
   if (!roll) return;
-  roll.draw(ui.play?.kind === "song" ? playTime() : -1);
+  roll.draw(ui.play && ui.play.plan === roll.plan ? playTime() : -1);
 }

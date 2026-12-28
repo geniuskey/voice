@@ -70,10 +70,8 @@ export const WALL = new Rail([
   [1.3, 8.8], [1.05, 7.9], [0.3, 6.8], [0.1, 5.5], [0.0, 4.0], [0.05, 2.6], [0.45, 1.3], [1.3, 0.3],
   [2.5, -0.35], [3.7, -0.65], [5.2, -0.8], [6.5, -0.5], [7.25, 0.15], [7.65, 0.8], [8.4, 1.1], [9.2, 1.3],
 ]);
-export const F_ARY = WALL.nearest(1.05, 7.9); // 모뿔연골 꼭대기
 export const F_HYPO = WALL.nearest(0.3, 6.8); // 인두 뒷벽에 닿는 곳
 export const F_PORT = WALL.nearest(0.45, 1.3); // 코안이 갈라지는 곳
-export const F_VEND = WALL.nearest(0.95, 0.68); // 연구개 몸통이 끝나는 곳
 export const F_HINGE = WALL.nearest(3.7, -0.65); // 경구개 뒤끝(연구개가 매달린 곳)
 export const F_TEETH = WALL.nearest(7.65, 0.8); // 윗앞니 뒤
 export const LIP_X = 0.9; // 모델에서 입술이 시작하는 곳
@@ -558,7 +556,6 @@ function paintNeckMuscle(b: Brush) {
 }
 
 function paintPharynxWall(b: Brush) {
-  const { g } = b;
   const r = rng(404);
   const wall = spline(PHAR_WALL, false, 6);
   // 코인두 천장의 림프 조직(아데노이드)과 머리긴근

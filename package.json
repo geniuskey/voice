@@ -8,11 +8,12 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "check": "tsc --noEmit",
     "test": "node --test scripts/*.test.ts",
     "bench": "node scripts/bench.ts",
     "formants": "node scripts/formants.ts",
     "og": "node scripts/og.ts",
-    "deploy": "npm test && npm run build && wrangler deploy"
+    "deploy": "npm run check && npm test && npm run build && wrangler deploy"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.7",

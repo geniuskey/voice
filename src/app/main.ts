@@ -1,33 +1,32 @@
 // 앱 시작점: 뷰와 탭을 묶고, 화면 루프에서 엔진 상태를 그린다
-import { MAX_NOSE, MAX_SECTIONS, bodyParams, gasOf, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type Params } from "../engine/model.ts";
-import { tractResponse, findPeaks, makeScratch } from "../engine/response.ts";
+import { gasOf } from "../engine/model.ts";
 import { audio } from "./audio.ts";
-import { applyVoice, bodyScale, initVoiceFromStorage, on, playTime, setParams, soundOff, stopPlayback, tickPlayback, ui } from "./studio.ts";
+import { initPower } from "./power.ts";
+import { Resonance, stillSnapshot } from "./shape.ts";
+import { applyVoice, hush, initVoiceFromStorage, on, playTime, setParams, stopPlayback, ui } from "./studio.ts";
 import { TractView, type Snapshot, type Spoken } from "./views/tract.ts";
 import type { Plan } from "../speech/planner.ts";
 import { SpectrumView, SpectrogramView, GlottisView, FMAX } from "./views/scopes.ts";
 import { VowelMap } from "./views/vowelmap.ts";
-import { initPlay, syncSliders, stopSustain, tickRegister } from "./tabs/play.ts";
+import { initPlay, syncSliders, tickRegister } from "./tabs/play.ts";
 import { initSpeak, drawSpeak, speakText } from "./tabs/speak.ts";
 import { initSing, drawSing } from "./tabs/sing.ts";
-import { initLearn } from "./tabs/learn.ts";
+import { initLearn, lessonSeen } from "./tabs/learn.ts";
 import { loadMyVoice, MY_VOICE, VOICES, type VoicePreset } from "../speech/voices.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
-import { initSimFullscreen, isTyping, modKey, toast } from "./ui.ts";
+import { initSimFullscreen, isTyping, modKey, newTabClick, setText, toast } from "./ui.ts";
 import { initTractDrag } from "./tract-drag.ts";
 import { clip } from "./video.ts";
 import { initMicPanel, mic, tickMic } from "./mic.ts";
 import { REF_LENGTH } from "../speech/vowelspace.ts";
 import { initTour } from "./tour.ts";
-import { lowerResolution, resolution } from "./views/canvas.ts";
+import { frameLoop } from "./views/canvas.ts";
 import { track, trackOnce } from "./track.ts";
 import { L } from "../i18n.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-// ─── 소리가 꺼져 있을 때도 화면 값으로 성도를 그린다 ───
-const local = { d: new Float32Array(MAX_SECTIONS), nd: new Float32Array(MAX_NOSE), zeros: new Float32Array(MAX_SECTIONS), glot: new Float32Array(64), larynx: 0 };
 /**
  * 말하기·노래 중에 지금 입 밖으로 나오는 소리와 방금 나온 소리 몇 개.
  * 한국어는 발음된 한글 한 글자씩, 영어·가나는 단어, 글자가 없으면(IPA) 그 음절의 음성 기호.
@@ -71,42 +70,6 @@ function sylSyms(plan: Plan): Map<number, string> {
   return m;
 }
 
-function localSnapshot(p: Params): Snapshot {
-  // 작은 몸은 엔진이 하듯 몸 비율만큼 키워서 셈하고, 길이만 실제 값으로 되돌린다
-  const k = bodyScale(), pe = bodyParams(p, k);
-  const n = sectionsFor(pe.length, 48000, p.gas);
-  const nn = noseSectionsFor(n);
-  tractDiameters(p, n, local.d);
-  noseDiameters(nn, p.velum, local.nd);
-  // 후두 높이는 엔진처럼 천천히 따라간다
-  local.larynx += (larynxTarget(pe) / k - local.larynx) * 0.2;
-  return {
-    n, nn, noseAt: noseJunction(n), diameter: local.d.subarray(0, n), nose: local.nd.subarray(0, nn), pressure: local.zeros, nosePressure: local.zeros,
-    glottis: local.glot, params: p, level: 0, larynx: local.larynx, lengthNow: p.length - local.larynx,
-  };
-}
-
-// ─── 성도 필터 응답(파라미터가 바뀔 때만 다시 계산) ───
-const RESP_N = 320;
-const resp = { freqs: Float64Array.from({ length: RESP_N }, (_, i) => 40 + (i * (FMAX - 40)) / (RESP_N - 1)), db: new Float64Array(RESP_N) };
-const respLow = new Float64Array(RESP_N);
-const scratch = makeScratch();
-let respKey = "";
-let formants: number[] = [];
-function updateResponse(p: Params, n: number, larynx: number) {
-  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.gas, p.ring, larynx].map((v) => v.toFixed(3)).join(",") + n;
-  if (key === respKey) return;
-  respKey = key;
-  // 작은 몸의 울림은 k배 큰 몸의 울림을 k배 높은 자리로 옮긴 것이다
-  const k = bodyScale();
-  if (k === 1) tractResponse(p, n, resp.freqs, resp.db, scratch, larynx);
-  else {
-    for (let i = 0; i < RESP_N; i++) respLow[i] = resp.freqs[i] / k;
-    tractResponse(bodyParams(p, k), n, respLow, resp.db, scratch, larynx * k);
-  }
-  formants = findPeaks(resp.freqs, resp.db, 3, 120);
-}
-
 type TabId = "play" | "speak" | "sing" | "learn";
 
 function initTabs() {
@@ -128,20 +91,25 @@ function initTabs() {
     // 조작판 안쪽 스크롤은 처음으로
     document.querySelector(".panes")?.scrollTo({ top: 0 });
     if (location.hash.slice(1) !== id) history.replaceState(null, "", id === "speak" ? location.pathname + location.search : `#${id}`);
-    if (id !== "play") { stopSustain(); soundOff(true); }
+    // 누르고 있던 연주는 그친다. 말하기와 노래는 다른 탭을 보는 동안에도 이어진다
+    if (id !== "play") hush();
+    if (id === "learn") lessonSeen();
   };
   tabs.forEach((t, i) => {
     t.addEventListener("click", () => { select(t.dataset.tab!); track("tab_open", { tab: t.dataset.tab! }); });
     t.addEventListener("keydown", (e) => {
-      const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (!d) return;
+      const n = tabs.length;
+      const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+      if (to < 0) return;
       e.preventDefault();
-      select(tabs[(i + d + tabs.length) % tabs.length].dataset.tab!, true);
+      select(tabs[to].dataset.tab!, true);
     });
   });
-  const h = location.hash.slice(1);
-  select(tabs.some((t) => t.dataset.tab === h) ? h : "speak");
+  const inHash = () => tabs.find((t) => t.dataset.tab === location.hash.slice(1))?.dataset.tab;
+  select(inHash() ?? "speak");
+  window.addEventListener("hashchange", () => { const id = inHash(); if (id && id !== document.body.dataset.tab) select(id); });
   document.querySelectorAll<HTMLAnchorElement>("a[data-open-tab]").forEach((a) => a.addEventListener("click", (e) => {
+    if (newTabClick(e)) return;
     e.preventDefault();
     select(a.dataset.openTab!);
     $("studio").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -203,33 +171,6 @@ function initGas() {
   set(q === "he" ? 0.7 : q === "sf6" ? -0.7 : 0);
 }
 
-function initPower() {
-  const btn = $<HTMLButtonElement>("power");
-  const label = btn.querySelector(".power-label")!;
-  const status = $("engine-status");
-  const vol = $<HTMLInputElement>("vol");
-  btn.addEventListener("click", async () => {
-    if (audio.running) { stopPlayback(); stopSustain(); soundOff(true); await audio.suspend(); return; }
-    try { await audio.start(); } catch { /* 상태 표시가 알려 준다 */ }
-  });
-  audio.onState((s) => {
-    const on = s === "running";
-    const err = s.startsWith("error");
-    btn.setAttribute("aria-pressed", String(on));
-    btn.classList.toggle("starting", s === "starting");
-    btn.classList.toggle("error", err);
-    label.textContent = on ? L("소리 끄기", "Sound off") : s === "starting" ? L("켜는 중…", "Starting…") : L("소리 켜기", "Sound on");
-    const rate = audio.ctx?.sampleRate ?? 48000;
-    btn.dataset.tip = on ? L(`엔진 실행 중 · ${(rate / 1000).toFixed(1)} kHz · 누르면 꺼져요`, `Engine running · ${(rate / 1000).toFixed(1)} kHz · click to stop`) : L("오디오 엔진 켜기", "Start the audio engine");
-    status.textContent = err
-      ? L(`소리를 켜지 못했어요: ${s.slice(6)}`, `Couldn't start the sound: ${s.slice(6)}`)
-      : on ? L(`엔진 실행 중, ${rate} Hz`, `Engine running, ${rate} Hz`) : s === "suspended" ? L("소리 꺼짐", "Sound off") : "";
-    if (err) toast(L("소리를 켜지 못했어요. 브라우저가 Web Audio를 지원하는지 확인해 주세요.", "Couldn't start the sound. Check that your browser supports Web Audio."), "err", 4200);
-    document.body.classList.toggle("audio-on", on);
-  });
-  vol.addEventListener("input", () => audio.setVolume(+vol.value));
-}
-
 function initViewControls(tract: TractView) {
   const viewBtns = document.querySelectorAll<HTMLButtonElement>("[data-view]");
   viewBtns.forEach((b) => b.addEventListener("click", () => {
@@ -279,13 +220,8 @@ function initShortcuts() {
   window.addEventListener("keydown", (e) => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "?" && !isTyping(e.target)) { e.preventDefault(); open(); return; }
-    if (e.key === "Escape" && !dlg.open && !document.fullscreenElement) {
-      if (ui.play || ui.sounding) {
-        stopPlayback();
-        stopSustain();
-        soundOff(true);
-      }
-    }
+    // 대화 상자와 전체 화면은 Esc로 먼저 닫힌다
+    if (e.key === "Escape" && !document.querySelector("dialog[open]") && !document.fullscreenElement) { stopPlayback(); hush(); }
   });
 }
 
@@ -294,10 +230,6 @@ function initShortcuts() {
  * 여러 탭에서 생기는 일은 여기서 한꺼번에 듣고, 저장·공유처럼 한 곳에서만 생기는 일은 그 자리에서 보낸다.
  */
 function initTracking() {
-  audio.onState((s) => {
-    if (s === "running") trackOnce("sound_on");
-    else if (s.startsWith("error")) trackOnce("sound_error", { reason: s.slice(6, 80) });
-  });
   on.play((p) => {
     if (!p) return;
     const tab = document.body.dataset.tab ?? "";
@@ -330,7 +262,12 @@ export function boot() {
   initViewControls(tract);
   // 영상 녹화: 단면도와 스펙트로그램을 옮겨 그린다. 녹화 중에는 손잡이를 감춘다
   clip.attach($<HTMLCanvasElement>("tract"), $<HTMLCanvasElement>("spectrogram"));
-  clip.onActive = (on) => { tract.handles = !on; document.body.classList.toggle("filming", on); };
+  clip.onActive = (on) => {
+    tract.handles = !on;
+    document.body.classList.toggle("filming", on);
+    // 재생이 끝나기 전에 녹화만 그친 때도 단추를 돌려놓는다
+    if (!on) document.querySelectorAll<HTMLButtonElement>(".btn.filming").forEach((b) => { b.classList.remove("filming"); b.disabled = false; });
+  };
   clip.subtitle = () => [ui.voice.name, ui.params.gas > 0 ? L("헬륨", "Helium") : ui.params.gas < 0 ? L("SF6", "SF₆") : ""].filter(Boolean).join(" · ");
   initMicPanel($<HTMLButtonElement>("mic"), $("mirror"));
   mic.onChange((on) => { if (!on) { vmap.heard = null; syncSliders(ui.params); } else vmap.target = null; });
@@ -378,45 +315,24 @@ export function boot() {
   const ro = {
     pitch: $("ro-pitch"), note: $("ro-note"), f: [$("ro-f1"), $("ro-f2"), $("ro-f3")], len: $("ro-len"), c: $("ro-c"), level: $("ro-level"), load: $("ro-load"),
   };
-  let frame = 0;
   let level = 0;
-  // 그리기가 화면을 못 따라가면(프레임 간격의 가운데 값이 24 ms를 넘으면, 대략 40 fps 아래) 캔버스 해상도를 한 단계 낮춘다.
-  // 시작 직후 2초와 탭을 다녀온 뒤의 긴 간격은 세지 않는다
-  const pace = { last: 0, dts: [] as number[], since: performance.now() + 2000 };
-  const watchPace = (now: number) => {
-    const dt = now - pace.last;
-    pace.last = now;
-    if (now < pace.since || dt > 250) return;
-    pace.dts.push(dt);
-    if (pace.dts.length < 90) return;
-    const mid = pace.dts.sort((a, b) => a - b)[45];
-    pace.dts = [];
-    if (mid > 24) {
-      const from = resolution();
-      if (lowerResolution()) {
-        trackOnce("lower_resolution", { from, to: resolution(), frame_ms: Math.round(mid) });
-        pace.since = now + 1000;
-      }
-    }
-  };
-  const loop = (now: number) => {
-    frame++;
-    watchPace(now);
-    tickPlayback();
+  const res = new Resonance();
+  frameLoop((now, frame) => {
     tickMic(performance.now());
     const live = audio.running && !!audio.last;
-    const snap: Snapshot = live ? (audio.last as Snapshot) : localSnapshot(ui.params);
+    const snap: Snapshot = live ? (audio.last as Snapshot) : stillSnapshot(ui.params);
     const p = snap.params;
     tract.spoken = spokenNow();
     // 영상을 찍는 동안에는 영상에 들어가는 그림을 늘 그린다
     const filming = document.body.classList.contains("filming");
     if (tract.s.visible || filming) tract.draw(snap);
     clip.frame();
-    updateResponse(p, snap.n, Math.round((snap.larynx ?? 0) * 200) / 200);
+    res.update(snap, FMAX);
+    const formants = res.formants;
     const sounding = live && p.breath > 0.02;
     const vib = snap.vibAmp ?? (p.voice > 0.5 && p.tension < 0.96 ? 1 : 0);
-    if (spectrum.s.visible) spectrum.draw(audio.analyser, audio.ctx?.sampleRate ?? 48000, resp, formants, vib > 0.08 ? p.pitch : 0, live);
-    spectro.push(audio.analyser, audio.ctx?.sampleRate ?? 48000, live, spectro.s.visible || filming);
+    if (spectrum.s.visible) spectrum.draw(audio.analyser, audio.sampleRate, res, formants, vib > 0.08 ? p.pitch : 0, live);
+    spectro.push(audio.analyser, audio.sampleRate, live, now, spectro.s.visible || filming);
     if (glottis.s.visible) glottis.draw(snap.glottis, live ? vib : 0, live ? p.breath : 0, live, live && snap.cycles ? { cycles: snap.cycles, strobe: tract.strobe } : undefined);
     // 마이크 거울: 들은 소리와 모델의 울림을 같은 자(기준 길이)로 옮겨 나란히 놓는다
     const heard = mic.on && mic.heard && performance.now() - mic.heardAt < 350 ? mic.heard : null;
@@ -430,21 +346,19 @@ export function boot() {
     level = lv > level ? lv : level * 0.9 + lv * 0.1;
     ro.level.style.transform = `scaleX(${level.toFixed(3)})`;
     if (frame % 3 === 0) {
-      ro.pitch.textContent = `${Math.round(p.pitch)}`;
-      ro.note.textContent = noteName(Math.round(hzToMidi(p.pitch)));
-      // 작은 몸은 울림이 높아 화면의 띠(5 kHz) 안에 셋이 다 들지 않는다
-      ro.f.forEach((el, i) => { el.textContent = formants[i] ? `${Math.round(formants[i])}` : "—"; });
-      ro.len.textContent = (snap.lengthNow ?? p.length).toFixed(1);
-      ro.c.textContent = `${Math.round(gasOf(p.gas).c / 100)}`;
-      ro.load.textContent = audio.load ? `${Math.round(audio.load * 100)}%` : "—";
+      setText(ro.pitch, `${Math.round(p.pitch)}`);
+      setText(ro.note, noteName(Math.round(hzToMidi(p.pitch))));
+      ro.f.forEach((el, i) => setText(el, formants[i] ? `${Math.round(formants[i])}` : "—"));
+      setText(ro.len, (snap.lengthNow ?? p.length).toFixed(1));
+      setText(ro.c, `${Math.round(gasOf(p.gas).c / 100)}`);
+      setText(ro.load, audio.load ? `${Math.round(audio.load * 100)}%` : "—");
       // 말하기·노래 중에는 엔진이 지나가는 값을, 마이크 거울 중에는 화면 값(거울이 맞춘 목표)을 보인다.
       // 거울 중에 엔진 값을 보이면, 재생이 남긴 엔진 값과 화면 값이 다를 때 두 값 사이를 오가며 떤다
       if (ui.play && live) syncSliders(p);
       else if (mic.on) syncSliders(ui.params);
       tickRegister(p, snap.register, sounding && vib > 0.08);
     }
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { stopSustain(); soundOff(true); } });
+  }, (from, to, ms) => trackOnce("lower_resolution", { from, to, frame_ms: ms }));
+  // 화면이 가려지면 떼는 순간을 알 수 없으니 누르고 있던 것은 놓는다. 말하기와 노래는 이어진다
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); });
 }

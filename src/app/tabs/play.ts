@@ -3,9 +3,9 @@ import { DEFAULTS, REG_BACK, TIP_OFF, type ParamKey, type Params } from "../../e
 import { trackOnce } from "../track.ts";
 import { noteName, solfa, hzToMidi } from "../../speech/songs.ts";
 import { heldS, midiHz } from "../../speech/planner.ts";
-import { audio } from "../audio.ts";
-import { bodyScale, bridgeHz, ensureAudio, on, setParams, soundOff, soundOn, ui } from "../studio.ts";
+import { bridgeHz, coverParams, ensureAudio, on, setBreathLevel, setParams, soundOff, soundOn, ui, uncoverParams } from "../studio.ts";
 import type { VowelMap } from "../views/vowelmap.ts";
+import { MidiKeys } from "../midi.ts";
 import { icon, type IconName } from "../icons.ts";
 import { fillRange, isTyping, toast } from "../ui.ts";
 import { L } from "../../i18n.ts";
@@ -19,15 +19,13 @@ interface Ctl {
   step?: number;
   log?: boolean;
   fmt: (v: number) => string;
-  /** 몸 비율 k를 따라 범위가 바뀌는 값: "rate"는 k배(음높이), "size"는 1/k(길이) */
-  body?: "rate" | "size";
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 /** 성구 값 → 지금 몸집에서 두성으로 넘어가는 음 */
 function regLabel(v: number) {
   const hz = bridgeHz(v);
-  if (hz > 1100 * bodyScale()) return L("늘 흉성", "Always chest voice");
+  if (hz > 1100) return L("늘 흉성", "Always chest voice");
   const n = noteName(Math.round(hzToMidi(hz)));
   const at = L(`${n}부터 두성`, `Head voice from ${n}`);
   return Math.abs(v) < 0.005 ? L(`저절로 · ${at}`, `Auto · ${at}`) : at;
@@ -37,7 +35,7 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
     title: L("성대 · 숨", "Vocal folds · breath"),
     icon: "lungs",
     items: [
-      { key: "pitch", name: L("음높이", "Pitch"), hint: L("성대가 1초에 떨리는 횟수", "How many times the vocal folds vibrate per second"), min: 50, max: 1100, log: true, body: "rate", fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
+      { key: "pitch", name: L("음높이", "Pitch"), hint: L("성대가 1초에 떨리는 횟수", "How many times the vocal folds vibrate per second"), min: 50, max: 1100, log: true, fmt: (v) => `${Math.round(v)} Hz · ${noteName(Math.round(hzToMidi(v)))}` },
       { key: "breathLevel", name: L("숨(폐 압력)", "Breath (lung pressure)"), hint: L("세게 내쉴수록 소리가 커져요. 폐활량 걱정은 없어요", "Blow harder, get louder. No lung capacity required"), min: 0.1, max: 1, step: 0.01, fmt: pct },
       { key: "tension", name: L("성대 긴장", "Fold tension"), hint: L("느슨하면 부드럽고, 조이면 밝고 날카로워요. 끝까지 조이면 꽉 붙어 떨림이 멈춰요(된소리·속삭임)", "Loose is soft, tight is bright and edgy. Squeeze all the way and the folds lock shut and stop vibrating (tense consonants, whisper)"), min: 0, max: 1, step: 0.01, fmt: pct },
       { key: "register", name: L("성구(흉성·두성)", "Register (chest · head)"), hint: L("성대가 떠는 방식. 음을 올리면 두껍게 떠는 흉성에서 얇게 늘여 가장자리만 떠는 두성으로 저절로 넘어가요. 오른쪽으로 밀면 더 낮은 음부터 두성, 왼쪽으로 밀면 높은 음까지 흉성으로 버텨요. 긴장을 올리면 단단한 두성, 내리면 숨 섞인 가성", "How the folds vibrate. As pitch rises they flip on their own from thick chest voice (M1) to thin, stretched head voice (M2) where only the edges move. Slide right to flip lower, left to hang on to chest voice higher. More tension gives a firm head voice, less gives a breathy falsetto"), min: -1, max: 1, step: 0.01, fmt: regLabel },
@@ -66,9 +64,9 @@ const GROUPS: { title: string; icon: IconName; items: Ctl[] }[] = [
     items: [
       { key: "tipPos", name: L("협착 위치", "Constriction place"), hint: L("혀끝·혀몸이 막는 곳(성문 0 → 입술 1)", "Where the tongue tip or body closes off (glottis 0 → lips 1)"), min: 0.4, max: 0.97, step: 0.005, fmt: (v) => (v > 0.9 ? L("이", "Teeth") : v > 0.86 ? L("잇몸", "Gum ridge") : v > 0.79 ? L("잇몸 뒤", "Behind gum ridge") : v > 0.7 ? L("센입천장", "Hard palate") : v > 0.6 ? L("여린입천장", "Soft palate") : L("목젖", "Uvula")) },
       { key: "tipDia", name: L("협착 틈", "Constriction gap"), hint: L("0이면 막힘, 오른쪽 끝은 협착 없음", "0 is fully closed, far right is wide open"), min: 0, max: TIP_OFF, step: 0.01, fmt: (v) => (v >= TIP_OFF - 0.01 ? L("없음", "None") : v < 0.04 ? L("막힘", "Closed") : `${v.toFixed(2)} cm`) },
-      { key: "larynx", name: L("후두 높이", "Larynx height"), hint: L("음높이·모음을 따라 저절로 오르내리고, 여기서 더 올리거나 내려요. 내리면 성도가 길어져 소리가 굵고 어두워져요", "Rises and falls on its own with pitch and vowel; this nudges it further. Lower it and the tract gets longer, so the sound gets deeper and darker"), min: -1.5, max: 1.5, step: 0.01, body: "size", fmt: (v) => (Math.abs(v) < 0.005 ? L("저절로", "Auto") : `${v > 0 ? "+" : ""}${v.toFixed(2)} cm`) },
+      { key: "larynx", name: L("후두 높이", "Larynx height"), hint: L("음높이·모음을 따라 저절로 오르내리고, 여기서 더 올리거나 내려요. 내리면 성도가 길어져 소리가 굵고 어두워져요", "Rises and falls on its own with pitch and vowel; this nudges it further. Lower it and the tract gets longer, so the sound gets deeper and darker"), min: -1.5, max: 1.5, step: 0.01, fmt: (v) => (Math.abs(v) < 0.005 ? L("저절로", "Auto") : `${v > 0 ? "+" : ""}${v.toFixed(2)} cm`) },
       { key: "ring", name: L("후두관 조임", "Epilarynx squeeze"), hint: L("성대 바로 위의 좁은 관을 조이고 그 위 목 안은 넓혀요. 후두를 내린 채 조이면 3 kHz 둘레의 울림이 모여 소리가 멀리 가요(성악가 포먼트)", "Squeezes the narrow tube just above the folds and widens the throat above it. Do it with the larynx lowered and the resonances bunch up near 3 kHz, so the voice carries (the singer's formant)"), min: 0, max: 1, step: 0.01, fmt: pct },
-      { key: "length", name: L("체격(성도 길이)", "Body size (tract length)"), hint: L("성대에서 입술까지의 쉬는 길이. 길면 낮고 굵은 울림", "Resting length from vocal folds to lips. Longer means a lower, fuller ring"), min: 9, max: 20, step: 0.1, body: "size", fmt: (v) => `${v.toFixed(1)} cm` },
+      { key: "length", name: L("체격(성도 길이)", "Body size (tract length)"), hint: L("성대에서 입술까지의 쉬는 길이. 길면 낮고 굵은 울림", "Resting length from vocal folds to lips. Longer means a lower, fuller ring"), min: 9, max: 20, step: 0.1, fmt: (v) => `${v.toFixed(1)} cm` },
     ],
   },
 ];
@@ -89,6 +87,7 @@ function defaultFor(key: Ctl["key"]): number {
   return e[key] ?? DEFAULTS[key];
 }
 
+/** active: 손으로 끌고 있는 중(그동안은 엔진을 따라 움직이지 않는다) */
 interface Row { c: Ctl; input: HTMLInputElement; out: HTMLOutputElement; row: HTMLElement; active: boolean }
 const rows: Row[] = [];
 
@@ -101,10 +100,8 @@ function setRow(r: Row, v: number) {
 }
 
 function apply(c: Ctl, v: number) {
-  if (c.key === "breathLevel") {
-    ui.breathLevel = v;
-    if (ui.sounding) setParams({ breath: v }, 0.05);
-  } else setParams({ [c.key]: v } as Partial<Params>, 0.03);
+  if (c.key === "breathLevel") setBreathLevel(v);
+  else setParams({ [c.key]: v } as Partial<Params>, 0.03);
 }
 
 function resetRows(list: Row[]) {
@@ -143,8 +140,7 @@ function buildSliders(root: HTMLElement) {
       mine.push(r);
       setRow(r, c.key === "breathLevel" ? ui.breathLevel : ui.params[c.key]);
       input.addEventListener("pointerdown", () => { r.active = true; });
-      input.addEventListener("pointerup", () => { r.active = false; });
-      input.addEventListener("blur", () => { r.active = false; });
+      for (const end of ["pointerup", "pointercancel", "blur"]) input.addEventListener(end, () => { r.active = false; });
       input.addEventListener("input", () => {
         const v = fromSlider(c, +input.value);
         setRow(r, v);
@@ -168,27 +164,10 @@ function buildSliders(root: HTMLElement) {
   });
 }
 
-/** 몸 비율이 바뀌면(작은 동물의 몸) 음높이와 길이 슬라이더의 범위도 그 몸에 맞춘다 */
-const BODY_RANGE = new Map<Ctl, [number, number, number]>();
-let rangeScale = 1;
-function fitBodyRanges() {
-  const k = bodyScale();
-  if (k === rangeScale) return;
-  rangeScale = k;
-  for (const r of rows) {
-    const c = r.c;
-    if (!c.body) continue;
-    if (!BODY_RANGE.has(c)) BODY_RANGE.set(c, [c.min, c.max, c.step ?? 0.01]);
-    const [min, max, step] = BODY_RANGE.get(c)!, m = c.body === "rate" ? k : 1 / k;
-    c.min = min * m; c.max = max * m; c.step = step * m;
-    if (!c.log) { r.input.min = String(c.min); r.input.max = String(c.max); r.input.step = String(c.step); }
-  }
-}
-
 /** 엔진이 움직이면(말하기·노래 중) 슬라이더도 따라 움직인다 */
 export function syncSliders(p: Params) {
   for (const r of rows) {
-    if (r.active || document.activeElement === r.input) continue;
+    if (r.active) continue;
     const v = r.c.key === "breathLevel" ? ui.breathLevel : p[r.c.key];
     if (r.input.value !== String(toSlider(r.c, v))) setRow(r, v);
   }
@@ -258,52 +237,44 @@ function consButton(c: Cons, where: string) {
   b.innerHTML = `<b>${c.label}</b><small>${c.ipa}</small>`;
   b.setAttribute("aria-label", `${c.label} [${c.ipa}] ${where}`);
   b.dataset.tip = `${where} · ${c.burst ? L("누르면 막고, 떼면 터뜨려요", "Press to close, release to pop") : L("누르는 동안 소리가 바뀌어요", "Changes the sound while held")}`;
-  let saved: Partial<Params> | null = null;
-  const down = async (e: Event) => {
+  // 자세는 누르기 전의 값 위에 덮었다가 걷는다. 입과 성대를 따로 덮어 두어야 따로 걷을 수 있다
+  const folds = `${c.label} 성대`;
+  let held = false, closing = 0;
+  const down = (e: Event) => {
     e.preventDefault();
-    if (saved) return;
-    saved = {};
-    const set = c.hiss ? { ...c.set, ...heldS(ui.params.length * bodyScale()) } : c.set;
-    for (const k of Object.keys(set) as ParamKey[]) saved[k] = ui.params[k];
-    if ("tipDia" in set && saved.tipDia === undefined) saved.tipDia = ui.params.tipDia;
+    if (held) return;
+    held = true;
+    clearTimeout(closing);
     b.classList.add("on");
-    setParams(set, 0.02);
-    if (!ui.sounding) await soundOn();
+    soundOn(c.label);
+    const { voice, ...mouth } = c.hiss ? { ...c.set, ...heldS(ui.params.length) } : c.set;
+    coverParams(c.label, mouth, 0.02);
+    if (voice !== undefined) coverParams(folds, { voice }, 0.02);
   };
   const up = () => {
-    if (!saved) return;
+    if (!held) return;
+    held = false;
     b.classList.remove("on");
-    const back = saved;
-    saved = null;
-    if (c.burst) {
-      // 입이 먼저 터지고 성대는 조금 뒤에 다시 모인다. 벌어져 있던 만큼 숨이 새고(VOT), 거센소리는 더 늦게 모인다
-      const { voice, ...shape } = restoreShape(back);
-      setParams(shape, 0.012);
-      setTimeout(() => setParams({ voice: voice ?? 1 }, c.asp ? 0.09 : 0.06), c.asp ? 40 : 8);
-    } else setParams(restoreShape(back), 0.04);
-    if (!ui.sustain && !pointerHeld) setTimeout(() => soundOff(), c.burst ? 260 : 120);
+    uncoverParams(c.label, c.burst ? 0.012 : 0.04);
+    // 입술 슬라이더가 닫힌 채였으면 열어 준다: 그대로면 터질 틈이 없다
+    if (c.set.lips === 0 && ui.params.lips < 0.05) setParams({ lips: 0.7 }, 0.012);
+    // 터지는 소리는 입이 먼저 열리고 성대는 조금 뒤에 다시 모인다. 벌어져 있던 만큼 숨이 새고(VOT), 거센소리는 더 늦게 모인다
+    if (c.burst) closing = window.setTimeout(() => uncoverParams(folds, c.asp ? 0.09 : 0.06), c.asp ? 40 : 8);
+    else uncoverParams(folds, 0.04);
+    soundOff(c.label, c.burst ? 260 : 120);
   };
-  b.addEventListener("pointerdown", down);
-  b.addEventListener("pointerup", up);
-  b.addEventListener("pointerleave", up);
-  b.addEventListener("pointercancel", up);
+  b.addEventListener("pointerdown", (e) => { if (e.button === 0) down(e); });
+  for (const end of ["pointerup", "pointerleave", "pointercancel", "blur"]) b.addEventListener(end, up);
   b.addEventListener("contextmenu", (e) => e.preventDefault());
   b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { if (!e.repeat) down(e); } });
   b.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") up(); });
   return b;
 }
 
-function restoreShape(saved: Partial<Params>): Partial<Params> {
-  const out: Partial<Params> = { ...saved };
-  if ("tipDia" in saved) out.tipDia = saved.tipDia! < TIP_OFF ? saved.tipDia : TIP_OFF;
-  if ("lips" in saved && saved.lips! < 0.05) out.lips = 0.7;
-  return out;
-}
-
-let pointerHeld = false;
-
 // ─── 건반 ───
+/** 컴퓨터 키보드에서 건반 자리에 놓인 글자들과 그 키의 자리 이름. 자리로 알아보므로 한글 입력 상태에서도 연주된다 */
 const KEYMAP = "awsedftgyhujkolp;'";
+const CODES = [...KEYMAP].map((c) => (c === ";" ? "Semicolon" : c === "'" ? "Quote" : `Key${c.toUpperCase()}`));
 const LOW = 36, HIGH = 84; // 건반이 옮겨 다니는 범위: C2–C6(높은 두성까지)
 const noHover = matchMedia("(hover: none)").matches; // 손가락으로만 치는 기기: 컴퓨터 키 자리는 따로 없다
 let kb = 48; // 컴퓨터 키보드 a가 내는 음. 화면 건반은 이 음이 보이는 자리로 따라간다
@@ -314,18 +285,20 @@ let bend = 0;
 const winBase = () => Math.min(kb, HIGH - 12 * octs);
 const kbMax = () => (noHover ? HIGH - 12 * octs : HIGH - 12);
 
+/** vel: 건반을 친 세기 0..1. 여리게 치면 숨도 여리다 */
 function noteOn(src: string, midi: number, vel = 1) {
+  held.delete(src); // 다시 친 음이 맨 뒤에 와야 그 음이 울린다
   held.set(src, midi);
+  // 숨을 먼저 붙든다: 마이크 거울이 켜져 있었으면 그때 물러나며 음높이를 제자리로 돌려놓는다
+  soundOn("keys", 0.4 + 0.6 * vel);
   setParams({ pitch: midiHz(midi + bend) }, held.size > 1 ? 0.05 : 0.008);
-  if (vel < 1) setParams({ breath: ui.breathLevel * (0.4 + 0.6 * vel) }, 0.03);
-  if (!ui.sounding) soundOn();
   highlight();
 }
 function noteOff(src: string) {
-  held.delete(src);
+  if (!held.delete(src)) return;
   const last = [...held.values()].pop();
   if (last !== undefined) setParams({ pitch: midiHz(last + bend) }, 0.05);
-  else soundOff();
+  else soundOff("keys");
   highlight();
 }
 let pianoEl: HTMLElement | null = null;
@@ -414,7 +387,7 @@ function buildPiano(root: HTMLElement) {
   }).observe(root);
   root.addEventListener("pointerdown", (e) => {
     const k = (e.target as HTMLElement).closest<HTMLElement>("[data-midi]");
-    if (!k) return;
+    if (!k || e.button > 0) return;
     e.preventDefault();
     root.setPointerCapture(e.pointerId);
     noteOn(`p${e.pointerId}`, +k.dataset.midi!);
@@ -444,18 +417,17 @@ function bindComputerKeys() {
   window.addEventListener("keydown", (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || !active()) return;
     if (document.querySelector("dialog[open]")) return;
-    const k = e.key.toLowerCase();
-    if (k === "z" || k === "x") { shiftOctave(k === "z" ? -1 : 1); return; }
-    const i = KEYMAP.indexOf(k);
+    if (e.code === "KeyZ" || e.code === "KeyX") { shiftOctave(e.code === "KeyZ" ? -1 : 1); return; }
+    const i = CODES.indexOf(e.code);
     if (i < 0 || kb + i > HIGH) return;
     e.preventDefault();
-    noteOn(`k${k}`, kb + i);
+    noteOn(e.code, kb + i);
   });
-  window.addEventListener("keyup", (e) => {
-    const k = e.key.toLowerCase();
-    if (held.has(`k${k}`)) noteOff(`k${k}`);
-  });
-  window.addEventListener("blur", () => { for (const s of [...held.keys()]) noteOff(s); });
+  const lift = () => { for (const s of [...held.keys()]) if (!s.startsWith("m")) noteOff(s); };
+  // 맥에서는 ⌘를 누른 채 뗀 키의 keyup이 오지 않는다: ⌘를 뗄 때 모두 뗀 것으로 친다
+  window.addEventListener("keyup", (e) => { if (e.key === "Meta") lift(); else noteOff(e.code); });
+  // 다른 창으로 가면 떼는 순간을 알 수 없다(MIDI 건반의 신호는 그대로 오므로 둔다)
+  window.addEventListener("blur", lift);
   document.getElementById("oct-down")!.addEventListener("click", () => shiftOctave(-1));
   document.getElementById("oct-up")!.addEventListener("click", () => shiftOctave(1));
 }
@@ -475,48 +447,50 @@ export function tickRegister(p: Params, register: number | undefined, voiced: bo
   regEl.classList.toggle("live", voiced);
 }
 
+/** 꽂혀 있는 MIDI 입력마다 하나씩. 두 대를 함께 쳐도 서로의 건반을 떼지 않는다 */
+const midiKeys = new Map<string, MidiKeys>();
 async function connectMidi(btn: HTMLButtonElement, status: HTMLElement) {
   const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
   const label = btn.querySelector("span")!;
   if (!nav.requestMIDIAccess) { status.textContent = L("이 브라우저는 MIDI를 지원하지 않아요", "This browser doesn't support MIDI"); return; }
-  try {
-    status.textContent = L("연결하는 중…", "Connecting…");
-    status.classList.remove("ok");
-    const access = await nav.requestMIDIAccess();
-    await ensureAudio();
-    const bind = () => {
-      let count = 0;
-      access.inputs.forEach((inp) => {
-        count++;
-        inp.onmidimessage = (ev) => {
-          const [st, d1, d2] = ev.data ?? [];
-          const cmd = st & 0xf0;
-          if (cmd === 0x90 && d2 > 0) noteOn(`m${d1}`, d1, d2 / 127);
-          else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) noteOff(`m${d1}`);
-          else if (cmd === 0xe0) {
-            bend = (((d2 << 7) | d1) - 8192) / 8192 * 2;
-            const last = [...held.values()].pop();
-            if (last !== undefined) setParams({ pitch: midiHz(last + bend) }, 0.01);
-          } else if (cmd === 0xb0 && d1 === 1) setParams({ vibrato: (d2 / 127) * 0.8 }, 0.05);
-        };
-      });
-      status.textContent = count ? L(`입력 ${count}개 연결됨`, `${count} input${count > 1 ? "s" : ""} connected`) : L("MIDI 기기를 꽂아 주세요", "Plug in a MIDI device");
-      status.classList.toggle("ok", count > 0);
-      label.textContent = count ? L("MIDI 연결됨", "MIDI connected") : L("다시 찾기", "Look again");
-      if (count) { toast(L(`MIDI 입력 ${count}개를 연결했어요`, `Connected ${count} MIDI input${count > 1 ? "s" : ""}`)); trackOnce("midi_connect", { inputs: count }); }
-    };
-    access.onstatechange = bind;
-    bind();
-  } catch {
+  // 소리는 단추를 누른 지금 켠다: 권한 창에 답하는 사이에 브라우저가 누른 것을 잊으면 켤 수 없다
+  ensureAudio();
+  status.textContent = L("연결하는 중…", "Connecting…");
+  status.classList.remove("ok");
+  let access: MIDIAccess;
+  try { access = await nav.requestMIDIAccess(); } catch {
     status.textContent = L("MIDI 접근이 막혔어요(브라우저 권한을 확인해 주세요)", "MIDI access was blocked (check your browser permissions)");
+    return;
   }
-}
-
-let sustainBox: HTMLInputElement | null = null;
-/** 숨 계속 내쉬기를 끈다(소리 끄기·Esc·탭 이동) */
-export function stopSustain() {
-  ui.sustain = false;
-  if (sustainBox) sustainBox.checked = false;
+  const listen = (inp: MIDIInput) => {
+    const id = inp.id, keys = new MidiKeys({
+      on: (n, vel) => noteOn(`m${id}:${n}`, n, vel),
+      off: (n) => noteOff(`m${id}:${n}`),
+      bend: (st) => {
+        bend = st;
+        const last = [...held.values()].pop();
+        if (last !== undefined) setParams({ pitch: midiHz(last + bend) }, 0.01);
+      },
+      mod: (v) => setParams({ vibrato: v * 0.8 }, 0.05),
+    });
+    midiKeys.set(id, keys);
+    inp.onmidimessage = (ev) => { if (ev.data) keys.feed(ev.data); };
+  };
+  // 꽂거나 뽑을 때마다 불린다(입력을 열 때도). 꽂힌 것이 달라졌을 때만 알린다
+  let before = "";
+  const bind = () => {
+    const live = [...access.inputs.values()].filter((i) => i.state === "connected"), ids = live.map((i) => i.id);
+    for (const [id, keys] of midiKeys) if (!ids.includes(id)) { keys.clear(); midiKeys.delete(id); }
+    for (const inp of live) if (!midiKeys.has(inp.id)) listen(inp);
+    const count = live.length;
+    status.textContent = count ? L(`입력 ${count}개 연결됨`, `${count} input${count > 1 ? "s" : ""} connected`) : L("MIDI 기기를 꽂아 주세요", "Plug in a MIDI device");
+    status.classList.toggle("ok", count > 0);
+    label.textContent = count ? L("MIDI 연결됨", "MIDI connected") : L("다시 찾기", "Look again");
+    if (count && ids.join() !== before) { toast(L(`MIDI 입력 ${count}개를 연결했어요`, `Connected ${count} MIDI input${count > 1 ? "s" : ""}`)); trackOnce("midi_connect", { inputs: count }); }
+    before = ids.join();
+  };
+  access.onstatechange = bind;
+  bind();
 }
 
 export function initPlay(map: VowelMap) {
@@ -529,24 +503,18 @@ export function initPlay(map: VowelMap) {
   renderKeys();
   const midiBtn = document.getElementById("midi") as HTMLButtonElement;
   midiBtn.addEventListener("click", () => connectMidi(midiBtn, document.getElementById("midi-status")!));
-  const sustain = (sustainBox = document.getElementById("sustain") as HTMLInputElement);
-  sustain.addEventListener("change", async () => {
-    ui.sustain = sustain.checked;
-    if (sustain.checked) await soundOn();
-    else soundOff(true);
-  });
+  const sustain = document.getElementById("sustain") as HTMLInputElement;
+  sustain.addEventListener("change", () => { if (sustain.checked) soundOn("sustain"); else soundOff("sustain"); });
+  on.hush(() => { sustain.checked = false; });
   map.onPick = (shape) => {
-    pointerHeld = true;
+    soundOn("map");
     setParams({ ...shape, tipDia: TIP_OFF, velum: 0 }, 0.04);
-    if (!ui.sounding) soundOn();
   };
-  map.onRelease = () => {
-    pointerHeld = false;
-    soundOff();
-  };
+  map.onRelease = (after) => soundOff("map", after);
   const allV = document.getElementById("vowels-all") as HTMLInputElement;
   allV.addEventListener("change", () => { map.showAll = allV.checked; });
-  on.voice(() => { fitBodyRanges(); syncSliders(ui.params); });
+  // 목소리를 바꾸면 기본값도 바뀐다: 값이 그대로인 줄도 '바꿨다'는 표시를 다시 매긴다
+  on.voice(() => { for (const r of rows) setRow(r, r.c.key === "breathLevel" ? ui.breathLevel : ui.params[r.c.key]); });
   // 몸집이나 성구가 바뀌면 두성으로 넘어가는 음도 옮겨 간다: 건반 위 띠와 성구 값의 글을 고친다
   on.params((p) => {
     if (!("length" in p) && !("register" in p)) return;
@@ -554,6 +522,4 @@ export function initPlay(map: VowelMap) {
     const r = rows.find((x) => x.c.key === "register");
     if (r) r.out.textContent = r.c.fmt(ui.params.register);
   });
-  // 소리가 켜져 있는지 화면에 알린다
-  audio.onState((s) => document.body.classList.toggle("audio-on", s === "running"));
 }

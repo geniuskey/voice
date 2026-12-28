@@ -2,7 +2,7 @@
 // 말하기는 음소별 길이·동시조음·억양(한국어 억양구 성조, 영어 강세)을, 노래는 음표 시각에 모음을 맞추고 음과 음을 이어 부른다.
 import type { Keyframe } from "../engine/core.ts";
 import { TIP_OFF, tongueBetween, type Params } from "../engine/model.ts";
-import { FRIC_X, NEUTRAL, PHONES, PLACE_X, RHOTIC, UNRELEASED, baseSymbol, isVoicedSym, isVowelSym, vowelF1, type Manner, type PhoneDef, type Place, type Phrase, type Seg, type VowelShape } from "./phones.ts";
+import { FRIC_X, NEUTRAL, PHONES, PLACE_X, RHOTIC, UNRELEASED, baseSymbol, isVoicedSym, vowelF1, type Manner, type PhoneDef, type Place, type Phrase, type Seg, type VowelShape } from "./phones.ts";
 import { EN_CONS, EN_FRIC, EN_PACE, KO_CODA, KO_CONS, KO_GLIDE, KO_PACE, PAUSE, englishTones, englishVowel, groupEnglish, groupWords, koreanTones, koreanVowel, rnd, seedOf, type Ap } from "./prosody.ts";
 import type { SingStyle } from "./styles.ts";
 
@@ -628,7 +628,7 @@ function emitConsonant(c: Ctx, segs: Seg[], k: number, t: number, env: Env): num
 }
 
 /**
- * 영어의 약한 음절(raw가 NaN)에 높이를 채운다. 약한 음절은 제 목표 없이 이웃 봉우리 사이를 잇는다(Pierrehumbert 1980):
+ * 강세 표시가 있는 음성 기호(IPA)의 약한 음절(raw가 NaN)에 높이를 채운다(영어 글은 prosody.ts의 englishTones). 약한 음절은 제 목표 없이 이웃 봉우리 사이를 잇는다(Pierrehumbert 1980):
  * 첫 봉우리 앞에서는 낮게 시작해 봉우리 쪽으로 오르고, 두 봉우리 사이에서는 조금 처지고, 마지막 봉우리(핵 강세) 뒤로는
  * 내려간다. 바로 붙은 두 강세 음절은 뒤의 것이 덜 솟는다(마지막 봉우리는 그대로): 모든 낱말이 같은 높이로 솟으면 밋밋하다
  */
@@ -651,7 +651,7 @@ function stressContour(raw: number[], L: number, H: number, expr: number) {
   }
 }
 
-/** 음절마다 반음 단위 억양 목표를 정한다(한국어는 prosody.ts). 마지막 음절은 [시작, 끝] 두 값을 갖는다. */
+/** 가나와 음성 기호의 억양: 음절마다 반음 단위 목표를 정한다(한국어·영어 글은 prosody.ts). 마지막 음절은 [시작, 끝] 두 값을 갖는다. */
 function intonation(p: Phrase, expr: number): [number, number][] {
   const n = p.syllables;
   const out: [number, number][] = [];
@@ -663,7 +663,7 @@ function intonation(p: Phrase, expr: number): [number, number][] {
     if (p.lang === "ja") {
       st = info.index === 0 ? L * 0.6 : H * 0.7;
     } else {
-      // 영어: 강세 음절만 봉우리를 갖는다. 약한 음절은 아래에서 봉우리 사이를 잇는다
+      // 강세 음절만 봉우리를 갖는다. 약한 음절은 아래에서 봉우리 사이를 잇는다
       st = info.stress === 2 ? H * 1.3 : info.stress === 1 ? H * 0.5 : NaN;
     }
     raw.push(st);

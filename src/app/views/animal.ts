@@ -820,7 +820,7 @@ export class AnimalView {
     }
 
     // ─── 제 크기로 한 번, 돋보기 속에 키워서 한 번 ───
-    this.nasal(f, b, m, 1);
+    this.nasal(f, b, 1);
     const disc = new Path2D();
     disc.arc(ln.at[0], ln.at[1], ln.r, 0, Math.PI * 2);
     g.save();
@@ -829,7 +829,7 @@ export class AnimalView {
     g.translate(ln.at[0], ln.at[1]);
     g.scale(ln.zoom, ln.zoom);
     g.translate(-ln.focus[0], -ln.focus[1]);
-    const c0 = this.nasal(f, { g, px: b.px / ln.zoom, t: b.t }, m, ln.zoom);
+    const c0 = this.nasal(f, { g, px: b.px / ln.zoom, t: b.t }, ln.zoom);
     g.restore();
     f.anchors.source = lensPoint(ln, c0);
 
@@ -859,7 +859,7 @@ export class AnimalView {
   }
 
   /** 소리 입술에서 숨구멍까지: 공기 길, 그 속의 압력, 떨리는 두 입술. zoom: 돋보기 속이면 그 배율. 소리 나는 자리를 돌려준다 */
-  private nasal(f: Frame, b: Brush, m: Whale, zoom: number): P {
+  private nasal(f: Frame, b: Brush, zoom: number): P {
     const { g } = b, { snap, n, U, N, Lw, Uf, Lf, tone, spec } = f;
     const unit = tubeUnit(spec);
     // 소리 입술 아래(콧길)에 찬 공기의 압력

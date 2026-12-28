@@ -4,7 +4,6 @@
 export type Lang = "ko" | "en";
 
 export const lang: Lang = typeof document !== "undefined" && document.documentElement.lang.startsWith("en") ? "en" : "ko";
-export const isEn = lang === "en";
 
 /** 지금 언어의 문자열 */
 export const L = <T>(ko: T, en: T): T => (lang === "en" ? en : ko);

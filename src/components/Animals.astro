@@ -84,7 +84,7 @@ const ld = {
           <span id="engine-status" class="sr" role="status" aria-live="polite"></span>
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
-        <div class="tb-group">
+        <div class="tb-group animals-wrap">
           <span class="tb-label" id="animals-label">{L("몸", "Body")}</span>
           <div id="animals" class="voices" role="group" aria-labelledby="animals-label">
             {animals.map((a, i) => <button type="button" data-animal={a.id} aria-pressed={i === 0 ? "true" : "false"} data-tip={a.tip}>{a.name}</button>)}

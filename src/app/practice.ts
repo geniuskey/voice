@@ -5,9 +5,10 @@ import { Ladder, RangeFinder, Sustain, hzToMidiF, vibratoOf } from "../listen/pi
 import { noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
 import { mic, micSupported, startMic, stopMic } from "./mic.ts";
-import { on } from "./studio.ts";
+import { on, ui } from "./studio.ts";
 import { progress } from "./progress.ts";
 import { track } from "./track.ts";
+import { setText as set } from "./ui.ts";
 import { L } from "../i18n.ts";
 
 export type PracticeSpec =
@@ -44,12 +45,23 @@ function wire() {
     current.sync();
   });
   on.play((p) => {
-    if (p || !current?.want || mic.on) return;
-    if (document.body.dataset.tab !== "learn" || !current.el.isConnected) { current.want = false; return; }
-    startMic(true);
+    if (p || !current?.want) return;
+    // 시범을 다른 시범으로 바꾼 것일 수도 있으니 조금 기다려 보고 돌아온다
+    setTimeout(() => {
+      const me = current;
+      if (!me?.want || mic.on || ui.play) return;
+      if (document.body.dataset.tab !== "learn" || !me.el.isConnected) { me.want = false; me.sync(); return; }
+      listen(me);
+    }, 80);
   });
   const loop = () => { if (current?.el.isConnected && mic.on) current.tick(); requestAnimationFrame(loop); };
   requestAnimationFrame(loop);
+}
+
+/** 마이크를 켠다. 못 켰으면(권한이 없으면) 연습을 그만둔 것으로 하고, 다른 소리에 밀린 것이면 그 소리가 끝난 뒤 다시 켠다 */
+async function listen(me: Active) {
+  if (!(await startMic(true)) && !ui.play && !mic.on) me.want = false;
+  me.sync();
 }
 
 const HOW: Record<PracticeSpec["kind"], string> = {
@@ -96,19 +108,18 @@ export function mountPractice(host: HTMLElement, spec: PracticeSpec, ctx: Practi
   };
   btn.addEventListener("click", () => {
     if (mic.on) { me.want = false; stopMic(); }
-    else { me.want = true; view.reset(); startMic(true); }
+    else { me.want = true; view.reset(); listen(me); }
   });
   current = me;
   me.sync();
   return () => {
     if (current === me) current = null;
-    if (me.want && mic.on) stopMic();
+    if (me.want) stopMic(); // 권한을 묻는 중이었어도 그만둔다
     me.want = false;
   };
 }
 
 interface View { tick(t: number, f0: number): void; reset(): void }
-const set = (el: HTMLElement, text: string) => { if (el.textContent !== text) el.textContent = text; };
 
 /** 가운데가 맞는 음인 바늘. ±50센트가 양 끝 */
 function tuner(parent: HTMLElement) {
@@ -195,15 +206,16 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
     const big = el.querySelector<HTMLElement>(".pm-big")!, sub = el.querySelector<HTMLElement>(".pm-sub")!, read = el.querySelector<HTMLElement>(".practice-read")!;
     const sus = new Sustain();
     const bestText = () => (best() ? L(`내 기록 ${best().toFixed(1)}초`, `My best ${best().toFixed(1)} s`) : L("기록이 아직 없어요", "No record yet"));
-    let told: object | null = null;
+    let told: object | null = null, hz = 0; // 소리가 잠깐 끊긴 사이에는 방금 들은 음을 그대로 적는다
     sub.textContent = bestText();
     return {
       reset() { sus.reset(); told = null; },
       tick(t, f0) {
         sus.feed(t, f0);
+        if (f0 > 0) hz = f0;
         if (sus.seconds > 0) {
           big.innerHTML = `${sus.seconds.toFixed(1)}<small>${SEC}</small>`;
-          set(sub, `${nameOf(f0 || 1)} · ${sus.seconds > 1 ? L(`흔들림 ±${Math.round(sus.wobble())}센트`, `wobble ±${Math.round(sus.wobble())} cents`) : L("좋아요, 그대로", "Good, keep going")}`);
+          set(sub, `${nameOf(hz)} · ${sus.seconds > 1 ? L(`흔들림 ±${Math.round(sus.wobble())}센트`, `wobble ±${Math.round(sus.wobble())} cents`) : L("좋아요, 그대로", "Good, keep going")}`);
         }
         const f = sus.finished;
         if (f && f !== told) {
@@ -253,34 +265,35 @@ const VIEWS: { [K in PracticeSpec["kind"]]: (el: HTMLElement, spec: Extract<Prac
   vibrato(el, _spec, _ctx, done) {
     el.innerHTML = `<div class="pm"><b class="pm-big">–</b><span class="pm-sub">${L("음을 길게 내면 재기 시작해요", "Hold a note and it starts measuring")}</span></div><p class="practice-read" aria-live="polite"></p>`;
     const big = el.querySelector<HTMLElement>(".pm-big")!, sub = el.querySelector<HTMLElement>(".pm-sub")!, read = el.querySelector<HTMLElement>(".practice-read")!;
-    let track: { t: number; hz: number }[] = [];
-    let lastVoiced = 0, lastCalc = 0, lastKept = -10;
+    let trace: { t: number; hz: number }[] = [];
+    let lastVoiced = 0, lastCalc = 0, kept = false;
+    const fresh = () => { trace = []; kept = false; };
     return {
-      reset() { track = []; },
+      reset: fresh,
       tick(t, f0) {
         if (f0 > 0) {
           // 다른 음으로 옮겨 가면 새로 잰다
-          const prev = track[track.length - 1];
-          if (prev && Math.abs(1200 * Math.log2(f0 / prev.hz)) > 250) track = [];
-          track.push({ t, hz: f0 });
+          const prev = trace[trace.length - 1];
+          if (prev && Math.abs(1200 * Math.log2(f0 / prev.hz)) > 250) fresh();
+          trace.push({ t, hz: f0 });
           lastVoiced = t;
-          while (track.length && t - track[0].t > 2.5) track.shift();
-        } else if (t - lastVoiced > 0.25) track = [];
+          while (trace.length && t - trace[0].t > 2.5) trace.shift();
+        } else if (t - lastVoiced > 0.25) fresh();
         if (t - lastCalc < 0.2) return;
         lastCalc = t;
-        const span = track.length ? t - track[0].t : 0;
-        if (span < 1.2) { if (!track.length) set(sub, L("음을 길게 내면 재기 시작해요", "Hold a note and it starts measuring")); else set(sub, `${nameOf(f0 || track[0].hz)} · ${L("듣는 중…", "listening…")}`); return; }
-        const v = vibratoOf(track);
+        const span = trace.length ? t - trace[0].t : 0;
+        if (span < 1.2) { if (!trace.length) set(sub, L("음을 길게 내면 재기 시작해요", "Hold a note and it starts measuring")); else set(sub, `${nameOf(f0 || trace[0].hz)} · ${L("듣는 중…", "listening…")}`); return; }
+        const v = vibratoOf(trace);
         if (!v) {
           set(big, L("곧은 음", "Straight tone"));
-          set(sub, nameOf(track[track.length - 1].hz));
+          set(sub, nameOf(trace[trace.length - 1].hz));
           set(read, L("떨림이 없는 곧은 음이에요. 곧게 내는 것도 기술이에요. 비브라토는 숨은 그대로 밀면서 목의 힘을 풀 때 나와요.", "A straight tone, no vibrato. Singing straight is a skill too. Vibrato shows up when you keep the breath going and let the throat relax."));
           return;
         }
-        // 한 번 길게 낸 음마다 한 번만 남긴다
-        if (t - lastKept > 3) { lastKept = t; progress.vibrato(v.rate, v.depth); done({ rate: Math.round(v.rate * 10) / 10, depth: Math.round(v.depth) }); }
+        // 한 번 길게 낸 음마다, 2초를 넘겨 잰 값이 믿을 만해졌을 때 한 번만 남긴다
+        if (!kept && span >= 2) { kept = true; progress.vibrato(v.rate, v.depth); done({ rate: Math.round(v.rate * 10) / 10, depth: Math.round(v.depth) }); }
         set(big, `${v.rate.toFixed(1)} Hz`);
-        set(sub, L(`위아래 ±${Math.round(v.depth)}센트 · ${nameOf(track[track.length - 1].hz)}`, `±${Math.round(v.depth)} cents up and down · ${nameOf(track[track.length - 1].hz)}`));
+        set(sub, L(`위아래 ±${Math.round(v.depth)}센트 · ${nameOf(trace[trace.length - 1].hz)}`, `±${Math.round(v.depth)} cents up and down · ${nameOf(trace[trace.length - 1].hz)}`));
         set(read, v.rate < 4.5 ? L("느린 편이에요(와블 쪽). 숨을 조금 더 힘 있게 받쳐 봐요.", "On the slow side (toward a wobble). Give it a bit more breath support.")
           : v.rate > 7 ? L("빠른 편이에요(트레몰로 쪽). 턱과 혀뿌리의 힘을 풀어 봐요.", "On the fast side (toward a tremolo). Relax your jaw and the root of your tongue.")
           : v.depth > 120 ? L("빠르기는 좋은데 폭이 넓어요. 반음 안에서 놀게 해 봐요.", "Good rate, but it's wide. Try to keep it within a semitone.")

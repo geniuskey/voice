@@ -1,7 +1,7 @@
 // 입력 문장을 구(phrase) 단위로 나누고, 단어마다 문자 체계를 보고 한국어·영어·일본어 규칙을 고른다.
-import { applyRules, isHangulSyllable, syllablesToSegs, toHangul, wordToSyllables, type KoSyl, type RuleNote } from "./korean.ts";
+import { applyRules, isHangulSyllable, syllablesToSegs, toHangul, wordToSyllables, type KoSyl, type Rule, type RuleNote } from "./korean.ts";
 import { hasLatin, readPhrase, stressedMonosyllable } from "./english.ts";
-import { hasKana, kanaToIpa } from "./japanese.ts";
+import { hasKana, isKana, kanaToIpa } from "./japanese.ts";
 import { tokenizeIpa, tokensToSegs } from "./ipa.ts";
 import { tidy } from "./tidy.ts";
 import { PHONES, UNRELEASED, baseSymbol, isVowelSym, type Phrase, type Seg } from "./phones.ts";
@@ -10,7 +10,7 @@ export type InputMode = "text" | "ipa";
 
 export interface Parsed {
   phrases: Phrase[];
-  notes: { rule: string; syllable: string }[]; // 적용된 발음 규칙(설명용)
+  notes: { rule: Rule; syllable: string }[]; // 적용된 발음 규칙(설명용)
   skipped: string[]; // 읽지 못한 글자
 }
 
@@ -24,7 +24,8 @@ function endOf(p: string): Phrase["end"] {
   return "";
 }
 
-export function parseText(input: string, mode: InputMode = "text"): Parsed {
+/** sung: 가사로 읽는다(가나의 긴 모음을 박마다 나눈다) */
+export function parseText(input: string, mode: InputMode = "text", sung = false): Parsed {
   const phrases: Phrase[] = [];
   const notes: Parsed["notes"] = [];
   const skipped: string[] = [];
@@ -36,7 +37,7 @@ export function parseText(input: string, mode: InputMode = "text"): Parsed {
       if (phrases.length && end) phrases[phrases.length - 1].end = end;
       continue;
     }
-    phrases.push(mode === "ipa" ? ipaPhrase(body, end, skipped) : textPhrase(body, end, notes, skipped));
+    phrases.push(mode === "ipa" ? ipaPhrase(body, end, skipped) : textPhrase(body, end, notes, skipped, sung));
   }
   return { phrases: phrases.filter((p) => p.segs.length), notes, skipped: [...new Set(skipped)] };
 }
@@ -81,20 +82,20 @@ function englishSounds(segs: Seg[], sylInfo: Phrase["sylInfo"]) {
   });
 }
 
-function textPhrase(body: string, end: Phrase["end"], notes: Parsed["notes"], skipped: string[]): Phrase {
+function textPhrase(body: string, end: Phrase["end"], notes: Parsed["notes"], skipped: string[], sung: boolean): Phrase {
   const words = body.split(/\s+/).filter(Boolean);
   const segs: Seg[] = [];
   const sylInfo: Phrase["sylInfo"] = [];
   const pron: string[] = [];
   let syl = 0;
-  let langs = new Set<string>();
+  const langs = new Set<string>();
   // 연이은 한국어 어절은 함께 규칙을 적용한다(어절 사이 연음·비음화 등)
-  let koRun: { syls: KoSyl[]; words: number[] } = { syls: [], words: [] };
+  let koRun: KoSyl[] = [];
   const flushKo = () => {
-    if (!koRun.syls.length) return;
+    if (!koRun.length) return;
     const ruleNotes: RuleNote[] = [];
-    const pronounced = applyRules(koRun.syls, ruleNotes);
-    for (const n of ruleNotes) notes.push({ rule: n.rule, syllable: koRun.syls[n.at].text + (koRun.syls[n.at + 1]?.text ?? "") });
+    const pronounced = applyRules(koRun, ruleNotes);
+    for (const n of ruleNotes) notes.push({ rule: n.rule, syllable: koRun[n.at].text + (koRun[n.at + 1]?.text ?? "") });
     const { segs: ks, strong } = syllablesToSegs(pronounced, syl);
     segs.push(...ks);
     // 어절 안 위치(억양구 성조 배정용)
@@ -108,23 +109,26 @@ function textPhrase(body: string, end: Phrase["end"], notes: Parsed["notes"], sk
     });
     pron.push(toHangul(pronounced));
     syl += pronounced.length;
-    koRun = { syls: [], words: [] };
+    koRun = [];
     langs.add("ko");
   };
-  // 'iPhone을'처럼 한 어절에 두 글자가 섞이면 글자끼리 나누어 저마다 읽는다(어절 번호는 같다)
-  const chunks = words.flatMap((word, wi) => (hasLatin(word) && [...word].some(isHangulSyllable) ? word.match(/[A-Za-z'’·]+|[^A-Za-z'’·]+/g)! : [word]).map((w) => [w, wi] as const));
+  // 'iPhone을'이나 'Tシャツ'처럼 한 어절에 두 글자가 섞이면 글자끼리 나누어 저마다 읽는다(어절 번호는 같다)
+  const chunks = words.flatMap((word, wi) => (hasLatin(word) && (hasKana(word) || [...word].some(isHangulSyllable)) ? word.match(/[A-Za-z'’·]+|[^A-Za-z'’·]+/g)! : [word]).map((w) => [w, wi] as const));
   const english = readPhrase(chunks.map(([w]) => ((hasLatin(w) || /\d/.test(w)) && !hasKana(w) && ![...w].some(isHangulSyllable) ? w : "")));
   chunks.forEach(([word, wi], ci) => {
     if ([...word].some(isHangulSyllable) || (/^\d+%?$/.test(word) && !hasLatin(body))) {
-      koRun.syls.push(...wordToSyllables(word, wi));
-      koRun.words.push(wi);
+      koRun.push(...wordToSyllables(word, wi));
       for (const ch of word) if (!isHangulSyllable(ch) && !/[\d%]/.test(ch) && !/\p{P}/u.test(ch)) skipped.push(ch);
       return;
     }
     flushKo();
     let ipa = "";
     let en = false;
-    if (hasKana(word)) { ipa = kanaToIpa(word); langs.add("ja"); }
+    if (hasKana(word)) {
+      ipa = kanaToIpa(word, { first: ci === 0, sung });
+      for (const ch of word) if (!isKana(ch) && !/\p{P}/u.test(ch)) skipped.push(ch); // 가나에 섞인 한자
+      langs.add("ja");
+    }
     else if (hasLatin(word) || /\d/.test(word)) { ipa = english[ci]; langs.add("en"); en = true; }
     else { for (const ch of word) if (!/\p{P}/u.test(ch)) skipped.push(ch); return; }
     const { tokens, skipped: sk } = tokenizeIpa(ipa);

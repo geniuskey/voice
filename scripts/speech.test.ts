@@ -1,8 +1,10 @@
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { applyRules, toHangul, wordToSyllables, readNumber } from "../src/speech/korean.ts";
 import { parseText } from "../src/speech/text.ts";
 import { kanaToIpa } from "../src/speech/japanese.ts";
+import { SONGS, lyricGroups, lyricUnits, parseNotes } from "../src/speech/songs.ts";
 
 const pron = (text: string) => {
   const syls = text.split(/\s+/).flatMap((w, i) => wordToSyllables(w, i));
@@ -26,7 +28,7 @@ const same = (cases: [string, string][]) => { for (const [t, want] of cases) ass
 
 test("된소리되기: 관형사형 -ㄹ 뒤, 줄기 받침 ㄴ·ㅁ·ㄼ 뒤, 한자어 ㄹ 뒤, 사이시옷 소리", () => {
   same([["할 것이다", "할 꺼시다"], ["만날 사람", "만날 싸람"], ["앉고", "안꼬"], ["넓게", "널께"], ["맑게 밝고", "말께 발꼬"], ["밟다", "밥따"], ["읽고 읽지", "일꼬 익찌"],
-    ["갈등과 발전", "갈뜽과 발쩐"], ["문법과 한자", "문뻡꽈 한짜"], ["물가가 올랐다", "물까가 올랃따"], ["눈길과 손등", "눈낄과 손뜽"], ["지겨울 수도 있다", "지겨울 쑤도 읻따"]]);
+    ["갈등과 발전", "갈뜽과 발쩐"], ["문법과 한자", "문뻡꽈 한짜"], ["물가가 올랐다", "물까가 올랃따"], ["물가지수", "물까지수"], ["신발을 신고", "신바를 신꼬"], ["경찰에 신고", "경차레 신고"], ["눈길과 손등", "눈낄과 손뜽"], ["지겨울 수도 있다", "지겨울 쑤도 읻따"]]);
 });
 
 test("ㄴ 첨가와 ㄹ의 비음화", () => {
@@ -109,13 +111,85 @@ test("영어: 모음 사이의 약한 t·d는 혀를 튕기고(ɾ), -tton의 t�
   assert.match(sounds("What do you want"), /w ɐ t̚ d/);
 });
 
-test("일본어 가나", () => {
-  assert.equal(kanaToIpa("こんにちは"), "ko.n.ɲi.tɕi.ha");
-  assert.equal(kanaToIpa("きょう"), "kjo.ɯ");
+test("일본어 가나: 조사 は·へ는 わ·え로, 이어지는 모음은 길게, です·ます의 끝은 울리지 않게 읽는다", () => {
+  assert.equal(kanaToIpa("こんにちは"), "ko.n.ɲi.tɕi.wa");
+  assert.equal(kanaToIpa("がっこうへ"), "gaʔ.koː.e");
+  assert.equal(kanaToIpa("はな"), "ha.na", "낱말 첫머리의 は는 그대로다");
   assert.equal(kanaToIpa("さんぽ"), "sa.m.po");
+  assert.equal(kanaToIpa("きょう"), "kjoː");
+  assert.equal(kanaToIpa("きょう", { sung: true }), "kjo.o", "노래할 때는 박마다 나눈다");
+  assert.equal(kanaToIpa("はじめまして"), "ha.dʑi.me.maɕ.te");
 });
 
 test("읽지 못한 글자를 알려 준다", () => {
   const p = parseText("漢字 안녕");
   assert.deepEqual(p.skipped, ["漢", "字"]);
+});
+
+test("일본어 글 속의 숫자는 뒤에 오는 말에 맞춰 읽고, 섞인 한자는 못 읽었다고 알린다", () => {
+  const ja = (t: string) => parseText(t).phrases.map((p) => p.pron).join(" ");
+  assert.equal(ja("4じ"), "/jo.dʑi/");
+  assert.equal(ja("9がつ"), "/kɯ.ga.tsɯ/");
+  assert.equal(ja("300えん"), "/sa.m.bja.kɯ.e.ŋ/");
+  assert.deepEqual(parseText("東京へ いきます").skipped, ["東", "京"]);
+});
+
+test("영어: 글자와 숫자가 붙은 이름과 연대를 말하듯 읽는다", () => {
+  assert.equal(sounds("MP3"), sounds("M P three"));
+  assert.equal(sounds("A4"), "e̝ j f o ɹ");
+  assert.equal(sounds("the 1980s"), sounds("the nineteen eighties"));
+});
+
+test("영어: 읽기가 둘인 낱말은 앞뒤를 보고 고른다", () => {
+  for (const [t, want] of [["Read this book.", "ɹid"], ["I will read it.", "ɹid"], ["Did he read it?", "ɹid"], ["She read the letter.", "ɹɛd"], ["Have you read it?", "ɹɛd"], ["I read it yesterday.", "ɹɛd"],
+    ["The wind is strong.", "wɪnd"], ["Wind the clock.", "waɪnd"], ["The lead singer", "lid"], ["a lead pipe", "lɛd"], ["Tears in heaven", "tɪɹz"], ["He tears the paper.", "tɛɹz"], ["Content is king.", "ˈkɑntɛnt"], ["I am content.", "kənˈtɛnt"],
+    ["separate rooms", "ˈsɛpɹət"], ["Separate them.", "ˈsɛpəˌɹeɪt"], ["my resume", "ˈɹɛzəˌmeɪ"], ["I resume work.", "ɹɪˈzum"], ["a deep wound", "wund"], ["They wound the clock.", "waʊnd"], ["Play the bass.", "beɪs"], ["Record the song.", "ɹɪˈkɔɹd"], ["the live show", "laɪv"], ["I live here.", "lɪv"]])
+    assert.ok(read(t).split(" ").includes(`/${want}/`), `${t} → ${read(t)}`);
+});
+
+test("영어: 흔한 이름과 요즘 말", () => {
+  same([["YouTube", "/ˈjuˌtub/"], ["iPhone", "/ˈaɪˌfoʊn/"], ["ChatGPT", "/ˌtʃætdʒipiˈti/"], ["GitHub", "/ˈɡɪthəb/"], ["McDonald's", "/məkˈdɑnəldz/"], ["Wi-Fi", "/ˈwaɪfaɪ/"], ["Seoul", "/soʊl/"], ["Hyundai", "/ˈhʌnˌdeɪ/"], ["Jennifer", "/ˈdʒɛnəfɚ/"], ["Beethoven", "/ˈbeɪtoʊvən/"], ["mango", "/ˈmæŋɡoʊ/"]]);
+  assert.equal(read("OpenAI makes it"), read("Open A.I. makes it"));
+});
+
+test("영어: 돈·분수·날짜·로마 숫자·단위·주소를 말하듯 푼다", () => {
+  for (const [t, as] of [["It costs $19.99.", "It costs nineteen dollars and ninety nine cents."], ["€20 or £15.50 each", "twenty euros or fifteen pounds and fifty pence each"], ["a $3.5 million deal", "a three point five million dollars deal"],
+    ["2 1/2 cups, 3/4 full", "two and a half cups, three quarters full"], ["24/7 service", "twenty four seven service"], ["on 12/25/2026", "on December twenty fifth, twenty twenty six"], ["World War II and Elizabeth II", "World War two and Elizabeth the second"],
+    ["No. 1 and #1", "number one and number one"], ["It's -5°C.", "It's minus five degrees celsius."], ["1 km at 100 km/h", "one kilometer at one hundred kilometers per hour"], ["Sing F#4 now", "Sing F sharp four now"], ["see voice.example.com now", "see voice dot example dot com now"]])
+    assert.equal(read(t), read(as), t);
+});
+
+test("한국어: 줄표로 이은 두 수는 경기 점수·범위·번호를 갈라 읽는다", () => {
+  same([["3-2로 이겼다", "삼대이로 이겯따"], ["8-10", "팔 십"], ["2-3일 걸려요", "이에서 사밀 걸려요"], ["8-10명", "여덜명에서 열명"], ["1-3번 출구", "이레서 삼번 출구"], ["4-1번 문제", "사 일번 문제"], ["£3와 ¥500", "삼파운드와 오배겐"], ["No.1 가수", "넘버원 가수"]]);
+});
+
+test("일본어: 돈·시각·날짜·단위·약자를 가나로 풀어 읽는다", () => {
+  for (const [t, as] of [["¥500です", "500えんです"], ["10:30です", "じゅうじはんです"], ["9:45です", "くじよんじゅうごふんです"], ["2026/12/20です", "2026ねん12がつはつかです"], ["No. 1です", "ナンバーワンです"], ["1/2です", "にぶんのいちです"],
+    ["AIのこえ", "エーアイのこえ"], ["5kmです", "ごキロです"], ["-5どです", "マイナスごどです"], ["3-2でかちました", "さんたいにでかちました"]]) {
+    assert.equal(read(t), read(as), t);
+    assert.deepEqual(parseText(t).skipped, [], t);
+  }
+});
+
+test("숫자만 적은 글은 화면의 말로 읽는다", () => {
+  const run = (page: string) => spawnSync(process.execPath, ["--no-warnings", "--input-type=module", "-e", `globalThis.document = { documentElement: { lang: "${page}" } };
+    const { parseText } = await import("${new URL("../src/speech/text.ts", import.meta.url)}"); process.stdout.write(parseText("$1").phrases[0].pron);`], { encoding: "utf8" }).stdout;
+  assert.equal(run("ko"), "일딸러");
+  assert.equal(run("en"), "/wʌn/ /ˈdɑlɚ/");
+});
+
+// ─── 악보와 가사 ───
+test("음표: 길이를 잘못 적거나 부를 수 없는 음은 읽지 못한 것으로 알린다", () => {
+  assert.deepEqual(parseNotes("C4 D#4:2 | Bb3:.5 R:1.5").notes, [{ midi: 60, beats: 1 }, { midi: 63, beats: 2 }, { midi: 58, beats: 0.5 }, { midi: null, beats: 1.5 }]);
+  const bad = ["C4:1.2.3", "C4:.", "C4:0", "R:0", "C9", "C0", "C4:999", "H4"];
+  assert.deepEqual(parseNotes(bad.join(" ")), { notes: [], errors: bad });
+});
+
+test("가사: 음표에 붙는 칸 수는 실제로 소리 나는 음절 수와 늘 같다", () => {
+  assert.deepEqual(lyricUnits("3월-에 TV"), ["삼", "월", "-", "에", "티", "비"]);
+  assert.deepEqual(lyricUnits("happy day"), ["happy", "", "day"]);
+  assert.deepEqual(lyricUnits("がっこう スーパー"), ["がっ", "こ", "う", "ス", "ー", "パ", "ー"]);
+  for (const t of [...SONGS.map((s) => s.lyrics), "2026년에 100%", "LG SNS W", "가-나-3-4", "ㅋㅋ 안녕", "3 blind mice", "MP3 player", "H2O is water", "'quoted words' and ' more", "our fire is higher than every flower", "iPhone을 샀어", "Tシャツ", "ジョン・スミス", "4じに ファンと", "そら-は"]) {
+    assert.equal(lyricUnits(t).filter((x) => x !== "-").length, lyricGroups(t).length, t.slice(0, 40));
+  }
 });

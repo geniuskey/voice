@@ -37,6 +37,12 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
   <article class="article">
     <p class="eyebrow"><span class="dot" aria-hidden="true"></span>{L("원리와 참고 문헌", "How it works, with references")}</p>
     <h1>{headline}</h1>
+    <nav class="toc-m" aria-label={L("이 페이지의 차례", "On this page")}>
+      <details>
+        <summary>{L("차례", "Contents")}<Icon name="chevronDown" size={18} class="chev" /></summary>
+        <ol>{toc.map(([id, name]) => <li><a href={`#${id}`}>{name}</a></li>)}</ol>
+      </details>
+    </nav>
     {lang === "ko" ? (<>
     <p class="intro">숨은 <b>음원–필터 이론</b>을 그대로 시뮬레이션해요. 성대가 만든 공기 흐름(음원)이 성도라는 관(필터)을 지나며 모양이 바뀌고, 입술과 콧구멍에서 소리로 퍼져 나가요. 녹음한 소리를 이어 붙이는 대신, 이 과정을 1초에 9만 6천 번 계산해요.</p>
 
@@ -138,11 +144,13 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
         <tr><td>숫자·단위·약자</td><td>2026년 → 이천이십육년, 사과 3개 → 사과 세 개, 5 kg → 오 킬로그램, KBS → 케이비에스</td></tr>
       </tbody>
     </table>
-    <p>글자 모양만으로는 알 수 없는 된소리와 ㄴ 첨가는 어미의 꼴과 낱말 목록을 보고 정해요. 그래도 뜻을 알아야 갈리는 말(신발을 신고[신꼬] / 경찰에 신고[신고])은 틀릴 수 있어요.</p>
+    <p>글자 모양만으로는 알 수 없는 된소리와 ㄴ 첨가는 어미의 꼴과 낱말 목록을 보고 정해요. 그래도 뜻을 알아야 갈리는 말(잠자리가 바뀌다[잠짜리] / 잠자리가 날다[잠자리])은 틀릴 수 있어요.</p>
     <p>발음된 음절은 음성 기호로 바뀌고, 유성음 사이의 예사소리는 유성음이 돼요(반가워 → [paŋgawʌ]의 g). ㅅ은 ㅣ·반모음 j 앞에서 [ɕ]가 돼요.</p>
     <h3>영어</h3>
-    <p>영어는 철자만 보고는 읽을 수 없는 말이 많아서, 자주 쓰는 낱말 가운데 규칙이 틀리는 것만 <a href="https://github.com/cmusphinx/cmudict">CMU 발음 사전</a>에서 골라 담았어요. 나머지는 어미와 합친 말을 떼어 내고 철자 규칙으로 읽어요. 문장 속에서 약해지는 말(of, and, to)과 뜻에 따라 읽기가 갈리는 말(close, read)도 앞뒤를 보고 정해요.</p>
+    <p>영어는 철자만 보고는 읽을 수 없는 말이 많아서, 자주 쓰는 낱말과 이름 가운데 규칙이 틀리는 것만 <a href="https://github.com/cmusphinx/cmudict">CMU 발음 사전</a>에서 골라 담았어요. 나머지는 어미와 합친 말을 떼어 내고 철자 규칙으로 읽어요. 문장 속에서 약해지는 말(of, and, to)과 뜻에 따라 읽기가 갈리는 말(close, read, wind)도 앞뒤를 보고 정해요. $19.99, 1/2, World War II 같은 수도 말하듯 풀어 읽어요.</p>
     <p>미국 영어의 소리 변화도 따라 해요. 모음 사이의 약한 t·d는 혀를 튕기고(water), 다른 자음 앞의 t·k·p는 터뜨리지 않고, button의 t는 성대로 막아요. r은 혀끝을 말아 올려 셋째 공명을 둘째 공명 가까이까지 끌어내리는데, car·more처럼 모음 뒤에 오면 모음 가운데서부터 물들어요.</p>
+    <h3>일본어</h3>
+    <p>일본어는 가나로 읽어요. 조사 は·へ는 [wa]·[e]로 바꾸고, おう·えい처럼 이어지는 모음은 길게 하나로 읽고, です·ます 끝의 모음은 울리지 않아요. ん은 뒤에 오는 소리에 맞춰 ㅁ·ㄴ·ㅇ 사이를 옮겨 다녀요. 높낮이 악센트는 낱말마다 외워야 하는 것이라, 처음만 낮고 뒤는 높은 흔한 꼴 하나로 어림해요. 한자는 읽지 못해요.</p>
     <h3>시간과 동시조음</h3>
     <p>음소마다 길이와 조음 목표를 정하고, 목표 사이는 부드러운 곡선으로 넘어가요. 혀 몸통은 무거워서 소리마다 멈춰 서지 않아요. 모음에서 모음으로 이어 흐르고, 자음은 그 위에 얹혀요(Öhman 1966). 그래서 '다'의 모음은 혀끝에 끌려 '바'의 모음보다 높은 F2에서 시작해요. 모음이 짧으면 혀가 제자리까지 다 가지 못해요(Lindblom 1963). 연구개는 비음보다 60 ms쯤 먼저 열리고 비음이 끝난 뒤에도 천천히 닫혀서, 앞뒤 모음이 콧소리를 띠어요. 노래할 때는 음절마다 자리를 잡고, 자음을 막는 동안 혀 몸통이 다음 모음 자리로 미리 가요.</p>
     <p>우리말 소리의 길이는 공개 낭독 자료(Zeroth-Korean, FLEURS)의 500여 문장을 음소마다 갈라 잰 평균에서 출발해 손으로 다듬었어요. 가져온 것은 숫자뿐이고, 녹음된 소리는 쓰지 않아요. 영어는 FLEURS의 미국 영어 녹음 377문장으로 같은 일을 했고, 모음의 길이는 Klatt(1979)의 규칙처럼 자리·강세·뒤 자음에 따라 줄고 늘어요.</p>
@@ -283,11 +291,13 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
         <tr><td><b>Numbers, units and acronyms</b>: Sino-Korean or native numerals, whichever goes with the counter, and letters by their Korean names</td><td>2026년 → 이천이십육년 "the year 2026", 사과 3개 → 사과 세 개 "three apples", KBS → 케이비에스</td></tr>
       </tbody>
     </table>
-    <p>Tensing and ㄴ insertion that the letters alone can't predict come from the form of the ending and from a word list. Words that only meaning can settle (신고 is [신꼬] "wearing" but [신고] "a report") can still come out wrong.</p>
+    <p>Tensing and ㄴ insertion that the letters alone can't predict come from the form of the ending and from a word list. Words that only meaning can settle (잠자리 is [잠짜리] "a place to sleep" but [잠자리] "a dragonfly") can still come out wrong.</p>
     <p>The pronounced syllables then become phonetic symbols, and lax stops between voiced sounds become voiced (the g in 반가워 → [paŋgawʌ] "nice to see you"). ㅅ [s] becomes [ɕ] before ㅣ [i] and the glide j.</p>
     <h3>English</h3>
-    <p>English spelling hides a lot, so the common words that the spelling rules get wrong are looked up in a table drawn from the <a href="https://github.com/cmusphinx/cmudict">CMU Pronouncing Dictionary</a>. Everything else is taken apart into endings and compounds and read by rule. Words that go weak in a sentence (of, and, to) and words whose reading depends on meaning (close, read) are settled by their neighbors.</p>
+    <p>English spelling hides a lot, so the common words and names that the spelling rules get wrong are looked up in a table drawn from the <a href="https://github.com/cmusphinx/cmudict">CMU Pronouncing Dictionary</a>. Everything else is taken apart into endings and compounds and read by rule. Words that go weak in a sentence (of, and, to) and words whose reading depends on meaning (close, read, wind) are settled by their neighbors. Numbers such as $19.99, 1/2 and World War II are spelled out the way people say them.</p>
     <p>The sound changes of American English are in there too. A weak t or d between vowels is a flap (water), t, k and p are left unreleased before another consonant, and the t in button is made with the vocal folds. For r the tongue tip curls up and pulls the third resonance down close to the second, and after a vowel, as in car and more, the color sets in halfway through the vowel.</p>
+    <h3>Japanese</h3>
+    <p>Japanese is read from kana. The particles は and へ become [wa] and [e], vowel runs such as おう and えい merge into one long vowel, and the last vowel of です and ます goes silent. ん shifts between m, n and ng to match the sound after it. Pitch accent has to be learned word by word, so every word gets one common shape instead: low at the start, high after that. Kanji can't be read.</p>
     <h3>Timing and coarticulation</h3>
     <p>Each phoneme gets a duration and an articulatory target, and the movement from one target to the next follows a smooth curve. The tongue body is heavy and doesn't stop for every sound. It flows from vowel to vowel, and the consonants ride on top (Öhman 1966). That's why the vowel in 다 [ta], dragged along by the tongue tip, starts from a higher F2 than the vowel in 바 [pa]. When a vowel is short, the tongue doesn't make it all the way to its target (Lindblom 1963). The soft palate opens about 60 ms before a nasal and closes slowly after it, so the vowels on both sides turn a little nasal. In singing, the tongue settles into place for each syllable instead, and moves ahead to the next vowel while a consonant holds its closure.</p>
     <p>The durations of Korean sounds started from averages measured phoneme by phoneme over some 500 sentences of public read speech (Zeroth-Korean and FLEURS), then were adjusted by hand. Only numbers were taken from them; no recorded sound is used. The same was done for English with 377 American English sentences from FLEURS, and its vowels shrink and stretch with position, stress and the consonant that follows, in the style of Klatt's (1979) rules.</p>
@@ -297,7 +307,7 @@ const article = { "@type": "TechArticle", headline, inLanguage: lang, author: { 
     <p>The tune is a set of <b>targets</b>, one per syllable. Pitch never jumps to a target. It always sets off from the previous one and arrives late in the syllable (about 65% into the vowel), following target approximation (Xu 2005). Pitch that sits flat on every syllable and then jumps sounds robotic. Target heights are also scattered a little from syllable to syllable, so the tune never repeats exactly.</p>
 
     <h2 id="gas">6. Changing the gas — helium and SF6</h2>
-    <p>"Gas inhaled" in the toolbar isn't a sound effect. It changes the <b>speed of sound</b> and the <b>density</b> of the gas filling the vocal tract and solves the same equations again. The molar mass M and heat capacity ratio γ of the mixture come from the mole fractions; the speed of sound is c = √(γRT/M), and the density is proportional to M. With 70% helium, sound speeds up from 350 to about 586 m/s; with 70% SF6 it slows down to about 160 m/s.</p>
+    <p>"Gas" in the toolbar isn't a sound effect. It changes the <b>speed of sound</b> and the <b>density</b> of the gas filling the vocal tract and solves the same equations again. The molar mass M and heat capacity ratio γ of the mixture come from the mole fractions; the speed of sound is c = √(γRT/M), and the density is proportional to M. With 70% helium, sound speeds up from 350 to about 586 m/s; with 70% SF6 it slows down to about 160 m/s.</p>
     <p>Since a wave in the waveguide moves one section per step, changing the speed of sound changes how many sections a tract of the same length needs (an adult man's 17.2 cm: 47 sections in air, 28 in helium, 103 in SF6). The characteristic impedance ρc/A, the jet loss ½ρU²/A² at the glottis and constrictions, the Reynolds number, the time constants of the radiation impedance, and the mass and stiffness of the sinus resonators are all computed with the new gas's values. How fast the vocal folds vibrate is decided by their tissue, so that is left alone.</p>
     <p>So the same thing happens as in real life. <b>The pitch stays put</b> and only the formants move. A helium voice sounds "high" not because the note went up but because the resonances did. And while F2 and F3 rise by the ratio of sound speeds (about 1.67 times), <b>F1 rises less</b>. Low-frequency resonance is held down by the mass of the yielding walls, and the walls don't change when the gas does (Fant &amp; Lindqvist 1968). At the same pressure a lighter gas flows faster, so a little more air passes through the glottis as well.</p>
 

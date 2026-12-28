@@ -8,8 +8,8 @@ import { Mirror, type Mirrored } from "../listen/mirror.ts";
 import { profileMoved, VoiceProfiler, type VoiceProfile } from "../listen/profile.ts";
 import { MY_VOICE, setMyVoice, VOICES } from "../speech/voices.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
-import { audio } from "./audio.ts";
-import { applyVoice, ensureAudio, on, setParams, soundOff, stopPlayback, ui } from "./studio.ts";
+import { audio, audioSession } from "./audio.ts";
+import { applyVoice, ensureAudio, hush, on, setParams, stopPlayback, ui } from "./studio.ts";
 import { toast } from "./ui.ts";
 import { L } from "../i18n.ts";
 
@@ -34,6 +34,8 @@ interface State {
 
 let st: State | null = null;
 let starting = false;
+/** 켜기를 기다리는 사이에(권한 창이 떠 있는 동안) 그만두면 오른다 */
+let asked = 0;
 /** 꺼진 까닭: 사람이 껐거나("user"), 엔진이 소리를 내려고 물러났거나("sound") */
 export type MicStop = "user" | "sound";
 const listeners: ((on: boolean, why: MicStop) => void)[] = [];
@@ -54,27 +56,38 @@ export const mic = {
 
 export const micSupported = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 
-export async function startMic(quiet = false) {
-  if (st || starting) return;
+/** 마이크를 켠다. 켜졌으면 true. 권한이 없거나, 기다리는 사이에 그만두었거나 엔진이 소리를 내고 있으면 false */
+export async function startMic(quiet = false): Promise<boolean> {
+  if (st || starting) return st !== null;
   starting = true;
+  const mine = ++asked;
   mic.quiet = quiet;
   try {
     stopPlayback();
-    soundOff(true);
-    if (!(await ensureAudio()) || !audio.ctx) return;
+    hush();
+    if (!(await ensureAudio()) || !audio.ctx) return false;
     let stream: MediaStream;
     try {
+      audioSession("auto");
       // 통화용 보정(울림 제거·잡음 억제·자동 음량)은 포먼트를 뭉개므로 끈다
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     } catch (err) {
       const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
       toast(denied ? L("마이크를 쓸 수 없어요. 주소창의 마이크 권한을 허용해 주세요", "Can't use the microphone. Allow mic access from the address bar") : L("마이크를 찾지 못했어요", "No microphone found"), "err", 4200);
-      return;
+      return false;
     }
-    // 거울은 사람의 입을 비춘다: 동물의 몸이었으면 사람으로 돌아온다
-    if (ui.voice.animal) applyVoice(VOICES[0]);
+    const close = () => stream.getTracks().forEach((t) => t.stop());
+    // 권한 창이 떠 있는 사이에 강의를 넘겼거나 다른 소리를 틀었다
+    if (mine !== asked || ui.play || ui.sounding) { close(); return false; }
     const ctx = audio.ctx;
-    const src = ctx.createMediaStreamSource(stream);
+    let src: MediaStreamAudioSourceNode;
+    try { src = ctx.createMediaStreamSource(stream); }
+    catch {
+      // 파이어폭스는 엔진(48 kHz)과 표본 속도가 다른 마이크를 이어 주지 않는다
+      close();
+      toast(L("이 브라우저가 마이크를 엔진에 잇지 못했어요. 크롬이나 사파리에서 해 보세요", "This browser couldn't connect the microphone to the engine. Try Chrome or Safari"), "err", 4200);
+      return false;
+    }
     const an = ctx.createAnalyser();
     an.fftSize = 4096;
     an.smoothingTimeConstant = 0;
@@ -93,26 +106,28 @@ export async function startMic(quiet = false) {
     // 권한 창이 뜬 사이에 누가 마이크를 뽑았거나 권한을 거두면 끈다
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stopMic());
     for (const f of listeners) f(true, "user");
+    return true;
   } finally {
     starting = false;
+    if (!st) audioSession("playback");
   }
 }
 
-export function stopMic(restore = true, why: MicStop = "user") {
+export function stopMic(why: MicStop = "user") {
+  if (why === "user") asked++;
   if (!st) return;
   const s = st;
   st = null;
   s.src.disconnect();
   s.stream.getTracks().forEach((t) => t.stop());
+  audioSession("playback");
   mic.heard = null;
   mic.level = 0;
   mic.pitch = 0;
-  if (restore) {
-    // 내 목소리로 맞춰 둔 채면 그 몸집과 평소 음높이로, 아니면 켜기 전으로 돌아간다
-    const my = s.mine && ui.voice.id === MY_VOICE ? s.mine : null;
-    setParams({ length: my ? my.length : s.before.length, pitch: my ? my.pitch : s.before.pitch }, 0.1);
-    if (s.before.gas) setParams({ gas: s.before.gas }, 0);
-  }
+  // 내 목소리로 맞춰 둔 채면 그 몸집과 평소 음높이로, 아니면 켜기 전으로 돌아간다
+  const my = s.mine && ui.voice.id === MY_VOICE ? s.mine : null;
+  setParams({ length: my ? my.length : s.before.length, pitch: my ? my.pitch : s.before.pitch }, 0.1);
+  if (s.before.gas) setParams({ gas: s.before.gas }, 0);
   for (const f of listeners) f(false, why);
 }
 
@@ -176,13 +191,9 @@ export function initMicPanel(btn: HTMLButtonElement, panel: HTMLElement) {
     if (on && !mic.quiet) toast(L("듣고 있어요. 아— 이— 우— 하고 길게 내 보세요", "Listening. Hold a long ahh, eee, ooo"));
   });
   // 엔진이 소리를 내면 마이크가 그 소리를 듣게 되니 물러난다
-  on.sound(() => stopMic(true, "sound"));
+  on.sound(() => stopMic("sound"));
   // 듣는 중에 사람이 다른 목소리를 고르면 내 목소리로 되돌려 놓지 않는다(잰 값은 '내 목소리' 단추에 남는다)
-  on.voice((v) => {
-    // 동물의 몸을 고르면 거울은 끈다: 거울이 재는 것은 사람의 성도다
-    if (st && v.animal) stopMic(false);
-    if (st) st.follow = v.id === MY_VOICE;
-  });
+  on.voice((v) => { if (st) st.follow = v.id === MY_VOICE; });
   document.addEventListener("visibilitychange", () => { if (document.hidden) stopMic(); });
   let shown = "";
   setInterval(() => {

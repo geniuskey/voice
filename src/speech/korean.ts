@@ -263,13 +263,16 @@ const LETTER_LINK: Record<string, string> = { 귿: "ㅅ", 읒: "ㅅ", 읓: "ㅅ"
 const NOUN_UI = /^(?:(?:주|회|강|의|정|동|합|논|문|건|거|유|편|결|항|창|호|성|예|열|고|악|모|협|심|토|제|발|질|상|하|신|본|임|여|명|함|이|탈|조|수|사|불|선|혐)의|부주의|무성의|불가사의|인상착의|[가-힣]{2,}주의|(?:정상|대책|국무|전체|화상|임원|긴급|학술|국제|실무|장관|연석|비상|간부|편집|기획|가족)회의|(?:사전|노사)[합협]의|(?:특별|교양|온라인|인터넷|명)강의)$/;
 const WEEK_UI = /(?:번|음|난|한|매|첫|째)주의$/; // '이번 주의'는 토씨다
 
-export interface RuleNote { rule: string; at: number }
+/** 바꾼 까닭으로 알려 주는 발음 규칙(첫 화면의 가짓수도 여기서 센다) */
+export const RULES = ["연음", "ㅎ 탈락", "거센소리되기", "된소리되기", "ㄴ 첨가", "비음화", "유음화", "구개음화", "ㅢ 발음"] as const;
+export type Rule = (typeof RULES)[number];
+export interface RuleNote { rule: Rule; at: number }
 
 /** 표준 발음법 규칙을 문장(구) 단위로 적용한다. 원본은 건드리지 않는다. */
 export function applyRules(input: KoSyl[], notes: RuleNote[] = []): KoSyl[] {
   const s: KoSyl[] = input.map((x) => ({ ...x, mark: undefined }));
   markBoundaries(s);
-  const note = (rule: string, at: number) => { if (!notes.some((n) => n.rule === rule && n.at === at)) notes.push({ rule, at }); };
+  const note = (rule: Rule, at: number) => { if (!notes.some((n) => n.rule === rule && n.at === at)) notes.push({ rule, at }); };
 
   // 1단계: ㅎ 관련, 연음, 구개음화
   for (let i = 0; i + 1 < s.length; i++) {

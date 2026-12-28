@@ -14,16 +14,20 @@ export type ToWorklet =
   | { type: "schedule"; frames: Keyframe[]; delay: number; id: number; second?: Keyframe[] }
   | { type: "clear" }
   | { type: "scale"; scale: number }
-  | { type: "record"; on: boolean };
+  /** 녹음을 켜고 끈다. id는 녹음마다 다른 번호(1부터) */
+  | { type: "record"; id: number; on: boolean };
 
 export type FromWorklet =
   | { type: "analysis"; data: ReturnType<VoiceCore["analysis"]>; pending: number }
   | { type: "scheduled"; id: number; t0: number }
-  | { type: "chunk"; pcm: Float32Array }
+  /** 녹음한 소리 조각. end면 그 녹음의 마지막 조각이다(비어 있을 수 있다) */
+  | { type: "chunk"; id: number; pcm: Float32Array; end: boolean }
   | { type: "load"; ratio: number };
 
 /** 두 목소리가 함께 낼 때 각 목소리에 거는 몫(둘을 더해도 넘치지 않게) */
 const DUET_GAIN = 0.72;
+/** 녹음을 켜고 이만큼(초) 뒤부터 모은다: 방금 끊은 소리의 꼬리가 파일 머리에 들어가지 않게(재생은 0.08초 뒤에 시작한다) */
+const TAKE_AFTER = 0.06;
 
 class VoiceProcessor extends AudioWorkletProcessor {
   /** 첫 목소리. 작은 몸(고양이·참새)은 몸 비율만큼 빨리 돌려 계산한다 */
@@ -35,7 +39,9 @@ class VoiceProcessor extends AudioWorkletProcessor {
   /** 지금 두 목소리 몫(블록마다 DUET_GAIN과 1 사이를 천천히 오간다) */
   mix = 1;
   calls = 0;
-  recording = false;
+  /** 지금 녹음의 번호(0이면 녹음하지 않는다) */
+  take = 0;
+  takeFrom = 0;
   rec: Float32Array[] = [];
   recLen = 0;
   busy = 0;
@@ -64,19 +70,21 @@ class VoiceProcessor extends AudioWorkletProcessor {
       }
       else if (m.type === "scale") this.core.setScale(m.scale);
       else if (m.type === "record") {
-        this.recording = m.on;
-        if (!m.on) this.flush();
+        if (m.on || m.id === this.take) this.flush(true);
+        if (m.on) { this.take = m.id; this.takeFrom = this.core.time + TAKE_AFTER; }
+        else if (m.id === this.take) this.take = 0;
       }
     };
   }
-  flush() {
-    if (!this.recLen) return;
+  /** 모인 소리를 보낸다. end면 비어 있어도 보내 녹음이 끝났음을 알린다 */
+  flush(end = false) {
+    if (!this.take || (!this.recLen && !end)) return;
     const pcm = new Float32Array(this.recLen);
     let o = 0;
     for (const c of this.rec) { pcm.set(c, o); o += c.length; }
     this.rec = [];
     this.recLen = 0;
-    this.port.postMessage({ type: "chunk", pcm } satisfies FromWorklet, [pcm.buffer]);
+    this.port.postMessage({ type: "chunk", id: this.take, pcm, end } satisfies FromWorklet, [pcm.buffer]);
   }
   process(_inputs: Float32Array[][], outputs: Float32Array[][]) {
     const out = outputs[0];
@@ -102,7 +110,7 @@ class VoiceProcessor extends AudioWorkletProcessor {
       }
     }
     for (let c = 1; c < out.length; c++) out[c].set(ch0);
-    if (this.recording) {
+    if (this.take && this.core.time >= this.takeFrom) {
       this.rec.push(ch0.slice());
       this.recLen += ch0.length;
       if (this.recLen >= 16384) this.flush();

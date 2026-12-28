@@ -1,63 +1,14 @@
 // 창법: 노래 탭이 창법마다 적어 둔 말이 엔진에서 실제로 그런지 잰다(성악·발라드·벨팅·트로트, src/speech/styles.ts).
-// '그대로'는 창법을 넣기 전과 같은 키프레임을 내야 한다.
+// '그대로'는 창법을 넣기 전과 같은 키프레임을 내야 한다. 소리가 넘치지 않는지는 styles-peak.test.ts가 잰다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { VoiceCore } from "../src/engine/core.ts";
 import { passaggio } from "../src/engine/model.ts";
-import { planSong, openVowel, type Note, type Plan, type SingOptions } from "../src/speech/planner.ts";
+import { planSong, openVowel, type Plan, type SingOptions } from "../src/speech/planner.ts";
 import { PHONES, vowelF1 } from "../src/speech/phones.ts";
-import { SONGS, lyricGroups, lyricUnits, parseNotes } from "../src/speech/songs.ts";
-import { PLAIN_VIBRATO, STYLES, singOptions, styleById, type SingStyle } from "../src/speech/styles.ts";
-import { fitOctave, harmonyLine } from "../src/speech/harmony.ts";
-import { VOICES, bodySize, voiceById, voiceEngine, type VoicePreset } from "../src/speech/voices.ts";
-
-const SR = 48000, BLOCK = 128;
-const style = (id: string) => styleById(id)!;
-const db = (x: number) => 10 * Math.log10(x + 1e-20);
-
-/** 노래 탭처럼 음표에 가사를 붙인다(남성은 한 옥타브 아래로) */
-function score(notes: string, lyrics: string, v: VoicePreset): Note[] {
-  const units = lyricUnits(lyrics);
-  let u = 0;
-  const tr = v.pitch < 140 ? -12 : 0;
-  return parseNotes(notes).notes.map((n) => (n.midi === null ? n : { ...n, lyric: units[u++], midi: n.midi + tr }));
-}
-function planOf(notes: string, lyrics: string, bpm: number, v: VoicePreset, st: SingStyle | null, vibrato = st?.vibrato ?? PLAIN_VIBRATO) {
-  return planSong(score(notes, lyrics, v), lyricGroups(lyrics), singOptions(v, st, { bpm, vibrato }));
-}
-const songPlan = (id: string, v: VoicePreset, st: SingStyle | null) => { const s = SONGS.find((x) => x.id === id)!; return planOf(s.notes, s.lyrics, s.bpm, v, st); };
-
-interface Block { t: number; pitch: number; vib: number; breath: number; asp: number; lips: number; reg: number; amp: number; flow: number; subP: number; larynx: number }
-/** 엔진으로 불러 소리와 블록마다의 상태를 모은다 */
-function render(plan: Plan, v: VoicePreset, sec = plan.duration + 0.3) {
-  const core = new VoiceCore(SR);
-  core.set({ ...voiceEngine(v), pitch: v.pitch, aspiration: v.aspiration, tension: v.tension, voice: 1 }, 0);
-  core.schedule(plan.frames);
-  const n = Math.ceil((sec * SR) / BLOCK) * BLOCK;
-  const out = new Float32Array(n);
-  const an: Block[] = [];
-  for (let o = 0; o < n; o += BLOCK) {
-    core.process(out.subarray(o, o + BLOCK));
-    const a = core.analysis(), p = a.params;
-    an.push({ t: (o + BLOCK) / SR, pitch: p.pitch, vib: p.vibrato, breath: p.breath, asp: p.aspiration, lips: p.lips, reg: a.register, amp: a.vibAmp, flow: a.flow, subP: a.subP, larynx: a.larynx });
-  }
-  const at = (t: number) => an[Math.min(an.length - 1, Math.max(0, Math.round((t * SR) / BLOCK) - 1))];
-  /** 성대가 떨고 있는 블록들 */
-  const sung = an.filter((a) => a.amp > 0.04 && a.breath > 0.2);
-  const mean = (f: (a: Block) => number, xs = sung) => xs.reduce((s, a) => s + f(a), 0) / Math.max(1, xs.length);
-  let sq = 0, peak = 0;
-  for (const x of out) { assert.ok(Number.isFinite(x), "출력이 유한하다"); sq += x * x; if (Math.abs(x) > peak) peak = Math.abs(x); }
-  const level = (t0: number, t1: number) => { let s = 0; const a = Math.round(t0 * SR), b = Math.round(t1 * SR); for (let i = a; i < b; i++) s += out[i] * out[i]; return db(s / (b - a)); };
-  return { plan, out, an, at, sung, mean, rms: db(sq / n), peak, level };
-}
-const MALE = voiceById("male"), FEMALE = voiceById("female");
-/** 쉼표 사이의 구: 첫 음과 끝 음의 번호 */
-function phrases(plan: Plan) {
-  const ns = plan.syllables, out: [number, number][] = [];
-  let a = 0;
-  for (let k = 1; k <= ns.length; k++) if (k === ns.length || ns[k].t - ns[k - 1].end > 0.05) { out.push([a, k - 1]); a = k; }
-  return out;
-}
+import { SONGS, lyricGroups } from "../src/speech/songs.ts";
+import { STYLES, singOptions, type SingStyle } from "../src/speech/styles.ts";
+import { bodySize, voiceById } from "../src/speech/voices.ts";
+import { FEMALE, MALE, phrases, planOf, render, score, sing, songPlan, style } from "./styles-kit.ts";
 
 test("그대로: 창법을 고르지 않으면 지금까지와 같은 키프레임으로 부르고, 속삭임은 창법을 타지 않는다", () => {
   for (const s of SONGS.slice(0, 6)) for (const v of [MALE, FEMALE, voiceById("child")]) {
@@ -70,7 +21,7 @@ test("그대로: 창법을 고르지 않으면 지금까지와 같은 키프레�
 
 test("성악: 후두가 내려가고, 숨을 덜 쓰면서 더 크고, 비브라토가 짧은 음에서도 이어진다", () => {
   for (const v of [MALE, FEMALE]) {
-    const plain = render(songPlan("arirang", v, null), v, 16), cl = render(songPlan("arirang", v, style("classical")), v, 16);
+    const plain = sing("arirang", v, null, 16), cl = sing("arirang", v, style("classical"), 16);
     const drop = plain.mean((a) => a.larynx) - cl.mean((a) => a.larynx);
     assert.ok(drop > 0.5, `${v.id}: 후두가 ${drop.toFixed(2)} cm 내려간다`);
     assert.ok(cl.rms - plain.rms > 1.5, `${v.id}: ${(cl.rms - plain.rms).toFixed(1)} dB 더 크다`);
@@ -85,7 +36,7 @@ test("성악: 후두가 내려가고, 숨을 덜 쓰면서 더 크고, 비브라
 
 test("셈여림: 성악과 트로트는 구 안에서 숨 압력이 부풀었다 잦아들고, 높은 음일수록 더 민다", () => {
   for (const id of ["classical", "trot"]) {
-    const st = style(id), r = render(songPlan("arirang", MALE, st), MALE, 9);
+    const st = style(id), r = sing("arirang", MALE, st, 9);
     const ns = r.plan.syllables, [a, b] = phrases(r.plan)[0];
     const t0 = ns[a].t, t1 = ns[b].end;
     const head = r.at(t0 + 0.3).breath, end = r.at(t1 - 0.2).breath;
@@ -121,7 +72,7 @@ test("입 열기: 음이 모음의 첫 공명을 넘어서면 턱을 내려 소�
 test("발라드: 숨이 섞여 여리고, 첫 음을 아래에서 끌어올리고, 짧은 음은 곧게, 구 끝은 숨으로 거둔다", () => {
   const st = style("ballad");
   for (const v of [MALE, FEMALE]) {
-    const plain = render(songPlan("arirang", v, null), v, 16), bal = render(songPlan("arirang", v, st), v, 16);
+    const plain = sing("arirang", v, null, 16), bal = sing("arirang", v, st, 16);
     assert.ok(plain.rms - bal.rms > 2.5, `${v.id}: ${(plain.rms - bal.rms).toFixed(1)} dB 여리다`);
     // 같은 압력에 새는 숨: 성대가 덜 닫힌다
     const leak = (r: typeof plain) => r.mean((a) => a.flow) / r.mean((a) => a.subP);
@@ -152,7 +103,7 @@ test("벨팅: 다리 위의 음도 흉성으로 끌고 올라가 더 크고, 긴
   const v = FEMALE, st = style("belt");
   const bridge = passaggio(v.engine.length!);
   // 생일 축하합니다(여성): 그대로 부르면 다리 위의 음에서 두성으로 넘어간다
-  const plain = render(songPlan("birthday", v, null), v), belt = render(songPlan("birthday", v, st), v);
+  const plain = sing("birthday", v, null), belt = sing("birthday", v, st);
   const above = (r: typeof plain) => r.sung.filter((a) => a.pitch > 1.1 * bridge);
   assert.ok(above(plain).length > 200, "다리 위의 음이 넉넉히 있다");
   assert.ok(plain.mean((a) => a.reg, above(plain)) > 0.9, `그대로: 다리 위에서 두성(${plain.mean((a) => a.reg, above(plain)).toFixed(2)})`);
@@ -166,7 +117,7 @@ test("벨팅: 다리 위의 음도 흉성으로 끌고 올라가 더 크고, 긴
 test("트로트 꺾기: 내려앉는 긴 음의 머리에서 위로 뒤집혔다가 제 음, 제 성구로 떨어진다", () => {
   const st = style("trot");
   for (const v of [MALE, FEMALE]) {
-    const r = render(songPlan("arirang", v, st), v, 16);
+    const r = sing("arirang", v, st, 16);
     const flips = r.plan.frames.filter((f) => f.set.register === 1 && f.t < 15).map((f) => f.t);
     assert.ok(flips.length >= 4, `${v.id}: 꺾기 ${flips.length}번`);
     for (let k = 1; k < flips.length; k++) assert.ok(flips[k] - flips[k - 1] >= 1.39, "꺾기 사이는 1.4초 넘게 떨어진다");
@@ -191,7 +142,7 @@ test("트로트 꺾기: 내려앉는 긴 음의 머리에서 위로 뒤집혔다
       assert.ok(low > 0.15, `${v.id} ${n.say}: 꺾는 동안 가장 약한 떨림 ${low.toFixed(2)}`);
     }
     // 꺾는다고 노래 전체가 가성으로 넘어가지는 않는다
-    const plain = render(songPlan("arirang", v, null), v, 16);
+    const plain = sing("arirang", v, null, 16);
     assert.ok(Math.abs(r.mean((a) => a.reg) - plain.mean((a) => a.reg)) < 0.06, `${v.id}: 두성의 몫 ${r.mean((a) => a.reg).toFixed(2)}(그대로 ${plain.mean((a) => a.reg).toFixed(2)})`);
     // 굵고 빠른 비브라토
     assert.ok(Math.max(...r.an.map((a) => a.vib)) > 0.75);
@@ -200,32 +151,4 @@ test("트로트 꺾기: 내려앉는 긴 음의 머리에서 위로 뒤집혔다
   // 올라가는 음, 짧은 음에서는 꺾지 않는다
   const up = planOf("C4:2 E4:2 G4:2 C5:2", "아 아 아 아", 90, MALE, st), quick = planOf("G4:0.5 E4:0.5 C4:0.5 G4:0.5 E4:0.5 C4:0.5", "아 아 아 아 아 아", 120, MALE, st);
   for (const p of [up, quick]) assert.equal(p.frames.filter((f) => f.set.register === 1).length, 0);
-});
-
-test("어느 목소리, 어느 곡, 어느 창법이든 소리가 넘치지 않고 끊기지 않는다", () => {
-  const voices = VOICES.filter((v) => !v.animal && v.voicing > 0.5);
-  let n = 0;
-  for (const st of STYLES) for (const [k, v] of voices.entries()) {
-    // 목소리마다 다른 곡을 돌려 가며 부른다
-    const s = SONGS[(k * 3 + STYLES.indexOf(st)) % SONGS.length];
-    const r = render(songPlan(s.id, v, st), v, 12);
-    assert.ok(r.peak < 0.95, `${st.id} · ${v.id} · ${s.id}: 최댓값 ${r.peak.toFixed(2)}`);
-    assert.ok(r.sung.length * BLOCK / SR > 4, `${st.id} · ${v.id} · ${s.id}: 떨린 시간 ${(r.sung.length * BLOCK / SR).toFixed(1)}초`);
-    n++;
-  }
-  assert.ok(n >= 32);
-});
-
-test("두 목소리가 같은 창법으로 함께 불러도 넘치지 않는다(가장 큰 창법들)", () => {
-  const DUET_GAIN = 0.72;
-  for (const id of ["belt", "classical", "trot"]) for (const [lead, second] of [[MALE, FEMALE], [FEMALE, MALE]]) {
-    const st = style(id), s = SONGS.find((x) => x.id === "birthday")!;
-    const notes = score(s.notes, s.lyrics, lead), groups = lyricGroups(s.lyrics);
-    const a = render(planSong(notes, groups, singOptions(lead, st, { bpm: s.bpm, vibrato: st.vibrato })), lead);
-    const line = fitOctave(harmonyLine(notes, "third"), 69 + 12 * Math.log2(second.pitch / 440) + 7, "third", notes);
-    const b = render(planSong(line, groups, singOptions(second, st, { bpm: s.bpm, vibrato: st.vibrato })), second);
-    let peak = 0;
-    for (let i = 0; i < Math.min(a.out.length, b.out.length); i++) peak = Math.max(peak, Math.abs(DUET_GAIN * (a.out[i] + b.out[i])));
-    assert.ok(peak < 1, `${id} · ${lead.id}+${second.id}: 섞은 소리의 최댓값 ${peak.toFixed(2)}`);
-  }
 });

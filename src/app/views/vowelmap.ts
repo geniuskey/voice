@@ -7,6 +7,8 @@ import { L } from "../../i18n.ts";
 export { ANCHORS, type Anchor };
 
 const F2_HI = 2500, F2_LO = 650, F1_LO = 220, F1_HI = 820;
+/** 방향키를 톡 눌렀다 떼도 그 모음이 들리도록 뗀 뒤 더 내는 시간(ms) */
+const KEY_TAIL = 240;
 
 export class VowelMap {
   s: Surface;
@@ -17,34 +19,47 @@ export class VowelMap {
   private heardTrail: [number, number][] = [];
   private trail: [number, number][] = [];
   onPick: ((shape: { tongueX: number; tongueD: number; round: number; lips: number }, F: { F1: number; F2: number }) => void) | null = null;
-  onRelease: (() => void) | null = null;
+  /** 손을 뗐다. after(ms)를 주면 그만큼 더 들려준다 */
+  onRelease: ((after?: number) => void) | null = null;
+  /** 지금 소리의 자리(빨간 점). 키보드로 겨냥을 시작하는 곳이다 */
+  private now = { F1: 500, F2: 1500 };
   constructor(el: HTMLCanvasElement) {
     this.s = surface(el);
-    let down = false;
+    let finger: number | null = null; // 손가락 하나만 따라간다
     const pick = (e: PointerEvent) => {
       const r = el.getBoundingClientRect();
       const F = this.toF(e.clientX - r.left, e.clientY - r.top);
       this.target = F;
       this.onPick?.(this.blend(F.F1, F.F2), F);
     };
-    el.addEventListener("pointerdown", (e) => { down = true; el.setPointerCapture(e.pointerId); pick(e); });
-    el.addEventListener("pointermove", (e) => { if (down) pick(e); });
-    const up = () => { if (!down) return; down = false; this.onRelease?.(); };
+    el.addEventListener("pointerdown", (e) => {
+      if (finger !== null || e.button > 0) return;
+      finger = e.pointerId;
+      el.setPointerCapture(e.pointerId);
+      pick(e);
+    });
+    el.addEventListener("pointermove", (e) => { if (e.pointerId === finger) pick(e); });
+    const up = (e: PointerEvent) => { if (e.pointerId !== finger) return; finger = null; this.onRelease?.(); };
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
-    // 키보드: 방향키로 움직이고 Enter/Space로 소리
+    // 키보드: 방향키로 겨냥을 옮기고(누르는 동안 소리가 난다), Enter나 Space를 누르고 있으면 그 자리의 소리를 낸다
+    const keys = new Set<string>();
     el.addEventListener("keydown", (e) => {
-      const t = this.target ?? { F1: 500, F2: 1500 };
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = this.target ?? { F1: Math.max(F1_LO, Math.min(F1_HI, this.now.F1)), F2: Math.max(F2_LO, Math.min(F2_HI, this.now.F2)) };
       const k = e.shiftKey ? 4 : 1;
       if (e.key === "ArrowLeft") t.F2 = Math.min(F2_HI, t.F2 * (1 + 0.03 * k));
       else if (e.key === "ArrowRight") t.F2 = Math.max(F2_LO, t.F2 / (1 + 0.03 * k));
       else if (e.key === "ArrowUp") t.F1 = Math.max(F1_LO, t.F1 / (1 + 0.03 * k));
       else if (e.key === "ArrowDown") t.F1 = Math.min(F1_HI, t.F1 * (1 + 0.03 * k));
-      else return;
+      else if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
+      keys.add(e.key);
       this.target = t;
       this.onPick?.(this.blend(t.F1, t.F2), t);
     });
+    el.addEventListener("keyup", (e) => { if (keys.delete(e.key) && !keys.size) this.onRelease?.(KEY_TAIL); });
+    el.addEventListener("blur", () => { if (keys.size) { keys.clear(); this.onRelease?.(); } });
   }
 
   private box() {
@@ -151,6 +166,7 @@ export class VowelMap {
     }
     // 지금 소리(계산한 F1·F2)와 자취
     if (F.length >= 2 && F[0] > 0) {
+      this.now = { F1: F[0], F2: F[1] };
       const x = this.X(Math.max(F2_LO, Math.min(F2_HI, F[1]))), y = this.Y(Math.max(F1_LO, Math.min(F1_HI, F[0])));
       if (live) {
         this.trail.push([x, y]);

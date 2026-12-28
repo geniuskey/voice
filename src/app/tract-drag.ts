@@ -75,7 +75,7 @@ export function initTractDrag(view: TractView, onChange: () => void, onStart?: (
     view.hover = id;
     el.style.cursor = "grabbing";
     onStart?.();
-    if (!ui.sounding) soundOn();
+    soundOn("handle");
     place(e);
   });
 
@@ -99,7 +99,7 @@ export function initTractDrag(view: TractView, onChange: () => void, onStart?: (
     el.style.cursor = view.hover ? "grab" : "";
     // 혀끝은 떼면 제자리로 돌아간다: 막혀 있었다면 쌓인 압력이 터진다(파열음)
     if (id === "tip") setParams({ tipDia: TIP_OFF }, 0.012);
-    if (!ui.sustain) setTimeout(() => soundOff(), id === "tip" ? 260 : 60);
+    soundOff("handle", id === "tip" ? 260 : 60);
     onChange();
   };
   el.addEventListener("pointerup", end);

@@ -1,10 +1,11 @@
 // 동물 페이지: 강아지·고양이·염소·참새·닭·돌고래의 몸으로 바꾸고, 그 동물의 단면도에서 울음을 듣고 직접 움직여 본다.
 // 엔진과 재생은 스튜디오와 같은 것(studio.ts)을 쓰고, 화면만 동물 기준으로 따로 꾸민다.
-import { MAX_NOSE, MAX_SECTIONS, TIP_OFF, bodyParams, larynxTarget, noseDiameters, noseJunction, noseSectionsFor, sectionsFor, tractDiameters, type ParamKey, type Params } from "../engine/model.ts";
+import { TIP_OFF, type ParamKey, type Params } from "../engine/model.ts";
 import type { Keyframe } from "../engine/core.ts";
-import { tractResponse, findPeaks, makeScratch } from "../engine/response.ts";
 import { audio } from "./audio.ts";
-import { applyVoice, bodyScale, on, playPlan, setParams, soundOff, soundOn, stopPlayback, tickPlayback, ui } from "./studio.ts";
+import { initPower } from "./power.ts";
+import { Resonance, stillSnapshot } from "./shape.ts";
+import { applyVoice, bodyScale, hush, on, playPlan, setBreathLevel, setParams, soundOff, soundOn, stopPlayback, ui } from "./studio.ts";
 import { AnimalView } from "./views/animal.ts";
 import { SpectrumView, SpectrogramView } from "./views/scopes.ts";
 import type { Snapshot } from "./views/tract.ts";
@@ -15,8 +16,8 @@ import { planSpeech, type Plan } from "../speech/planner.ts";
 import { speakOptions, voiceById } from "../speech/voices.ts";
 import { hzToMidi, noteName } from "../speech/songs.ts";
 import { icon } from "./icons.ts";
-import { fillRange, initSimFullscreen, isTyping, toast } from "./ui.ts";
-import { lowerResolution } from "./views/canvas.ts";
+import { fadeEdges, fillRange, initSimFullscreen, newTabClick, setText, toast } from "./ui.ts";
+import { frameLoop } from "./views/canvas.ts";
 import { track, trackOnce } from "./track.ts";
 import { L } from "../i18n.ts";
 
@@ -66,39 +67,6 @@ function callPlan(c: AnimalCall, slow: number): Plan {
   return { frames: [...frames, rest], marks: [], syllables: [], duration: dur + 0.1 };
 }
 
-// ─── 소리가 꺼져 있을 때도 화면 값으로 그린다 ───
-const local = { d: new Float32Array(MAX_SECTIONS), nd: new Float32Array(MAX_NOSE), zeros: new Float32Array(MAX_SECTIONS), glot: new Float32Array(64), larynx: 0 };
-function localSnapshot(p: Params): Snapshot {
-  const k = bodyScale(), pe = bodyParams(p, k);
-  const n = sectionsFor(pe.length, 48000, p.gas);
-  const nn = noseSectionsFor(n);
-  tractDiameters(p, n, local.d);
-  noseDiameters(nn, p.velum, local.nd);
-  local.larynx += (larynxTarget(pe) / k - local.larynx) * 0.2;
-  return {
-    n, nn, noseAt: noseJunction(n), diameter: local.d.subarray(0, n), nose: local.nd.subarray(0, nn), pressure: local.zeros, nosePressure: local.zeros,
-    glottis: local.glot, params: p, level: 0, larynx: local.larynx, lengthNow: p.length - local.larynx,
-  };
-}
-
-// ─── 성도의 울림(모양이 바뀔 때만 다시 계산) ───
-const RESP_N = 320;
-const resp = { freqs: new Float64Array(RESP_N), db: new Float64Array(RESP_N) };
-const respLow = new Float64Array(RESP_N);
-const scratch = makeScratch();
-let respKey = "";
-let formants: number[] = [];
-function updateResponse(p: Params, n: number, larynx: number, fmax: number) {
-  const key = [p.tongueX, p.tongueD, p.round, p.lips, p.tipPos, p.tipDia, p.velum, p.length, p.ring, larynx, fmax].map((v) => v.toFixed(3)).join(",") + n;
-  if (key === respKey) return;
-  respKey = key;
-  const k = bodyScale();
-  for (let i = 0; i < RESP_N; i++) { resp.freqs[i] = 40 + (i * (fmax - 40)) / (RESP_N - 1); respLow[i] = resp.freqs[i] / k; }
-  // 작은 몸의 울림은 k배 큰 몸의 울림을 k배 높은 자리로 옮긴 것이다
-  tractResponse(bodyParams(p, k), n, respLow, resp.db, scratch, larynx * k);
-  formants = findPeaks(resp.freqs, resp.db, 3, 120 * k);
-}
-
 // ─── 직접 움직여 보기 ───
 /** 동물마다 다른 글. 적지 않은 동물은 새면 bird, 아니면 dog의 글을 쓴다 */
 type Per<T> = { dog: T; bird: T } & Partial<Record<AnimalId, T>>;
@@ -126,7 +94,8 @@ const CTLS: Ctl[] = [
 ];
 const pick = <T,>(v: T | Per<T>): T => (v !== null && typeof v === "object" && "dog" in (v as object) ? (v as Per<T>)[animal] ?? (v as Per<T>)[isBird(animal) ? "bird" : "dog"] : (v as T));
 const STEPS = 400;
-interface Row { c: Ctl; row: HTMLElement; input: HTMLInputElement; out: HTMLOutputElement; label: HTMLElement }
+/** active: 손으로 끌고 있는 중(그동안은 엔진을 따라 움직이지 않는다) */
+interface Row { c: Ctl; row: HTMLElement; input: HTMLInputElement; out: HTMLOutputElement; label: HTMLElement; active: boolean }
 const rows: Row[] = [];
 const valueOf = (c: Ctl, p: Params): number => (c.key === "breathLevel" ? ui.breathLevel : c.key === "tongueUp" ? (2 - p.tongueD) / 1.7 : p[c.key]);
 const toSlider = (c: Ctl, v: number) => Math.round(STEPS * Math.max(0, Math.min(1, c.log ? Math.log(v / c.min) / Math.log(c.max / c.min) : (v - c.min) / (c.max - c.min))));
@@ -137,7 +106,7 @@ function setRow(r: Row, v: number) {
   fillRange(r.input);
 }
 function syncRows(p: Params) {
-  for (const r of rows) if (document.activeElement !== r.input) setRow(r, valueOf(r.c, p));
+  for (const r of rows) if (!r.active) setRow(r, valueOf(r.c, p));
 }
 function buildSliders(root: HTMLElement) {
   for (const c of CTLS) {
@@ -147,13 +116,15 @@ function buildSliders(root: HTMLElement) {
     row.innerHTML = `<label for="${id}"><span></span>${icon("info", 13)}</label><output for="${id}"></output><input id="${id}" type="range" min="0" max="${STEPS}" step="1" />`;
     root.append(row);
     const input = row.querySelector("input")!, out = row.querySelector("output")!, label = row.querySelector("label")!;
-    const r: Row = { c, row, input, out, label };
+    const r: Row = { c, row, input, out, label, active: false };
     rows.push(r);
+    input.addEventListener("pointerdown", () => { r.active = true; });
+    for (const end of ["pointerup", "pointercancel", "blur"]) input.addEventListener(end, () => { r.active = false; });
     input.addEventListener("input", () => {
       const v = fromSlider(c, +input.value);
       r.out.textContent = c.fmt(v);
       fillRange(input);
-      if (c.key === "breathLevel") { ui.breathLevel = v; if (ui.sounding) setParams({ breath: v }, 0.05); }
+      if (c.key === "breathLevel") setBreathLevel(v);
       else if (c.key === "tongueUp") setParams({ tongueD: 2 - 1.7 * v }, 0.03);
       else setParams({ [c.key]: v } as Partial<Params>, 0.03);
       trackOnce("animal_slider", { key: c.key });
@@ -173,30 +144,6 @@ function fitSliders() {
   }
 }
 
-function initPower() {
-  const btn = $<HTMLButtonElement>("power");
-  const label = btn.querySelector(".power-label")!;
-  const status = $("engine-status");
-  const vol = $<HTMLInputElement>("vol");
-  btn.addEventListener("click", async () => {
-    if (audio.running) { stopPlayback(); ui.sustain = false; soundOff(true); await audio.suspend(); return; }
-    try { await audio.start(); } catch { /* 상태 표시가 알려 준다 */ }
-  });
-  audio.onState((s) => {
-    const isOn = s === "running", err = s.startsWith("error");
-    btn.setAttribute("aria-pressed", String(isOn));
-    btn.classList.toggle("starting", s === "starting");
-    btn.classList.toggle("error", err);
-    label.textContent = isOn ? L("소리 끄기", "Sound off") : s === "starting" ? L("켜는 중…", "Starting…") : L("소리 켜기", "Sound on");
-    status.textContent = err ? L(`소리를 켜지 못했어요: ${s.slice(6)}`, `Couldn't start the sound: ${s.slice(6)}`) : isOn ? L("엔진 실행 중", "Engine running") : s === "suspended" ? L("소리 꺼짐", "Sound off") : "";
-    if (err) toast(L("소리를 켜지 못했어요. 브라우저가 Web Audio를 지원하는지 확인해 주세요.", "Couldn't start the sound. Check that your browser supports Web Audio."), "err", 4200);
-    if (isOn) trackOnce("sound_on");
-    document.body.classList.toggle("audio-on", isOn);
-  });
-  vol.addEventListener("input", () => { audio.setVolume(+vol.value); fillRange(vol); });
-  fillRange(vol);
-}
-
 export function bootZoo() {
   const view = new AnimalView($<HTMLCanvasElement>("animal"));
   const spectrum = new SpectrumView($<HTMLCanvasElement>("spectrum"));
@@ -204,30 +151,23 @@ export function bootZoo() {
   const pickBtns = [...document.querySelectorAll<HTMLButtonElement>("#animals [data-animal]")];
   // 좁은 화면에서는 몸 고르기가 옆으로 밀리는 줄이 된다: 더 있는 쪽만 흐리게 하고, 고른 단추가 보이게 데려온다
   const pickBox = $("animals");
-  const pickEdge = () => {
-    const more = pickBox.scrollWidth - pickBox.clientWidth, x = pickBox.scrollLeft;
-    pickBox.dataset.scroll = more < 2 ? "none" : x < 2 ? "start" : x > more - 2 ? "end" : "mid";
-  };
+  fadeEdges(pickBox);
   const pickShow = (btn: HTMLElement) => {
     const r = btn.getBoundingClientRect(), box = pickBox.getBoundingClientRect();
     if (r.left < box.left + 8 || r.right > box.right - 8) pickBox.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
-    pickEdge();
   };
-  pickBox.addEventListener("scroll", pickEdge, { passive: true });
-  window.addEventListener("resize", pickEdge);
   initSimFullscreen($("zoo"));
   const callsBox = $("calls");
   const slow = $<HTMLInputElement>("call-slow"), rec = $<HTMLInputElement>("call-rec");
   const stopBtn = $<HTMLButtonElement>("call-stop");
   const hold = $<HTMLButtonElement>("zoo-hold"), keep = $<HTMLInputElement>("zoo-keep");
   const say = $<HTMLInputElement>("zoo-say");
-  let playing = "";
 
   initPower();
   buildSliders($("zoo-sliders"));
 
   // 울음 단추: 그 동물의 것만 보인다
-  const callBtns = new Map<string, HTMLButtonElement>();
+  const callBtns: HTMLButtonElement[] = [];
   for (const c of ANIMAL_CALLS) {
     const b = document.createElement("button");
     b.type = "button";
@@ -238,25 +178,23 @@ export function bootZoo() {
       const k = slow.checked ? 4 : 1;
       const plan = callPlan(c, k);
       track("animal_call", { call: c.id, slow: k > 1 });
-      await playPlan("speech", plan, rec.checked ? "wav" : false, c.name);
-      playing = c.id;
-      for (const [id, x] of callBtns) x.classList.toggle("on", id === playing);
+      if (await playPlan("speech", plan, rec.checked ? "wav" : false, c.name)) b.classList.add("on");
     });
     callsBox.append(b);
-    callBtns.set(c.id, b);
+    callBtns.push(b);
   }
   on.play((pl) => {
     stopBtn.disabled = !pl;
-    if (!pl) { playing = ""; for (const x of callBtns.values()) x.classList.remove("on"); syncRows(ui.params); }
+    for (const x of callBtns) x.classList.remove("on");
+    if (!pl) syncRows(ui.params);
   });
   stopBtn.addEventListener("click", () => stopPlayback());
 
   const select = (id: AnimalId, user = false) => {
     animal = id;
     const v = voiceById(id);
-    ui.sustain = false;
-    keep.checked = false;
-    soundOff(true);
+    stopPlayback();
+    hush();
     applyVoice(v);
     setParams({ ...BODIES[id].rest, gas: 0, creak: 0 }, 0.08);
     view.animal = id;
@@ -275,6 +213,7 @@ export function bootZoo() {
   pickBtns.forEach((b) => b.addEventListener("click", () => select(b.dataset.animal as AnimalId, true)));
   // 글 속의 '이 동물 보기' 링크
   document.querySelectorAll<HTMLAnchorElement>("a[data-go-animal]").forEach((a) => a.addEventListener("click", (e) => {
+    if (newTabClick(e)) return;
     e.preventDefault();
     select(a.dataset.goAnimal as AnimalId, true);
     $("zoo").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -287,18 +226,15 @@ export function bootZoo() {
   window.addEventListener("hashchange", () => { const x = location.hash.slice(1) as AnimalId; if (IDS.includes(x) && x !== animal) select(x, true); });
 
   // 직접 소리 내기: 누르고 있는 동안 숨을 내쉰다
-  const press = () => { if (!ui.sounding) soundOn(); hold.classList.add("on"); };
-  const release = () => { hold.classList.remove("on"); soundOff(); };
-  hold.addEventListener("pointerdown", (e) => { hold.setPointerCapture(e.pointerId); press(); });
-  hold.addEventListener("pointerup", release);
-  hold.addEventListener("pointercancel", release);
+  const press = () => { soundOn("hold"); hold.classList.add("on"); };
+  const release = () => { hold.classList.remove("on"); soundOff("hold"); };
+  hold.addEventListener("pointerdown", (e) => { if (e.button > 0) return; hold.setPointerCapture(e.pointerId); press(); });
+  for (const end of ["pointerup", "pointercancel", "blur"]) hold.addEventListener(end, release);
+  hold.addEventListener("contextmenu", (e) => e.preventDefault());
   hold.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); press(); } });
   hold.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") release(); });
-  keep.addEventListener("change", () => {
-    ui.sustain = keep.checked;
-    if (keep.checked) soundOn(); else soundOff(true);
-  });
-  on.play((pl) => { if (pl) { ui.sustain = false; keep.checked = false; } });
+  keep.addEventListener("change", () => { if (keep.checked) soundOn("sustain"); else soundOff("sustain"); });
+  on.hush(() => { keep.checked = false; hold.classList.remove("on"); });
 
   // 이 몸으로 사람 말 하기
   $("zoo-say-form").addEventListener("submit", async (e) => {
@@ -306,9 +242,8 @@ export function bootZoo() {
     const text = say.value.trim() || say.placeholder;
     const parsed = parseText(text);
     if (!parsed.phrases.length) { toast(L("읽을 수 있는 글자가 없어요", "Nothing readable in there"), "err"); return; }
-    const v = ui.voice;
     track("animal_say", { animal });
-    await playPlan("speech", planSpeech(parsed.phrases, speakOptions(v, { rate: v.rate ?? 1, expr: v.expr })), rec.checked ? "wav" : false, text);
+    await playPlan("speech", planSpeech(parsed.phrases, speakOptions(ui.voice)), rec.checked ? "wav" : false, text);
   });
 
   const labels = $<HTMLButtonElement>("labels");
@@ -317,50 +252,34 @@ export function bootZoo() {
   eyes.addEventListener("click", () => { view.eyes = !view.eyes; eyes.setAttribute("aria-pressed", String(view.eyes)); });
 
   window.addEventListener("keydown", (e) => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
-    if (e.key === "Escape" && (ui.play || ui.sounding)) { stopPlayback(); ui.sustain = false; keep.checked = false; soundOff(true); }
+    if (e.key === "Escape" && !e.defaultPrevented && !document.fullscreenElement) { stopPlayback(); hush(); }
   });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { ui.sustain = false; keep.checked = false; soundOff(true); } });
+  // 화면이 가려지면 떼는 순간을 알 수 없으니 누르고 있던 것은 놓는다. 울음은 끝까지 이어진다
+  document.addEventListener("visibilitychange", () => { if (document.hidden) hush(); });
   if (import.meta.env.DEV) (window as unknown as { __zoo: unknown }).__zoo = { view, select };
 
   const ro = { pitch: $("ro-pitch"), note: $("ro-note"), f: [$("ro-f1"), $("ro-f2")], len: $("ro-len"), level: $("ro-level") };
-  let frame = 0, level = 0;
-  const pace = { last: 0, dts: [] as number[], since: performance.now() + 2000 };
-  const loop = (now: number) => {
-    frame++;
-    // 그리기가 화면을 못 따라가면 캔버스 해상도를 한 단계 낮춘다(스튜디오와 같은 기준)
-    const dt = now - pace.last;
-    pace.last = now;
-    if (now > pace.since && dt < 250) {
-      pace.dts.push(dt);
-      if (pace.dts.length >= 90) {
-        const m = pace.dts.sort((a, b) => a - b)[45];
-        pace.dts = [];
-        if (m > 24 && lowerResolution()) pace.since = now + 1000;
-      }
-    }
-    tickPlayback();
+  let level = 0;
+  const res = new Resonance();
+  frameLoop((now, frame) => {
     const live = audio.running && !!audio.last;
-    const snap: Snapshot = live ? (audio.last as Snapshot) : localSnapshot(ui.params);
+    const snap: Snapshot = live ? (audio.last as Snapshot) : stillSnapshot(ui.params);
     const p = snap.params;
-    const fmax = BODIES[animal].fmax;
     if (view.s.visible) view.draw(snap, bodyScale());
-    updateResponse(p, snap.n, Math.round((snap.larynx ?? 0) * 200) / 200, fmax);
+    res.update(snap, BODIES[animal].fmax);
+    const formants = res.formants;
     const vib = snap.vibAmp ?? (p.voice > 0.5 && p.tension < 0.96 ? 1 : 0);
-    const rate = audio.ctx?.sampleRate ?? 48000;
-    if (spectrum.s.visible) spectrum.draw(audio.analyser, rate, resp, formants, vib > 0.08 ? p.pitch : 0, live);
-    spectro.push(audio.analyser, rate, live, spectro.s.visible);
+    if (spectrum.s.visible) spectrum.draw(audio.analyser, audio.sampleRate, res, formants, vib > 0.08 ? p.pitch : 0, live);
+    spectro.push(audio.analyser, audio.sampleRate, live, now, spectro.s.visible);
     const lv = Math.min(1, (snap.level ?? 0) * 4);
     level = lv > level ? lv : level * 0.9 + lv * 0.1;
     ro.level.style.transform = `scaleX(${level.toFixed(3)})`;
     if (frame % 3 === 0) {
-      ro.pitch.textContent = `${Math.round(p.pitch)}`;
-      ro.note.textContent = noteName(Math.round(hzToMidi(p.pitch)));
-      ro.f.forEach((el, i) => { el.textContent = formants[i] ? `${Math.round(formants[i])}` : "—"; });
-      ro.len.textContent = (snap.lengthNow ?? p.length).toFixed(1);
+      setText(ro.pitch, `${Math.round(p.pitch)}`);
+      setText(ro.note, noteName(Math.round(hzToMidi(p.pitch))));
+      ro.f.forEach((el, i) => setText(el, formants[i] ? `${Math.round(formants[i])}` : "—"));
+      setText(ro.len, (snap.lengthNow ?? p.length).toFixed(1));
       if (ui.play && live) syncRows(p);
     }
-    requestAnimationFrame(loop);
-  };
-  requestAnimationFrame(loop);
+  }, (from, to, ms) => trackOnce("lower_resolution", { from, to, frame_ms: ms }));
 }

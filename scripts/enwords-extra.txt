@@ -1,0 +1,90 @@
+# 문장에서는 드물지만 사람이 쳐 볼 만한 영어 낱말. scripts/enwords.ts가 읽어, 철자 규칙이 틀리게 읽는 것만 발음표에 담는다.
+# 낱말 뒤의 /2는 사전에 적힌 둘째 발음을 쓰라는 뜻이다. #로 시작하는 줄은 설명이다.
+
+# 사람 이름
+james mary robert patricia john jennifer michael linda david elizabeth william barbara richard susan joseph jessica thomas sarah charles karen christopher lisa daniel
+nancy matthew betty anthony margaret mark sandra donald ashley steven kimberly paul emily andrew donna joshua michelle kenneth carol kevin amanda brian dorothy george
+melissa edward deborah ronald stephanie timothy rebecca jason sharon jeffrey laura ryan cynthia jacob kathleen gary amy nicholas angela eric shirley jonathan anna stephen
+brenda larry pamela justin emma scott nicole brandon helen benjamin samantha samuel katherine gregory christine frank debra alexander rachel raymond carolyn patrick janet
+jack catherine dennis maria jerry heather tyler diane aaron ruth jose julie adam olivia nathan joyce henry virginia douglas victoria zachary kelly peter lauren kyle
+christina ethan joan walter evelyn noah judith jeremy megan christian andrea keith cheryl roger hannah terry jacqueline austin martha gerald gloria harold teresa carl ann
+sean sara arthur madison lawrence frances dylan kathryn jesse janice jordan jean bryan abigail billy alice bruce julia gabriel judy joe sophia logan grace alan denise juan
+amber willie doris albert marilyn wayne danielle ralph beverly mason isabella roy theresa eugene diana louis natalie philip brittany bobby charlotte johnny marie bradley
+alexis lori oliver ava mia amelia harper luna ella avery scarlett eleanor lily chloe zoe leo liam lucas elijah levi sebastian owen theodore hudson ezra asher carson julian
+wyatt luke isaac lincoln ivy naomi aria violet penelope hazel aurora savannah audrey bella claire lucy caroline nova genesis kennedy maya willow ruby vanessa edwin irene
+eva/2 simon hugo oscar felix max sam tom jim tim ben dan mike dave steve kate jane anne sally molly peggy wendy cindy tina
+
+# 성
+smith johnson williams brown jones garcia miller davis rodriguez martinez hernandez lopez gonzalez wilson anderson taylor moore jackson martin lee perez thompson white
+harris sanchez clark ramirez lewis robinson walker young allen king wright torres nguyen hill flores green adams nelson baker hall rivera campbell mitchell carter roberts
+gomez phillips evans turner diaz parker cruz edwards collins reyes stewart morris morales/2 murphy cook rogers gutierrez ortiz morgan cooper peterson bailey reed howard
+ramos kim park choi cox ward richardson watson brooks chavez wood bennett gray mendoza ruiz hughes price alvarez castillo sanders patel myers long ross foster jimenez
+
+# 널리 알려진 이름
+einstein beethoven mozart shakespeare newton darwin galileo picasso vincent michelangelo leonardo napoleon caesar cleopatra aristotle plato socrates confucius gandhi
+mandela obama trump biden musk disney chaplin presley beatles madonna elvis bach chopin brahms tchaikovsky vivaldi wagner verdi puccini schubert handel haydn debussy ravel
+pavarotti freud marx nietzsche kant descartes edison tesla curie hawking turing hertz/2 romeo juliet hamlet macbeth hermione harry potter sherlock holmes frankenstein
+dracula cinderella pinocchio santa jesus moses buddha
+
+# 미국의 도시와 주
+phoenix philadelphia san antonio diego dallas jacksonville columbus indianapolis francisco seattle denver boston nashville detroit portland memphis vegas louisville
+baltimore milwaukee albuquerque tucson sacramento atlanta miami oakland minneapolis cleveland tampa honolulu anchorage orlando pittsburgh cincinnati alabama alaska arizona
+arkansas california colorado connecticut delaware florida georgia hawaii idaho illinois indiana iowa kansas kentucky louisiana maine maryland massachusetts michigan
+minnesota mississippi missouri montana nebraska nevada hampshire jersey mexico carolina dakota ohio oklahoma oregon pennsylvania tennessee texas utah vermont washington
+wisconsin wyoming manhattan brooklyn hollywood broadway
+
+# 세계의 도시·나라·자연
+london paris berlin madrid rome milan venice florence naples athens istanbul moscow kiev warsaw prague vienna budapest zurich geneva brussels amsterdam copenhagen
+stockholm oslo helsinki dublin edinburgh glasgow manchester liverpool birmingham cambridge oxford lisbon barcelona munich frankfurt hamburg cologne cairo casablanca
+nairobi johannesburg lagos beijing shanghai hong kong taipei tokyo osaka kyoto seoul pusan bangkok hanoi manila jakarta singapore delhi bombay calcutta karachi tehran
+baghdad jerusalem dubai sydney melbourne auckland wellington toronto montreal vancouver ottawa havana lima bogota santiago nigeria africa morocco ethiopia jamaica cuba
+peru chile colombia venezuela iceland norway sweden denmark finland hungary romania bulgaria serbia croatia lebanon syria arabia pakistan bangladesh nepal tibet mongolia
+siberia alps himalayas everest sahara amazon nile pacific atlantic mediterranean caribbean
+
+# 상표
+samsung hyundai google apple netflix nike adidas starbucks toyota honda nissan mazda subaru mercedes volkswagen porsche ferrari lamborghini audi volvo chevrolet
+chrysler sony nintendo panasonic toshiba canon nikon intel oracle adobe pepsi coke sprite walmart costco gucci prada chanel dior hermes rolex visa skype zoom yahoo
+boeing airbus marvel batman superman godzilla lego barbie pokemon
+
+# 먹을것
+pizza pasta spaghetti lasagna ravioli sushi tofu taco burrito nachos guacamole salsa croissant baguette latte cappuccino espresso mocha caramel chocolate vanilla
+strawberry raspberry blueberry banana pineapple mango papaya avocado broccoli cauliflower asparagus spinach zucchini tomato potato cucumber carrot onion garlic ginger
+mushroom lettuce cabbage radish salmon tuna shrimp lobster oyster squid octopus hamburger cheeseburger sandwich omelet pancake waffle yogurt cereal oatmeal honey sugar
+vinegar mayonnaise mustard ketchup juice lemonade wine beer whiskey vodka tequila champagne cocktail dessert cookie muffin doughnut buffet menu
+
+# 기술과 과학
+algorithm data database software hardware keyboard website email server cloud robot artificial intelligence quantum physics chemistry biology mathematics geometry calculus
+molecule atom electron proton neutron nucleus gravity velocity acceleration momentum energy frequency frequencies amplitude wavelength spectrum resonance acoustic
+acoustics synthesizer synthesis simulate/2 simulation python java linux windows chrome safari firefox gigabyte megabyte pixel avatar module neural digital analog binary
+virtual reality technology engineer scientist professor laboratory microphone speaker headphone volume video audio stereo wireless battery laser radar satellite rocket
+galaxy universe planet jupiter saturn uranus neptune pluto mercury venus mars
+
+# 목소리와 음악
+vowel consonant larynx pharynx trachea glottis glottal esophagus palate alveolar nasal nostril sinus formant harmonic harmony overtone falsetto vibrato soprano mezzo alto
+tenor baritone melody rhythm octave tempo crescendo helium sulfur diaphragm phonetic phonetics phoneme syllable diphthong articulation aspiration orchestra violin cello
+guitar piano trumpet saxophone clarinet flute ukulele symphony concerto opera ballet choir chorus duet karaoke lullaby anthem
+
+# 동물
+sparrow rooster dolphin giraffe elephant rhinoceros hippopotamus crocodile alligator kangaroo koala panda gorilla chimpanzee leopard cheetah jaguar tiger lion wolf fox
+bear deer moose squirrel rabbit hamster hedgehog porcupine peacock flamingo penguin ostrich eagle falcon owl vulture pigeon parrot canary shark whale jellyfish turtle
+tortoise lizard snake frog toad salamander spider scorpion butterfly caterpillar mosquito beetle cricket dinosaur unicorn dragon puppy kitten poodle
+
+# 감탄사
+hooray huh whoa ugh yikes phew bravo hallelujah amen cheers gosh ouch yeah yay
+
+# 철자와 소리가 많이 다른 낱말
+schedule wednesday february library comfortable vegetable interesting temperature restaurant business island receipt psychology pneumonia rendezvous colonel queue recipe
+entrepreneur bourgeois debris genre facade cliche fiance naive cafe bouquet souvenir tsunami yacht subtle debt doubt almond aisle knight wrench gnome hymn autumn column
+solemn mortgage castle whistle fasten often listen muscle scissors scent science conscience conscious ancient ocean special official efficient suspicious delicious
+precious gorgeous courageous fashion cushion region religion million opinion billion champion guardian canadian italian musician magician politician physician technician
+magazine machine routine vaccine marine submarine unique antique technique boutique fatigue league vague tongue dialogue catalogue analogue
+
+# 앞뒤에 따라 읽기가 갈리는 낱말(english.ts의 SHIFT·inContext가 고른다. 여기서는 -ed·-ing이 붙는 움직씨 꼴을 담는다)
+separate graduate estimate insult contract contest convict rebel suspect upset update upgrade discount refund transport transfer survey research perfect frequent absent
+address combat compound decrease escort extract finance impact implant incline insert invite misprint perfume pervert recall reject replay retake torment alternate
+moderate associate advocate deliberate duplicate/2 delegate elaborate appropriate approximate coordinate/2 intimate articulate animate
+
+# 요즘 이름과 말
+iphone ipad github spotify facebook hyundai/2 samsung wikipedia reddit pinterest snapchat linkedin paypal ebay macbook selfie hashtag podcast javascript
+beyonce rihanna eminem zuckerberg mcdonald mccartney mckenzie mckinley mcgregor mcqueen taekwondo/2 incheon jeju hangul chaebol asap/2 anime manga karate origami yoga
+schwa waveform sinusoid plosive rewind moderately
