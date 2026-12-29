@@ -101,6 +101,24 @@ test("모든 파라미터를 끝값으로 흔들어도 터지지 않는다", () 
     if (r % 7 === 0) c.set({ breath: -0.4 }, 0.005); // 들숨
     c.process(out);
     for (const x of out) assert.ok(Number.isFinite(x) && Math.abs(x) < 2);
+    assert.ok(Math.max(...c.analysis().pressure) < 20, "출력은 제한기를 거치니 관 속 압력도 본다");
+  }
+});
+
+test("막힌 자세로 시작하거나 막은 채 성도 길이를 크게 바꿔도 관 속 압력이 치솟지 않는다", () => {
+  // 벽 가지가 막힌 자리에 놓이는 순간 관과의 결합을 끊지 않으면 한 블록 만에 터진다. 막는 자리에 따라 드러나므로 훑는다.
+  // 압력의 단위는 숨 1의 허파 압력이다
+  const out = new Float32Array(128);
+  for (let at = 40; at < 97; at++) {
+    const c = new VoiceCore(SR);
+    c.set({ tipPos: at / 100, tipDia: 0, breath: 1, pitch: 120 }, 0);
+    let top = 0;
+    for (let i = 0; i < 150; i++) {
+      if (i % 3 === 0) c.set({ length: 8 + ((i * 4.7) % 13) }, 0);
+      c.process(out);
+      top = Math.max(top, ...c.analysis().pressure);
+    }
+    assert.ok(top < 2, `막은 자리 ${at / 100}: ${top.toPrecision(3)}`);
   }
 });
 
@@ -222,6 +240,43 @@ test("후두가 오르내려도 딸깍 소리가 나지 않는다", () => {
   d2.sort((a, b) => a - b);
   const p999 = d2[Math.floor(d2.length * 0.999)], max = d2[d2.length - 1];
   assert.ok(max < p999 * 2.5, `2차 차분 최대 ${max.toFixed(4)}, 상위 0.1 % ${p999.toFixed(4)}`);
+});
+
+test("소리를 내는 중에 성도 길이가 바뀌어도 딸깍 소리가 나지 않는다", () => {
+  // 길이가 3.6 mm쯤 바뀔 때마다 구간 수가 달라져, 흐르던 것을 새 격자에 옮긴다. 옮긴 직후 3 ms의 가장 큰 2차 차분을
+  // 앞뒤 40 ms의 보통 봉우리(상위 0.5 %)와 견준다. 막혀서 조용한 자세는 ㅏ가 내는 봉우리의 2 %를 바닥으로 삼는다
+  const shape = (v: string) => (({ tongueX, tongueD, round, lips }) => ({ tongueX, tongueD, round, lips }))(V[v]);
+  const a = shape("a");
+  const poses: [string, Partial<Params>][] = [
+    ["ㅏ", a], ["ㅣ", shape("i")], ["ㅜ", shape("u")], ["콧소리 ㅏ", { ...a, velum: 1 }],
+    ["ㅁ", { ...a, lips: 0, velum: 1 }], ["ㄴ", { ...a, tipPos: 0.89, tipDia: 0, velum: 1 }], ["ㅅ", { ...a, tipPos: 0.9, tipDia: 0.2, voice: 0.1 }],
+    ["막힌 ㄷ", { ...a, tipPos: 0.89, tipDia: 0 }], ["막힌 ㄱ", { ...a, tipPos: 0.66, tipDia: 0 }],
+  ];
+  let floor = 0;
+  for (const [name, pose] of poses) {
+    const c = new VoiceCore(SR), out = new Float32Array(128 * 1000), moved: number[] = [];
+    c.set({ ...pose, length: 17.2, breath: 0.75, pitch: 112 }, 0);
+    for (let o = 0, n = c.nFull; o < out.length; o += 128) {
+      if (o === 128 * 100) c.set({ length: 11 }, 1.5);
+      if (o === 128 * 700) c.set({ length: 17.2 }, 0.5);
+      c.process(out.subarray(o, o + 128));
+      if (c.nFull !== n) { moved.push(o); n = c.nFull; }
+    }
+    const bend = (i: number) => Math.abs(out[i] - 2 * out[i - 1] + out[i - 2]);
+    const usual = (o: number) => {
+      const near: number[] = [];
+      for (let i = o - 1920; i < o + 1920; i++) if (i < o - 10 || i > o + 200) near.push(bend(i));
+      return near.sort((x, y) => x - y)[Math.floor(near.length * 0.995)];
+    };
+    if (!floor) floor = 0.02 * usual(9600);
+    assert.ok(moved.length > 30, `${name}: 구간 수가 ${moved.length}번 바뀌었다`);
+    for (const o of moved) {
+      let jump = 0;
+      for (let i = o; i < o + 144; i++) jump = Math.max(jump, bend(i));
+      const ratio = jump / Math.max(floor, usual(o));
+      assert.ok(ratio < 4, `${name} ${(o / SR).toFixed(2)}초: 보통 봉우리의 ${ratio.toFixed(1)}배`);
+    }
+  }
 });
 
 test("소리가 잦아든 뒤 상태가 비정규 수에 머물지 않는다(x86에서 오디오 스레드를 느리게 한다)", () => {
